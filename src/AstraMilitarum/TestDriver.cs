@@ -1,0 +1,183 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using BepInEx;
+using HarmonyLib;
+using Il2CppInterop.Runtime;
+using Il2CppInterop.Runtime.InteropTypes;
+using UnityEngine;
+
+namespace AstraMilitarum
+{
+    /// <summary>
+    /// Developer test driver (off by default): starts a scenario straight from the title screen, moves and zooms
+    /// the camera, takes screenshots on a schedule and can quit afterwards, so a visual test needs no clicking.
+    /// Configured in the [Test] section of the plugin config.
+    ///
+    /// It ticks from a Harmony postfix on UnitySynchronizationContext.ExecuteTasks, which Unity runs once per frame.
+    /// An injected MonoBehaviour is not used: on build 6984 Il2CppInterop's class injection falls back to a
+    /// substitute Class::Init hook and the game then hangs during startup.
+    /// </summary>
+    internal static class TestDriver
+    {
+        internal static string Scenario = "";
+        internal static int Difficulty = -2;
+        internal static float StartDelay = 3f, StartupGrace = 60f, WaitShotEvery;
+        internal static float FocusX = float.NaN, FocusY = float.NaN;
+        internal static float[] ShotDelays = Array.Empty<float>();
+        internal static float[] ShotZooms = Array.Empty<float>();
+        internal static bool QuitAfterShots;
+
+        private enum Phase { WaitMenu, WaitBattle, InBattle, Done }
+        private static Phase _phase = Phase.WaitMenu;
+        private static float _menuSince = -1, _loadedAt = -1, _nextPoll, _nextWaitShot = 15f;
+        private static int _shot, _zoomed = -1, _waitShots;
+        private static bool _focused, _ticked;
+        private static string _lastStatus;
+
+        /// <summary>Comma list of numbers ("nan" allowed); bad entries are logged and skipped.</summary>
+        internal static float[] ParseList(string s, string setting)
+        {
+            var r = new List<float>();
+            foreach (string raw in (s ?? "").Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                string part = raw.Trim();
+                if (part.Equals("nan", StringComparison.OrdinalIgnoreCase)) r.Add(float.NaN);
+                else if (float.TryParse(part, NumberStyles.Float, CultureInfo.InvariantCulture, out float v)) r.Add(v);
+                else Plugin.Logger.LogWarning($"[Test] {setting}: '{part}' is not a number, ignored");
+            }
+            return r.ToArray();
+        }
+
+        internal static void Install(Harmony harmony)
+        {
+            if (string.IsNullOrEmpty(Scenario)) _phase = Phase.WaitBattle;  // screenshots in a battle started by hand
+            harmony.Patch(AccessTools.Method(typeof(UnitySynchronizationContext), nameof(UnitySynchronizationContext.ExecuteTasks)),
+                postfix: new HarmonyMethod(typeof(TestDriver), nameof(Tick)));
+        }
+
+        private static T Service<T>() where T : Il2CppObjectBase
+        {
+            var sm = KingArt.GameCore.ServiceLocator.Instance?.TryCast<KingArt.GameCore.ServiceManager>();
+            if (sm == null) return null;
+            var type = Il2CppType.Of<T>();
+            if (!sm.HasService(type)) return null;  // GetInstance throws for a service that is not registered
+            return sm.GetInstance(type)?.TryCast<T>();
+        }
+
+        private static void Tick()
+        {
+            try
+            {
+                if (!_ticked) { _ticked = true; Plugin.Logger.LogInfo("Test driver: ticking"); }
+                float now = Time.realtimeSinceStartup;
+                if (_phase == Phase.Done || now < _nextPoll) return;
+                _nextPoll = now + 0.2f;
+                if (WaitShotEvery > 0 && _phase != Phase.InBattle && now >= _nextWaitShot && _waitShots < 20)
+                {
+                    _nextWaitShot = now + WaitShotEvery;
+                    Shot(100 + _waitShots++);
+                }
+                Step(now);
+            }
+            catch (Exception e)
+            {
+                Plugin.Logger.LogError($"Test driver ({_phase}) stopped: {e}");
+                _phase = Phase.Done;
+            }
+        }
+
+        /// <summary>Logs the driver's view of the game whenever it changes, so a stalled test explains itself.</summary>
+        private static void Status(string s)
+        {
+            if (s == _lastStatus) return;
+            _lastStatus = s;
+            Plugin.Logger.LogInfo($"Test driver: {s} (t={Time.realtimeSinceStartup:F0}s)");
+        }
+
+        private static void Step(float now)
+        {
+            // resolving a service builds it on demand; doing that before the game has built its own can hang startup
+            if (now < StartupGrace) { Status($"startup grace until t={StartupGrace:F0}s"); return; }
+            var lm = Service<KingArt.Application.ILoadingManager>();
+            if (lm == null) { Status("no ILoadingManager yet"); return; }
+            switch (_phase)
+            {
+                case Phase.WaitMenu:
+                {
+                    var ui = Service<KingArt.Ui.Public.Services.IUiStateMachine>();
+                    string state = ui?.CurrentStateId;
+                    Status($"UI state '{state ?? "(no IUiStateMachine)"}', in transition {ui?.InTransition}");
+                    if (state != "IIS" && state != "MainMenu") { _menuSince = -1; return; }
+                    if (_menuSince < 0) _menuSince = now;
+                    if (now - _menuSince < StartDelay || ui.InTransition) return;
+                    Plugin.Logger.LogInfo("Test driver: starting scenario " + Scenario);
+                    _phase = Phase.WaitBattle;  // set first: a failing start must not be retried every frame
+                    lm.StartSingleplayerScenario(Scenario, null, (KingArt.BattleLib.Config.GameDifficulty)Difficulty,
+                        new Il2CppSystem.Nullable<KingArt.Lights.Public.SceneLighting>(), 0, false, true, -1);
+                    return;
+                }
+                case Phase.WaitBattle:
+                {
+                    Status($"waiting for battle: loading {lm.IsLoading}, battle {KingArt.BattleLib.Battle.Instance != null}");
+                    if (lm.IsLoading || KingArt.BattleLib.Battle.Instance == null) return;
+                    var ui = Service<KingArt.Ui.Public.Services.IUiStateMachine>();
+                    if (ui == null || !ui.IsIngameState(ui.CurrentStateId)) return;
+                    _loadedAt = now;
+                    Plugin.Logger.LogInfo($"Test driver: battle loaded ({lm.CurrentScenarioIdentifier}), UI state {ui.CurrentStateId}");
+                    _phase = Phase.InBattle;
+                    return;
+                }
+                case Phase.InBattle:
+                {
+                    float t = now - _loadedAt;
+                    var cam = Service<KingArt.RTSCamera.Public.ICameraManager>();
+                    // focus shortly before the first screenshot: scenario intro timelines own the camera until then
+                    float focusAt = Math.Max(1f, (ShotDelays.Length > 0 ? ShotDelays[0] : 4f) - 3f);
+                    if (!_focused && t > focusAt && !float.IsNaN(FocusX) && cam != null)
+                    {
+                        _focused = true;
+                        // simulation (X, Y) is Unity (x = X, z = -Y), as the game's own Vector2DUtil.ToVector3 converts it
+                        var before = cam.GetPosition();
+                        cam.FocusOnPosition(new Vector3(FocusX, 0f, -FocusY), true);
+                        Plugin.Logger.LogInfo($"Test driver: camera {before} -> sim ({FocusX}, {FocusY}) = {cam.GetPosition()}, zoom {cam.ZoomValue:F2}");
+                    }
+                    if (_shot < ShotDelays.Length)
+                    {
+                        if (_zoomed < _shot && t >= ShotDelays[_shot] - 1.5f)
+                        {
+                            _zoomed = _shot;
+                            if (_shot < ShotZooms.Length && !float.IsNaN(ShotZooms[_shot]) && cam != null)
+                            {
+                                cam.LerpToZoom(ShotZooms[_shot], 0f, null, true);
+                                Plugin.Logger.LogInfo($"Test driver: zoom {ShotZooms[_shot]} -> {cam.ZoomValue:F2}");
+                            }
+                        }
+                        if (t >= ShotDelays[_shot])
+                        {
+                            if (cam != null) Plugin.Logger.LogInfo($"Test driver: camera at {cam.GetPosition()} zoom {cam.ZoomValue:F2}");
+                            Shot(_shot++);
+                        }
+                    }
+                    else if (QuitAfterShots && t > (ShotDelays.Length > 0 ? ShotDelays[ShotDelays.Length - 1] : 0f) + 3f)
+                    {
+                        Plugin.Logger.LogInfo("Test driver: quitting after the screenshots");
+                        _phase = Phase.Done;
+                        Application.Quit();
+                    }
+                    return;
+                }
+            }
+        }
+
+        private static void Shot(int i)
+        {
+            string dir = Path.Combine(Paths.BepInExRootPath, "screenshots");
+            Directory.CreateDirectory(dir);
+            string file = Path.Combine(dir, $"shot_{DateTime.Now:yyyyMMdd_HHmmss}_{i:D3}.png");
+            ScreenCapture.CaptureScreenshot(file);  // written at the end of the frame
+            Plugin.Logger.LogInfo("Test driver: screenshot " + file);
+        }
+    }
+}

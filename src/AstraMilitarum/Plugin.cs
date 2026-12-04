@@ -20,10 +20,10 @@ namespace AstraMilitarum
     {
         public const string Guid = "nvg.dow4.astramilitarum";
         public const string Name = "Astra Militarum";
-        public const string Version = "0.0.1";
+        public const string Version = "0.0.2";
 
         /// <summary>Game builds this plugin was made and tested for (first two parts of version.txt).</summary>
-        public static readonly string[] SupportedBuilds = { "6968.118629" };
+        public static readonly string[] SupportedBuilds = { "6968.118629", "6984.118777" };
 
         internal static ManualLogSource Logger;
         internal static ConfigEntry<Mode> ModeSetting;
@@ -53,6 +53,63 @@ namespace AstraMilitarum
             Active = true;
             var harmony = new Harmony(Guid);
             Patching.ApplyDiagnostics(harmony);
+
+            var logBinds = Config.Bind("Diagnostics", "LogModelBinds", false,
+                "Log every distinct mesh the game binds to a unit model (name, vertex count, bindposes).");
+            var meshWrite = Config.Bind("Models", "MeshWrite", Models.MeshWrite.CloneMeshData,
+                "How imported meshes are built. CloneMeshData: copy the game's mesh and write ours into the copy (normal). " +
+                "InPlace: overwrite the game's mesh (tests only). CloneSetters: copy and use the classic mesh setters.");
+
+            if (ModeSetting.Value == Mode.AstraMilitarum)
+            {
+                string imported = Path.Combine(Paths.PluginPath, "AstraMilitarum", "imported");
+                Models.ModelSwap.Load(imported);
+                Models.ModelSwap.LogBinds = logBinds.Value;
+                Models.ModelSwap.Mode = meshWrite.Value;
+                if (Models.ModelSwap.Enabled || logBinds.Value)
+                {
+                    harmony.CreateClassProcessor(typeof(Models.ModelSwap.Bind3)).Patch();
+                    harmony.CreateClassProcessor(typeof(Models.ModelSwap.Bind2)).Patch();
+                    harmony.CreateClassProcessor(typeof(Models.ModelSwap.OverridePatch)).Patch();
+                    Log.LogInfo($"Model swap hooks installed (mesh write {meshWrite.Value})");
+                }
+            }
+
+            // developer test driver last, so a bad [Test] value can never keep the model hooks out
+            try { SetUpTestDriver(harmony); }
+            catch (Exception e) { Log.LogError("Test driver not started: " + e); }
+        }
+
+        private void SetUpTestDriver(Harmony harmony)
+        {
+            var scenario = Config.Bind("Test", "AutoStartScenario", "",
+                "Developer test: scenario id to start from the title screen without clicking, e.g. " +
+                "DesertWasteland_NoMansLand_c00m01_OrkHunt. Empty = no auto-start (screenshots still work in a battle started by hand).");
+            var difficulty = Config.Bind("Test", "Difficulty", -2, "GameDifficulty for the test start: Story=-2 Easy=-1 Normal=0 Hard=1 Insane=2.");
+            var focus = Config.Bind("Test", "CameraFocus", "",
+                "Simulation X,Y to move the camera to after loading (empty = leave it). Ork Hunt guardsmen: 131.7,-116.1.");
+            var shots = Config.Bind("Test", "ScreenshotDelays", "", "Seconds after loading for screenshots into BepInEx/screenshots, e.g. 8,14,20.");
+            var zooms = Config.Bind("Test", "ScreenshotZooms", "", "Camera zoom before each screenshot (nan = keep), e.g. nan,0,0.5.");
+            var quit = Config.Bind("Test", "QuitAfterScreenshots", false,
+                "Close the game 3 seconds after the last screenshot (or after loading, when there are none).");
+            var waitShots = Config.Bind("Test", "WaitScreenshotEverySeconds", 0f,
+                "While waiting for the menu or the battle, take a screenshot every N seconds (0 = off), to see where a test stalls.");
+            var grace = Config.Bind("Test", "StartupGraceSeconds", 60f,
+                "Seconds after launch before the test driver touches game services (earlier access can hang the game).");
+            if (string.IsNullOrWhiteSpace(scenario.Value) && string.IsNullOrWhiteSpace(shots.Value) && waitShots.Value <= 0) return;
+
+            TestDriver.Scenario = scenario.Value.Trim();
+            TestDriver.Difficulty = difficulty.Value;
+            var f = TestDriver.ParseList(focus.Value, "CameraFocus");
+            if (f.Length == 2) { TestDriver.FocusX = f[0]; TestDriver.FocusY = f[1]; }
+            else if (!string.IsNullOrWhiteSpace(focus.Value)) Log.LogWarning("[Test] CameraFocus needs two numbers X,Y; ignored");
+            TestDriver.ShotDelays = TestDriver.ParseList(shots.Value, "ScreenshotDelays");
+            TestDriver.ShotZooms = TestDriver.ParseList(zooms.Value, "ScreenshotZooms");
+            TestDriver.QuitAfterShots = quit.Value;
+            TestDriver.WaitShotEvery = waitShots.Value;
+            TestDriver.StartupGrace = grace.Value;
+            TestDriver.Install(harmony);
+            Log.LogInfo($"Test driver on: scenario '{TestDriver.Scenario}', {TestDriver.ShotDelays.Length} screenshots");
         }
     }
 

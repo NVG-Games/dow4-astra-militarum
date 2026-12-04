@@ -20,12 +20,26 @@ already has, plus our own where nothing exists.
 
 | Milestone | What it brings | State |
 |---|---|---|
-| M0 | Loader for DoW4, plugin skeleton, game-build check, data enumeration | done, verified in game build 6968.118629 |
+| M0 | Loader for DoW4, plugin skeleton, game-build check, data enumeration | done, verified in game builds 6968.118629 and 6984.118777 |
 | M1 | Imperial Guard selectable in skirmish; starts with an HQ and units; playable against the stock AI | next |
 | M2 | Full build tree with an Enginseer builder, economy, research, stratagems, interface | planned |
 | M3 | An AI that plays the Imperial Guard | planned |
 | M4 | Balance | planned |
 | M5 | Multiplayer in private lobbies where every player has the same mod version | experimental, separate decision |
+| Models | Guard models from Dawn of War II: Retribution and Dawn of War Gold, converted on your PC | first model works in game (experimental) |
+
+## Models from the older Dawn of War games
+
+Units the DoW4 data does not have (Leman Russ, Chimera, Basilisk, Commissar, Kasrkin and more) will use models from
+Dawn of War II: Retribution and Dawn of War Gold. Those models belong to their publishers, so neither this repository nor
+the mod's releases contain them. DoW4 Mod Manager will convert them on your PC from your own copies of those games;
+without them the units keep stand-in DoW4 models. Visuals do not affect the simulation, so players with and without the
+old games can still play together.
+
+How it works today: the plugin reads converted meshes (`.amsh`) and textures from
+`BepInEx/plugins/AstraMilitarum/imported/` and puts them on units whenever the game binds a model level of detail.
+The meshes are re-skinned onto the DoW4 skeleton, so the units use DoW4's own animations. The converter is not part of
+the manager yet.
 
 ## Multiplayer
 
@@ -48,10 +62,14 @@ risk your account; the mod never hides itself from the game's servers.
 
 There is no CI build: compiling needs assemblies generated from the game on your own machine.
 
+For visual checks without clicking, the `[Test]` section of `BepInEx/config/nvg.dow4.astramilitarum.cfg` can start a
+scenario from the title screen, point the camera, take screenshots into `BepInEx/screenshots` and quit. It is off by default.
+
 ## Legal
 
 This is an unofficial, free fan project. It contains no files from the game and redistributes no game assets; it uses
-what the game you own already has. Warhammer 40,000, Dawn of War and the Astra Militarum belong to Games Workshop;
+what the game you own already has. Models from the older Dawn of War games are converted only on your PC from your own
+copies and are never uploaded or shared by this project. Warhammer 40,000, Dawn of War and the Astra Militarum belong to Games Workshop;
 Dawn of War IV is developed by KING Art. This project is not affiliated with or endorsed by them. Code: [MIT](LICENSE).
 
 ---
@@ -75,12 +93,24 @@ Dawn of War IV is developed by KING Art. This project is not affiliated with or 
 
 | Этап | Что даёт | Состояние |
 |---|---|---|
-| M0 | Загрузчик для DoW4, каркас плагина, проверка версии игры, список данных | готово, проверено на сборке 6968.118629 |
+| M0 | Загрузчик для DoW4, каркас плагина, проверка версии игры, список данных | готово, проверено на сборках 6968.118629 и 6984.118777 |
 | M1 | Гвардию можно выбрать в скирмише; старт со штабом и войсками; игра против обычного ИИ | следующий |
 | M2 | Полное дерево построек со строителем-техножрецом, экономика, исследования, стратагемы, интерфейс | в планах |
 | M3 | ИИ, который играет за Гвардию | в планах |
 | M4 | Баланс | в планах |
 | M5 | Мультиплеер в приватных лобби, где у всех одна версия мода | эксперимент, отдельное решение |
+| Модели | Модели Гвардии из Dawn of War II: Retribution и Dawn of War Gold, конвертация на вашем ПК | первая модель работает в игре (эксперимент) |
+
+## Модели из старых Dawn of War
+
+Юниты, которых нет в данных DoW4 («Леман Русс», «Химера», «Василиск», комиссар, касркины и другие), получат модели из
+Dawn of War II: Retribution и Dawn of War Gold. Эти модели принадлежат их издателям, поэтому их нет ни в этом репозитории,
+ни в релизах мода. DoW4 Mod Manager будет конвертировать их на вашем ПК из ваших копий этих игр; без них юниты остаются
+на заменителях из DoW4. Внешний вид не влияет на симуляцию, так что игроки со старыми играми и без них могут играть вместе.
+
+Как это работает сейчас: плагин читает сконвертированные меши (`.amsh`) и текстуры из
+`BepInEx/plugins/AstraMilitarum/imported/` и подставляет их юнитам каждый раз, когда игра выбирает уровень детализации
+модели. Меши перепривязаны к скелету DoW4, поэтому юниты двигаются родными анимациями DoW4. Конвертера в менеджере пока нет.
 
 ## Мультиплеер
 
@@ -100,5 +130,6 @@ DoW4 Mod Manager поможет всей компании поставить о�
 ## Правовое
 
 Неофициальный бесплатный фанатский проект. Файлов игры не содержит и её ассеты не распространяет — использует то, что
-уже есть в вашей копии игры. Warhammer 40,000, Dawn of War и Астра Милитарум принадлежат Games Workshop;
+уже есть в вашей копии игры. Модели из старых Dawn of War конвертируются только на вашем ПК из ваших копий и этим
+проектом никуда не загружаются и не передаются. Warhammer 40,000, Dawn of War и Астра Милитарум принадлежат Games Workshop;
 Dawn of War IV разработана KING Art. Проект с ними не связан и ими не одобрен. Код: [MIT](LICENSE).
