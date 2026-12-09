@@ -1,0 +1,120 @@
+using System;
+using KingArt.Ui.Public.MVVM;
+using KingArt.Ui.Public.PopUpViewModels;
+using KingArt.Ui.Public.Services;
+using KingArt.Ui.Public.States;
+
+namespace AstraMilitarum.Guard
+{
+    /// <summary>
+    /// Tells the player in game why the mod refused something, with the game's own message popup
+    /// (BasePopUpViewModel: title, text, one Close button). The popup shows its text as given; callers of the game
+    /// localize before they build the payload, so the mod passes English or Russian text itself.
+    ///
+    /// Build 7037 (checked in the binary): WindowViewModel.PopUpManager (03BEF580) returns IPopUpManager;
+    /// Show&lt;BasePopUpViewModel&gt; shows the popup at once, or queues it while another popup is open or a level loads.
+    /// No class injection and no delegate conversion: onClose and shownCallback stay null (converting a managed
+    /// delegate to Il2CppSystem.Action would register an injected class, which hangs this game build).
+    /// Call on the main thread; Harmony prefixes on the game's UI and lobby methods run there.
+    /// </summary>
+    internal static class Notice
+    {
+        private static string _last;
+        private static long _lastAt = long.MinValue;
+
+        /// <summary>The game's text language is Russian (LanguageId "ru-RU").</summary>
+        internal static bool Russian
+        {
+            get
+            {
+                try
+                {
+                    string id = WindowViewModel.LocalizationService?.CurrentTextLanguage?.LanguageId;
+                    return id != null && id.StartsWith("ru", StringComparison.OrdinalIgnoreCase);
+                }
+                catch { return false; }
+            }
+        }
+
+        /// <summary>Shows the popup in the game's language. Never throws; logs when it cannot show it.</summary>
+        internal static void Show(Text text)
+        {
+            bool ru = Russian;
+            Show(ru ? text.TitleRu : text.TitleEn, ru ? text.BodyRu : text.BodyEn);
+        }
+
+        private static void Show(string title, string body)
+        {
+            try
+            {
+                // one player action can trip two guards (e.g. matchmaking follow-up, then the lobby restore)
+                string key = title + "\u0001" + body;
+                long now = Environment.TickCount64;
+                if (key == _last && now - _lastAt < 2000) return;
+                _last = key;
+                _lastAt = now;
+
+                IPopUpManager popUps = WindowViewModel.PopUpManager;
+                if (popUps == null)
+                {
+                    Plugin.Logger.LogWarning($"Message not shown (the popup manager is not ready): {title}: {body}");
+                    return;
+                }
+                var payload = new PopUpPayload(title ?? "", body ?? "", null);
+                popUps.Show<BasePopUpViewModel>(new IStatePayload(payload.Pointer), false, null);
+            }
+            catch (Exception e)
+            {
+                Plugin.Logger.LogWarning($"Message not shown ({e.GetType().Name}: {e.Message}): {title}: {body}");
+            }
+        }
+
+        /// <summary>One message in both languages the game ships. No &lt;...&gt; (the label parses colour tags).</summary>
+        internal sealed class Text
+        {
+            internal string TitleEn, BodyEn, TitleRu, BodyRu;
+        }
+
+        private const string HowToPlayOnlineEn =
+            "To play online, set Mode = Vanilla in BepInEx/config/nvg.dow4.astramilitarum.cfg " +
+            "(or use the clean game switch in DoW4 Mod Manager) and restart the game.";
+        private const string HowToPlayOnlineRu =
+            "Чтобы играть по сети, поставьте Mode = Vanilla в BepInEx/config/nvg.dow4.astramilitarum.cfg " +
+            "(или включите чистую игру в DoW4 Mod Manager) и перезапустите игру.";
+
+        /// <summary>Every online refusal shows this same text, so the duplicate check above merges double triggers.</summary>
+        internal static readonly Text OnlineOff = new Text
+        {
+            TitleEn = "Astra Militarum mod",
+            BodyEn = "Online play is off while the Astra Militarum mod is on: multiplayer, quick match, parties, " +
+                     "Last Stand and co-op campaign.\n" + HowToPlayOnlineEn,
+            TitleRu = "Мод «Астра Милитарум»",
+            BodyRu = "Пока включён мод «Астра Милитарум», сетевая игра недоступна: мультиплеер, быстрый матч, группы, " +
+                     "«Последний рубеж» и совместная кампания.\n" + HowToPlayOnlineRu,
+        };
+
+        internal static readonly Text NoGuardAi = new Text
+        {
+            TitleEn = "Astra Militarum mod",
+            BodyEn = "The Imperial Guard has no computer opponent yet: only a human player can play it.",
+            TitleRu = "Мод «Астра Милитарум»",
+            BodyRu = "У Астра Милитарум пока нет компьютерного противника: играть за неё может только человек.",
+        };
+
+        internal static readonly Text NoGuardMaelstrom = new Text
+        {
+            TitleEn = "Astra Militarum mod",
+            BodyEn = "The Imperial Guard cannot play the Maelstrom match type yet. Choose another match type, such as Domination.",
+            TitleRu = "Мод «Астра Милитарум»",
+            BodyRu = "Астра Милитарум пока не может играть в матче типа «Мальстрём». Выберите другой тип матча, например «Доминирование».",
+        };
+
+        internal static readonly Text NoGuardOnThisMap = new Text
+        {
+            TitleEn = "Astra Militarum mod",
+            BodyEn = "The Imperial Guard can only play the standard skirmish maps for now. Choose another map or another faction.",
+            TitleRu = "Мод «Астра Милитарум»",
+            BodyRu = "Астра Милитарум пока может играть только на обычных картах «Столкновения». Выберите другую карту или другую фракцию.",
+        };
+    }
+}

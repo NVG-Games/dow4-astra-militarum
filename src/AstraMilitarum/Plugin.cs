@@ -20,10 +20,14 @@ namespace AstraMilitarum
     {
         public const string Guid = "nvg.dow4.astramilitarum";
         public const string Name = "Astra Militarum";
-        public const string Version = "0.0.2";
+        public const string Version = "0.1.0";
 
-        /// <summary>Game builds this plugin was made and tested for (first two parts of version.txt).</summary>
-        public static readonly string[] SupportedBuilds = { "6968.118629", "6984.118777" };
+        /// <summary>
+        /// Game builds this plugin was made for (first two parts of version.txt). 7037.119288 (2026-12-08): every hook
+        /// target, the code behind it and the game data M1 uses were re-checked in the binary (unique RVAs, same code
+        /// sizes, unchanged unit/structure bundles and configs), then the M1 skirmish test passed in game (2026-12-10).
+        /// </summary>
+        public static readonly string[] SupportedBuilds = { "6968.118629", "6984.118777", "7037.119288" };
 
         internal static ManualLogSource Logger;
         internal static ConfigEntry<Mode> ModeSetting;
@@ -36,6 +40,7 @@ namespace AstraMilitarum
             ModeSetting = Config.Bind("General", "Mode", Mode.Vanilla,
                 "Vanilla: the plugin does nothing and the game is unchanged. " +
                 "AstraMilitarum: adds the Imperial Guard as a playable faction (single-player skirmish only for now). " +
+                "Multiplayer, parties, Last Stand and co-op campaign are disabled while this mode is on. " +
                 "Restart the game after changing it.");
             DumpIds = Config.Bind("Diagnostics", "DumpRegisteredIds", true,
                 "Write the identifiers of every registered game data object to BepInEx/AstraMilitarum-ids.txt after loading.");
@@ -62,6 +67,23 @@ namespace AstraMilitarum
 
             if (ModeSetting.Value == Mode.AstraMilitarum)
             {
+                // online guards and match hooks first; the content is added only when all of them are in place
+                bool hooked = false;
+                try
+                {
+                    Guard.Skirmish.Install(harmony);
+                    hooked = true;
+                }
+                catch (Exception e)
+                {
+                    Log.LogError("Imperial Guard hooks failed; the faction stays unavailable: " + e);
+                }
+                if (hooked)
+                {
+                    try { harmony.CreateClassProcessor(typeof(Guard.IgContent.InjectPatch)).Patch(); }
+                    catch (Exception e) { Log.LogError("Imperial Guard content hook failed; the faction stays unavailable: " + e); }
+                }
+
                 string imported = Path.Combine(Paths.PluginPath, "AstraMilitarum", "imported");
                 Models.ModelSwap.Load(imported);
                 Models.ModelSwap.LogBinds = logBinds.Value;
@@ -96,7 +118,15 @@ namespace AstraMilitarum
                 "While waiting for the menu or the battle, take a screenshot every N seconds (0 = off), to see where a test stalls.");
             var grace = Config.Bind("Test", "StartupGraceSeconds", 60f,
                 "Seconds after launch before the test driver touches game services (earlier access can hang the game).");
+            var plan = Config.Bind("Test", "Plan", "",
+                "Empty: start AutoStartScenario directly. m1: open the skirmish setup of AutoStartScenario, choose the Imperial Guard, " +
+                "press Start, log the battle and destroy the enemy's structures at KillEnemyAtSeconds.");
+            var probeEvery = Config.Bind("Test", "ProbeEverySeconds", 15f, "Plan m1: log the battle state this often.");
+            var killAt = Config.Bind("Test", "KillEnemyAtSeconds", -1f, "Plan m1: destroy slot 2's structures this many seconds after loading (-1 = never).");
             if (string.IsNullOrWhiteSpace(scenario.Value) && string.IsNullOrWhiteSpace(shots.Value) && waitShots.Value <= 0) return;
+            TestDriver.Plan = plan.Value.Trim().ToLowerInvariant();
+            TestDriver.ProbeEvery = probeEvery.Value;
+            TestDriver.KillAt = killAt.Value;
 
             TestDriver.Scenario = scenario.Value.Trim();
             TestDriver.Difficulty = difficulty.Value;
