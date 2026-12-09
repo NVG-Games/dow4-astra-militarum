@@ -1,0 +1,608 @@
+using System;
+using Assets.Code.GameSetup;
+using HarmonyLib;
+using Il2CppInterop.Runtime;
+using KingArt.BattleLib;
+using KingArt.BattleLib.BattlePlan;
+using KingArt.BattleLib.Config;
+using KingArt.BattleLib.Data;
+using KingArt.BattleLib.Factions;
+using KingArt.BattleLib.Production;
+using Rotorz.Games.Reflection;
+using F = KingArt.BattleLib.Config.Faction;
+
+namespace AstraMilitarum.Guard
+{
+    /// <summary>
+    /// Single-player skirmish as the Imperial Guard (milestone M1). Installed only in IG mode. The lobby and match
+    /// hooks act only on skirmish scenarios, so single-player campaign and Crusade keep their vanilla behaviour.
+    /// Online play is refused in IG mode, with a message to the player: multiplayer lobbies, quick match, parties,
+    /// Last Stand (an online lobby even when played alone) and co-op campaign.
+    /// Findings behind each hook (builds 6984 and 7037, checked in the game binary) are in the research notes
+    /// m1-slots/start/blockers and m1-results; RVAs in comments are build 7037.
+    /// Never hook a method that takes or returns a struct of 1, 2, 4 or 8 bytes by value (Nullable&lt;enum&gt;, small
+    /// structs): Il2CppInterop's hook trampoline reads such a value as a pointer and the game crashes.
+    /// </summary>
+    internal static class Skirmish
+    {
+        private const int ScenarioSkirmish = 8, ScenarioMultiplayer = 2, ScenarioCampaign = 4, ScenarioLastStand = 32;
+        private const string SkirmishTemplate = "SkirmishBattleslot";
+
+        /// <summary>A skirmish match with an IG slot is starting or running: no results, no progression.</summary>
+        internal static bool IgMatchRunning;
+
+        private static Assets.Code.GameSetupService _gss;
+
+        /// <summary>Online guards first: if they cannot be installed, nothing else is (the caller then skips the content).</summary>
+        internal static void Install(Harmony h)
+        {
+            h.PatchAll(typeof(Online));
+            Plugin.Logger.LogInfo("Online play refused in Imperial Guard mode (lobbies, quick match, parties, invites)");
+            h.PatchAll(typeof(Skirmish));
+            h.PatchAll(typeof(SpawnHq));
+            Plugin.Logger.LogInfo("Imperial Guard skirmish hooks installed");
+        }
+
+        // ---- helpers -----------------------------------------------------------------------------------------
+
+        /// <summary>Menu skirmish maps (single player + multiplayer bits), not campaign or Last Stand, not Dropzone/Protect.</summary>
+        internal static bool Eligible(ScenarioConfig sc)
+        {
+            if (sc == null) return false;
+            int type = (int)sc.ScenarioType;
+            if ((type & (ScenarioSkirmish | ScenarioMultiplayer)) != (ScenarioSkirmish | ScenarioMultiplayer)) return false;
+            if ((type & (ScenarioCampaign | ScenarioLastStand)) != 0) return false;
+            if ((int)sc.ShowInMenu == 0) return false;
+            int mission = (int)sc.MissionType;
+            return mission != 2 && mission != 4;  // Dropzone, Protect: need IG configs that do not exist yet
+        }
+
+        private static bool PlayerSlot(BattleSlotConfig c) =>
+            c != null && c.TemplateIdentifier == SkirmishTemplate && c.TryCast<MultiplayerBattleSlotConfig>() != null;
+
+        private static GameSetupConfig CurrentSkirmishSetup()
+        {
+            var setup = _gss?.CurrentSetup;
+            return setup != null && (int)setup.SetupType == 0 && Eligible(setup.Scenario) ? setup : null;
+        }
+
+        private static bool IsSkirmishPlayerSlot(BattleSlotConfig c)
+        {
+            if (!PlayerSlot(c)) return false;
+            var setup = CurrentSkirmishSetup();
+            if (setup == null) return false;
+            var slots = setup.SetupSlots;
+            for (int i = 0; i < slots.Count; i++)
+                if (slots[i]?.DefaultConfig != null && slots[i].DefaultConfig.Pointer == c.Pointer) return true;
+            return false;
+        }
+
+        // ---- lobby -------------------------------------------------------------------------------------------
+
+        /// <summary>Heroes for the Guard on skirmish maps (no map lists an ImperialGuard key).</summary>
+        [HarmonyPatch(typeof(GameSetupConfig), nameof(GameSetupConfig.RefreshSetupSlots))]
+        [HarmonyPostfix]
+        private static void RefreshSetupSlotsPostfix(GameSetupConfig __instance)
+        {
+            try
+            {
+                _gss ??= __instance.GameSetupService;
+                if (!IgContent.Injected || (int)__instance.SetupType != 0 || !Eligible(__instance.Scenario)) return;
+                var heroes = __instance.Scenario.FactionsAvailableHeroes;
+                if (heroes == null || heroes.ContainsKey(F.ImperialGuard)) return;
+                var list = new Il2CppSystem.Collections.Generic.List<string>();
+                foreach (var id in IgContent.Heroes) list.Add(id);
+                heroes.Add(F.ImperialGuard, list);
+            }
+            catch (Exception e) { Plugin.Logger.LogError("RefreshSetupSlots: " + e); }
+        }
+
+        /// <summary>The faction dropdown of a skirmish player slot lists the Guard (last, as mask bit 32 would).</summary>
+        [HarmonyPatch(typeof(BattleSlotConfig), nameof(BattleSlotConfig.GetAvailableFactionsAsList))]
+        [HarmonyPostfix]
+        private static void AvailableFactionsPostfix(BattleSlotConfig __instance, Il2CppSystem.Collections.Generic.List<F> __result)
+        {
+            try
+            {
+                if (!IgContent.Injected || __result == null || __result.Contains(F.ImperialGuard)) return;
+                if (IsSkirmishPlayerSlot(__instance)) __result.Add(F.ImperialGuard);
+            }
+            catch (Exception e) { Plugin.Logger.LogError("GetAvailableFactionsAsList: " + e); }
+        }
+
+        /// <summary>No IG AI yet (M3): refuse the Guard for an AI-occupied slot, and say why.</summary>
+        [HarmonyPatch(typeof(GameSetupSlot), nameof(GameSetupSlot.SwitchFaction))]
+        [HarmonyPrefix]
+        private static bool SwitchFactionPrefix(GameSetupSlot __instance, F __0)
+        {
+            try
+            {
+                if (__0 != F.ImperialGuard || CurrentSkirmishSetup() == null) return true;
+                if (__instance.IsOccupiedByAI)
+                {
+                    Plugin.Logger.LogInfo("The Imperial Guard can only be played by a human for now");
+                    Notice.Show(Notice.NoGuardAi);
+                    return false;
+                }
+                if (!IsSkirmishPlayerSlot(__instance.DefaultConfig))
+                {
+                    Plugin.Logger.LogInfo("The Imperial Guard is not offered for this slot");
+                    return false;
+                }
+            }
+            catch (Exception e) { Plugin.Logger.LogError("SwitchFaction: " + e); }
+            return true;
+        }
+
+        private static Notice.Text _gateShown;
+
+        /// <summary>
+        /// Start gate: an AI cannot play the Guard yet, Dropzone ("Maelstrom") has no Guard drop configuration, and only
+        /// eligible skirmish maps are prepared. The footer's start (MenuFooterViewModel.FullSizeStart 00A89C90) runs only
+        /// when this returns true. The reason is display text: the game localizes its own before returning it, and the
+        /// session bar shows it as given (SessionStateModuleViewModel.RefreshSessionState 00AB9A10), so it is written in
+        /// the game's language. The player also gets a popup once, when the refusal begins.
+        /// </summary>
+        [HarmonyPatch(typeof(Assets.Code.GameSetupService), nameof(Assets.Code.GameSetupService.IsReadyToStartGame))]
+        [HarmonyPostfix]
+        private static void IsReadyPostfix(Assets.Code.GameSetupService __instance, ref bool __result, ref string __0)
+        {
+            try
+            {
+                Notice.Text refusal = null;
+                var setup = __instance.CurrentSetup;
+                if (setup != null && (int)setup.SetupType == 0)
+                {
+                    var slots = setup.SetupSlots;
+                    for (int i = 0; i < slots.Count && refusal == null; i++)
+                    {
+                        var s = slots[i];
+                        if (s?.BattleSetup == null || s.BattleSetup.ChosenFaction != F.ImperialGuard) continue;
+                        if (s.IsOccupiedByAI) refusal = Notice.NoGuardAi;
+                        else if (!Eligible(setup.Scenario)) refusal = Notice.NoGuardOnThisMap;
+                        else if (setup.Scenario.SelectedGameMode == GameMode.Dropzone) refusal = Notice.NoGuardMaelstrom;
+                    }
+                }
+                if (refusal != null)
+                {
+                    __result = false;
+                    __0 = Notice.Russian ? refusal.BodyRu : refusal.BodyEn;
+                }
+                if (refusal != _gateShown)
+                {
+                    _gateShown = refusal;
+                    if (refusal != null)
+                    {
+                        Plugin.Logger.LogInfo("Start refused: " + refusal.BodyEn);
+                        Notice.Show(refusal);
+                    }
+                }
+            }
+            catch (Exception e) { Plugin.Logger.LogError("IsReadyToStartGame: " + e); }
+        }
+
+        /// <summary>
+        /// Lets the Guard player build its units: the SkirmishBattleslot template lists the vanilla IG units as Hidden.
+        /// Edits the ProductionWhitelist of the IG slot's config in the match's ScenarioConfig. Called from the
+        /// Game.StartLocal prefix (7037 039596B0), which every single-player start reaches (lobby, restart, save load)
+        /// after LoadingManager.SetupCurrentScenario has applied the slot templates, and before the Battle constructor
+        /// builds the production whitelists from these configs (AbstractProductionSystem ctor reads
+        /// BattleSlotConfigs[slot.Id].ProductionWhitelist). StartLocal receives LoadingManager._currentScenarioConfig,
+        /// the object the battle reads. ApplyTemplate deserializes the template file anew for every slot, so the list
+        /// edited here belongs to this config only; the next lobby or save load re-templates it.
+        /// (LoadingManager.SetupCurrentScenario itself cannot be hooked: it takes a by-value Nullable&lt;SceneLighting&gt;.)
+        /// </summary>
+        private static int EnableGuardUnits(ScenarioConfig scenario, BattleSetup setup)
+        {
+            var configs = scenario.BattleSlotsConfig?.BattleSlotConfigs?.Cast<Il2CppSystem.Collections.Generic.List<BattleSlotConfig>>();
+            if (configs == null) return 0;
+            int edited = 0;
+            var slots = setup.Slots;
+            for (int i = 0; i < slots.Count; i++)
+            {
+                var s = slots[i];
+                if (s == null || s.ChosenFaction != F.ImperialGuard) continue;
+                for (int k = 0; k < configs.Count; k++)
+                {
+                    var c = configs[k];
+                    if (c == null || c.BattleSlotId != s.BattleSlotId || c.TemplateIdentifier != SkirmishTemplate) continue;
+                    if (c.ProductionWhitelist == null) continue;
+                    MakeVisible(c.ProductionWhitelist);
+                    edited++;
+                }
+            }
+            return edited;
+        }
+
+        private static void MakeVisible(Il2CppSystem.Collections.Generic.List<ProductionWhitelistEntry> list)
+        {
+            if (list == null) return;
+            foreach (var id in IgContent.Buildable)
+            {
+                bool found = false;
+                for (int i = 0; i < list.Count; i++)
+                {
+                    if (list[i]?.Identifier != id) continue;
+                    list[i].Status = ProductionOptionModel.ProductionOptionStatus.Visible;
+                    found = true;
+                }
+                if (!found) list.Add(new ProductionWhitelistEntry(id, ProductionOptionModel.ProductionOptionStatus.Visible));
+            }
+        }
+
+        // ---- match start -------------------------------------------------------------------------------------
+
+        /// <summary>
+        /// Every single-player battle start (lobby, restart, save load; campaign and Crusade too) passes here before the
+        /// battle systems are built. For a skirmish scenario with an IG slot: mark the match and enable the Guard units.
+        /// Decided from the call's own arguments, so restarts and save loads are covered. Multiplayer (StartClient) and
+        /// replays (StartReplay) do not come here.
+        /// </summary>
+        [HarmonyPatch(typeof(KingArt.GameLib.Game), nameof(KingArt.GameLib.Game.StartLocal))]
+        [HarmonyPrefix]
+        private static void StartLocalPrefix(ScenarioConfig __0, BattleSetup __3)
+        {
+            try
+            {
+                IgMatchRunning = false;
+                if (!IgContent.Injected || __0 == null || __3 == null) return;
+                int type = (int)__0.ScenarioType;
+                if ((type & ScenarioSkirmish) == 0 || (type & (ScenarioCampaign | ScenarioLastStand)) != 0) return;
+                var slots = __3.Slots;
+                string heroes = "";
+                for (int i = 0; i < slots.Count; i++)
+                {
+                    if (slots[i]?.ChosenFaction != F.ImperialGuard) continue;
+                    IgMatchRunning = true;
+                    // HeroSystem.RegisterFactionHeroes registers exactly these as the slot's buildable heroes
+                    var chosen = slots[i].ChosenHeroIdentifiers;
+                    heroes += $" slot {(int)slots[i].BattleSlotId} hero {(chosen != null && chosen.Count > 0 ? chosen[0] : "none")};";
+                }
+                if (!IgMatchRunning) return;
+                int edited = EnableGuardUnits(__0, __3);
+                Plugin.Logger.LogInfo($"Imperial Guard skirmish starting: {__0.Identifier}, Guard units enabled for {edited} slot(s);{heroes}");
+            }
+            catch (Exception e) { Plugin.Logger.LogError("Game.StartLocal: " + e); }
+        }
+
+        [HarmonyPatch(typeof(KingArt.Application.ServiceGame), nameof(KingArt.Application.ServiceGame.StartClient))]
+        [HarmonyPrefix]
+        private static void StartClientPrefix() => IgMatchRunning = false;  // multiplayer and Last Stand never call StartLocal
+
+        /// <summary>
+        /// The HQ: skirmish spawns it only from the base template, which lists one HQ per vanilla faction. For a Guard
+        /// slot the IG HQ is appended for the duration of the call, placed like the Space Marine HQ of the same plot.
+        /// </summary>
+        [HarmonyPatch(typeof(BaseTemplate), nameof(BaseTemplate.SpawnStartingStructure))]
+        internal static class SpawnHq
+        {
+            /// <summary>Vanilla HQs open towards local -Y, the Forward Command towards +X: turn it by -90 degrees.</summary>
+            internal static float RotationOffset = -90f;
+
+            private static void Prefix(BaseTemplatePlot __0, BattleSlotId __1, F __2, out (int starts, int rows) __state)
+            {
+                __state = (-1, -1);
+                try
+                {
+                    if (__2 != F.ImperialGuard || !IgContent.Injected || __0 == null) return;
+                    var starts = __0.StartingStructures;
+                    var rows = __0.StructureLegalResults;
+                    if (starts == null || rows == null) return;
+                    PlotStructureLegalResult spmRow = null;
+                    for (int i = 0; i < rows.Count; i++)
+                        if (rows[i]?.StructureIdentifier == "bdg_spm_hq_s1") { spmRow = rows[i]; break; }
+                    bool hasSpm = false;
+                    for (int i = 0; i < starts.Count; i++)
+                        if (starts[i] != null && starts[i].BattleSlotId == __1 && starts[i].StructureIdentifier == "bdg_spm_hq_s1") hasSpm = true;
+                    // a plot without a legal row spawns nothing in vanilla either; never invent a position
+                    if (!hasSpm || spmRow == null) return;
+                    __state = (starts.Count, rows.Count);
+                    // Both element types are non-blittable structs. The interop's generic List<T>.Add passes such a
+                    // value as its boxed object pointer without unboxing, so the native list would store the object
+                    // header instead of the value. The non-generic IList.Add takes the box and unboxes it natively
+                    // (with a type check; 7037 024BD6E0 / 024CFB10).
+                    starts.System_Collections_IList_Add(new BaseTemplateStartingStructure(__1, IgContent.Hq));
+                    rows.System_Collections_IList_Add(new PlotStructureLegalResult(IgContent.Hq, true, spmRow.IsInsidePlot, spmRow.Position, spmRow.Rotation + RotationOffset));
+                    var start = starts[starts.Count - 1];
+                    var row = rows[rows.Count - 1];
+                    if (start.BattleSlotId != __1 || start.StructureIdentifier != IgContent.Hq || row.StructureIdentifier != IgContent.Hq)
+                    {
+                        Plugin.Logger.LogError($"Imperial Guard HQ for slot {(int)__1}: the plot entries did not read back correctly; not spawned");
+                        RemoveAdded(__0, __state);
+                        __state = (-1, -1);
+                    }
+                }
+                catch (Exception e) { Plugin.Logger.LogError("SpawnStartingStructure (prefix): " + e); }
+            }
+
+            private static void Postfix(BaseTemplatePlot __0, BattleSlotId __1, F __2, bool __result, int __3, (int starts, int rows) __state)
+            {
+                if (__state.starts < 0) return;
+                Plugin.Logger.LogInfo($"Imperial Guard HQ for slot {(int)__1}: spawned {__result}, entity {__3}");
+                RemoveAdded(__0, __state);
+            }
+
+            private static Exception Finalizer(Exception __exception, BaseTemplatePlot __0, (int starts, int rows) __state)
+            {
+                if (__exception != null && __state.starts >= 0) RemoveAdded(__0, __state);
+                return __exception;
+            }
+
+            // not "Cleanup": Harmony calls a patch class method of that name after patching, with null arguments
+            private static void RemoveAdded(BaseTemplatePlot plot, (int starts, int rows) state)
+            {
+                try
+                {
+                    var starts = plot.StartingStructures;
+                    var rows = plot.StructureLegalResults;
+                    if (starts.Count > state.starts) starts.RemoveRange(state.starts, starts.Count - state.starts);
+                    if (rows.Count > state.rows) rows.RemoveRange(state.rows, rows.Count - state.rows);
+                }
+                catch (Exception e) { Plugin.Logger.LogError("SpawnStartingStructure (cleanup): " + e); }
+            }
+        }
+
+        /// <summary>Starting squads: Cadians plus Shock Troops, deterministic (vanilla tags would give one of them at random).</summary>
+        [HarmonyPatch(typeof(KingArt.BattleLib.Util.SpawnLordUtil), nameof(KingArt.BattleLib.Util.SpawnLordUtil.FindAvailableUnits),
+            typeof(int), typeof(Il2CppSystem.Collections.Generic.List<TypeReference>), typeof(F))]
+        [HarmonyPostfix]
+        private static void FindAvailableUnitsPostfix(Il2CppSystem.Collections.Generic.List<TypeReference> __1, F __2,
+            Il2CppSystem.Collections.Generic.List<UnitSimulationData> __result)
+        {
+            try
+            {
+                if (!IgMatchRunning || __2 != F.ImperialGuard || __1 == null || __1.Count != 1 || __result == null) return;
+                string tag = __1[0]?.classRef ?? "";
+                int comma = tag.IndexOf(',');
+                if (comma >= 0) tag = tag.Substring(0, comma);
+                if (tag.EndsWith("+Set_StarterUnits"))
+                {
+                    for (int i = __result.Count - 1; i >= 0; i--)
+                        if (__result[i]?.Identifier != IgContent.Cadians) __result.RemoveAt(i);
+                }
+                else if (tag.EndsWith("+Set_AdditionalStarterUnit") && __result.Count == 0)
+                {
+                    UnitSimulationData shock = null;
+                    if (AbstractSimulationData<UnitSimulationData>.TryGetEntry(IgContent.ShockTroops, out shock) && shock != null)
+                        __result.Add(shock);
+                }
+            }
+            catch (Exception e) { Plugin.Logger.LogError("FindAvailableUnits: " + e); }
+        }
+
+        // ---- simulation gaps for faction 5 -------------------------------------------------------------------
+
+        /// <summary>Faction 5 gets an empty default broker (no command point income); use the Space Marine one.</summary>
+        [HarmonyPatch(typeof(KingArt.BattleLib.Resources.ResourceSystem), nameof(KingArt.BattleLib.Resources.ResourceSystem.CreateFactionBroker))]
+        [HarmonyPrefix]
+        private static bool CreateFactionBrokerPrefix(F __0, BattleSlotId __1, ref KingArt.BattleLib.Public.Resources.FactionResourceBrokers.AbstractFactionResourceBroker __result)
+        {
+            if (__0 != F.ImperialGuard || !IgMatchRunning) return true;
+            try
+            {
+                __result = new KingArt.BattleLib.Public.Resources.FactionResourceBrokers.SpaceMarineResourceBroker(__1);
+                Plugin.Logger.LogInfo($"Command point broker for Imperial Guard slot {(int)__1}");
+                return false;
+            }
+            catch (Exception e)
+            {
+                Plugin.Logger.LogError("CreateFactionBroker: " + e);
+                return true;
+            }
+        }
+
+        /// <summary>
+        /// The skirmish AI rates every unit on the map each tick; for faction 5 the veterancy multiplier lookup throws
+        /// ("Faction 5 is not supported for skirmish AI") and stops the simulation. For Guard units: the same formula
+        /// with the AdMech/Ork/Necron multiplier (1.4). The vanilla upgrade term is left out: every upg_imp_* has
+        /// RatingForSkirmishAddition 0 and multiplier 1.0 (checked on 7037 data), so it would not change the result.
+        /// </summary>
+        [HarmonyPatch(typeof(KingArt.BattleLib.AI.Skirmish.SkirmishUnitStatus), nameof(KingArt.BattleLib.AI.Skirmish.SkirmishUnitStatus.GetUnitRating))]
+        [HarmonyPrefix]
+        private static bool GetUnitRatingPrefix(KingArt.BattleLib.AI.Skirmish.SkirmishUnitStatus __instance, int __0, int __1, ref int __result)
+        {
+            if (!IgMatchRunning) return true;
+            try
+            {
+                var bps = Battle.BattleParticipantSystem;
+                if (bps == null || bps.GetFaction(bps.GetBattleSlotId(__0)) != F.ImperialGuard) return true;
+                string id = null;
+                UnitSimulationData data = null;
+                if (!Battle.ConfigDataProviderSystem.TryGetDataIdentifier(__0, out id)
+                    || !AbstractSimulationData<UnitSimulationData>.TryGetEntry(id, out data) || data == null)
+                {
+                    __result = __1;
+                    return false;
+                }
+                float mult = 1f;
+                int level = 0, maxLevel = 0;
+                if (__instance.TryGetVeterancyLevel(__0, out level, out maxLevel) && maxLevel > 0)
+                {
+                    const float max = 1.4f;
+                    mult = Math.Clamp((max - 1f) / maxLevel * level + 1f, 1f, max);
+                }
+                __result = (int)MathF.Round(data.GetRatingForSkirmish() * mult);
+                return false;
+            }
+            catch (Exception e)
+            {
+                Plugin.Logger.LogError("GetUnitRating: " + e);
+                __result = __1;
+                return false;
+            }
+        }
+
+        // ---- results and online ------------------------------------------------------------------------------
+
+        /// <summary>A Guard skirmish grants no XP, statistics or achievements: the game's own no-progress path.</summary>
+        [HarmonyPatch(typeof(Assets.Code.Gameplay.GameResultService), nameof(Assets.Code.Gameplay.GameResultService.IsGameFinished))]
+        [HarmonyPostfix]
+        private static void IsGameFinishedPostfix(bool __result, ref KingArt.BattleLib.Messages.Public.GameFinishedMessage __0)
+        {
+            try
+            {
+                if (__result && IgMatchRunning && __0 != null) __0.ShouldGrantAchievementProgress = false;
+            }
+            catch (Exception e) { Plugin.Logger.LogError("IsGameFinished: " + e); }
+        }
+
+        [HarmonyPatch(typeof(Assets.Code.Gameplay.GameResultService), nameof(Assets.Code.Gameplay.GameResultService.UpdateStatistics))]
+        [HarmonyPrefix]
+        private static bool UpdateStatisticsPrefix() => !IgMatchRunning;
+
+        [HarmonyPatch(typeof(Assets.Code.Gameplay.GameResultService), nameof(Assets.Code.Gameplay.GameResultService.UpdateAchievements))]
+        [HarmonyPrefix]
+        private static bool UpdateAchievementsPrefix() => !IgMatchRunning;
+
+        /// <summary>
+        /// IG mode is offline: the client never opens an online lobby, never searches a match and never creates, joins or
+        /// follows a party, so it can never sit in another player's lobby or matchmaking ticket. Each refusal tells the
+        /// player why (one shared text). Installed before every other IG hook; if it cannot be installed, the plugin
+        /// adds no Guard content. All targets take and return only classes, strings, bools and enums (safe to hook) and
+        /// have a unique RVA in builds 6984 and 7037 (7037 RVAs below).
+        /// </summary>
+        internal static class Online
+        {
+            internal static bool Refuse(string what)
+            {
+                Plugin.Logger.LogWarning($"Astra Militarum mode is on: {what} is disabled. Set Mode = Vanilla (or use the clean game switch in DoW4 Mod Manager) to play online.");
+                Notice.Show(Notice.OnlineOff);
+                return false;
+            }
+
+            /// <summary>Sets the refused call's result (built inside the try) and refuses; on failure lets the call run.</summary>
+            private static bool RefuseWith<T>(ref T result, Func<T> value, string what)
+            {
+                try
+                {
+                    result = value();
+                    return Refuse(what);
+                }
+                catch (Exception e)
+                {
+                    Plugin.Logger.LogError($"Could not refuse {what}: {e}");
+                    return true;
+                }
+            }
+
+            private static Il2CppSystem.Threading.Tasks.Task<bool> False() => Il2CppSystem.Threading.Tasks.Task.FromResult<bool>(false);
+
+            // ---- lobbies and matchmaking ----
+
+            /// <summary>Main menu Multiplayer button (00A5D6D0).</summary>
+            [HarmonyPatch(typeof(KingArt.UI.ViewModels.MainMenuViewModel), nameof(KingArt.UI.ViewModels.MainMenuViewModel.OpenMultiplayerLobbyBrowser))]
+            [HarmonyPrefix]
+            private static bool OpenLobbyBrowserPrefix() => Refuse("the multiplayer lobby browser");
+
+            /// <summary>Quick match from a lobby browser, Last Stand's included (00A25530).</summary>
+            [HarmonyPatch(typeof(KingArt.UI.ViewModels.BaseLobbyBrowserViewModel), nameof(KingArt.UI.ViewModels.BaseLobbyBrowserViewModel.FindQuickMatch))]
+            [HarmonyPrefix]
+            private static bool FindQuickMatchPrefix() => Refuse("quick match");
+
+            /// <summary>Quick match from the leaderboard (00A4EEE0).</summary>
+            [HarmonyPatch(typeof(KingArt.UI.ViewModels.LeaderboardViewModel), nameof(KingArt.UI.ViewModels.LeaderboardViewModel.StartSearch))]
+            [HarmonyPrefix]
+            private static bool LeaderboardSearchPrefix() => Refuse("quick match from the leaderboard");
+
+            /// <summary>Every online lobby is set up here: custom multiplayer, Last Stand (also when played alone) and
+            /// co-op campaign hosting (SetupGame sends every setup type except Skirmish 0 and Campaign 4 here) (00CF2390).</summary>
+            [HarmonyPatch(typeof(Assets.Code.GameSetupService), nameof(Assets.Code.GameSetupService.SetupMultiplayer))]
+            [HarmonyPrefix]
+            private static bool SetupMultiplayerPrefix(ref Il2CppSystem.Threading.Tasks.Task<bool> __result) =>
+                RefuseWith(ref __result, False, "online lobbies (multiplayer, Last Stand, co-op campaign)");
+
+            /// <summary>Joining a found match or restoring the last lobby (00CF5460).</summary>
+            [HarmonyPatch(typeof(Assets.Code.GameSetupService), nameof(Assets.Code.GameSetupService.RestoreMultiplayerLobby))]
+            [HarmonyPrefix]
+            private static bool RestoreLobbyPrefix(ref Il2CppSystem.Threading.Tasks.Task<bool> __result) =>
+                RefuseWith(ref __result, False, "online lobbies (restore, matchmaking)");
+
+            // ---- parties ----
+
+            private static KingArt.KaosClient.Public.ClientResult<KingArt.KaosClient.Public.Clients.PartyClient.PartyErrors> PartyFailure() =>
+                KingArt.KaosClient.Public.ClientResult<KingArt.KaosClient.Public.Clients.PartyClient.PartyErrors>.BuildFailure(
+                    KingArt.KaosClient.Public.Clients.PartyClient.PartyErrors.InvalidVersion, "Astra Militarum mode: parties are disabled");
+
+            /// <summary>
+            /// Accepting a party invite, from every source (Steam overlay or friends list, "+connect_lobby", in-game).
+            /// Refused before the game's EnsureNeutralGameState step, which would otherwise leave the running match or
+            /// setup first (00DE28B0).
+            /// </summary>
+            [HarmonyPatch(typeof(KingArt.Multiplayer.Invite.PartyInvite), nameof(KingArt.Multiplayer.Invite.PartyInvite.Execute))]
+            [HarmonyPrefix]
+            private static bool PartyInvitePrefix(ref Il2CppSystem.Threading.Tasks.Task<bool> __result) =>
+                RefuseWith(ref __result, False, "joining a party");
+
+            /// <summary>Inviting a friend, which creates the party (CreatePartyAsync is inlined here) (00DDCE00).</summary>
+            [HarmonyPatch(typeof(KingArt.Multiplayer.MultiplayerInviteService), nameof(KingArt.Multiplayer.MultiplayerInviteService.CreatePartyInviteAsync))]
+            [HarmonyPrefix]
+            private static bool CreatePartyInvitePrefix(ref Il2CppSystem.Threading.Tasks.Task __result) =>
+                RefuseWith(ref __result, () => Il2CppSystem.Threading.Tasks.Task.CompletedTask, "inviting friends to a party");
+
+            /// <summary>
+            /// Backstop: the only opener of the party connection (callers: party creation and PartyInvite.Execute, both
+            /// refused above). Returns the game's own failure result, which its callers turn into their error popup (039C8B10).
+            /// </summary>
+            [HarmonyPatch(typeof(KingArt.KaosClient.Public.Clients.PartyClient), nameof(KingArt.KaosClient.Public.Clients.PartyClient.CreateOrJoinParty))]
+            [HarmonyPrefix]
+            private static bool CreateOrJoinPartyPrefix(
+                ref Il2CppSystem.Threading.Tasks.Task<KingArt.KaosClient.Public.ClientResult<KingArt.KaosClient.Public.Clients.PartyClient.PartyErrors>> __result)
+            {
+                try { __result = Il2CppSystem.Threading.Tasks.Task.FromResult(PartyFailure()); }
+                catch (Exception e)
+                {
+                    // fail closed: the awaiting caller faults on the null task inside its own try/catch; no connection opens
+                    Plugin.Logger.LogError("Could not build the party failure result: " + e);
+                    __result = null;
+                }
+                return Refuse("the party connection");
+            }
+
+            /// <summary>
+            /// Pending Steam party invites are not executed, so the client does not even join the inviter's Steam lobby.
+            /// The game calls this on reaching the main menu, on application state changes and when an invite arrives
+            /// (not every frame); each accepted invite therefore gets the message, and Notice merges bursts (00DDCCF0).
+            /// </summary>
+            [HarmonyPatch(typeof(KingArt.Multiplayer.MultiplayerInviteService), nameof(KingArt.Multiplayer.MultiplayerInviteService.ExecutePendingInvite))]
+            [HarmonyPrefix]
+            private static bool PendingInvitePrefix(KingArt.Multiplayer.MultiplayerInviteService __instance, ref Il2CppSystem.Threading.Tasks.Task __result)
+            {
+                try
+                {
+                    bool pending = false;
+                    try { pending = __instance._session != null && __instance._session.HasPendingInvite; }
+                    catch (Exception e) { Plugin.Logger.LogWarning("Pending invite state unknown: " + e.Message); }
+                    __result = Il2CppSystem.Threading.Tasks.Task.CompletedTask;
+                    if (pending) Refuse("accepting a Steam party invite");
+                    return false;
+                }
+                catch (Exception e)
+                {
+                    Plugin.Logger.LogError("ExecutePendingInvite: " + e);
+                    return true;
+                }
+            }
+
+            // Following the party host. Unreachable without a party (refused above); kept as defence in depth. When
+            // Execute yields false, AbstractInvite.OnExecuteInvite makes the client leave the party by itself.
+
+            /// <summary>Into the host's matchmaking lobby (006CD9B0).</summary>
+            [HarmonyPatch(typeof(Assets.Code.Multiplayer.Invite.MatchmakingLobbyInvite), nameof(Assets.Code.Multiplayer.Invite.MatchmakingLobbyInvite.Execute))]
+            [HarmonyPrefix]
+            private static bool FollowMatchmakingPrefix(ref Il2CppSystem.Threading.Tasks.Task<bool> __result) =>
+                RefuseWith(ref __result, False, "following the party host into matchmaking");
+
+            /// <summary>Into the host's co-op campaign (00DE0640).</summary>
+            [HarmonyPatch(typeof(KingArt.Multiplayer.Invite.CampaignInvite), nameof(KingArt.Multiplayer.Invite.CampaignInvite.Execute))]
+            [HarmonyPrefix]
+            private static bool FollowCampaignPrefix(ref Il2CppSystem.Threading.Tasks.Task<bool> __result) =>
+                RefuseWith(ref __result, False, "following the party host into a co-op campaign");
+
+            /// <summary>Into the host's lobby (00DE1060).</summary>
+            [HarmonyPatch(typeof(KingArt.Multiplayer.Invite.LobbyInvite), nameof(KingArt.Multiplayer.Invite.LobbyInvite.Execute))]
+            [HarmonyPrefix]
+            private static bool FollowLobbyPrefix(ref Il2CppSystem.Threading.Tasks.Task<bool> __result) =>
+                RefuseWith(ref __result, False, "following the party host into a lobby");
+        }
+    }
+}

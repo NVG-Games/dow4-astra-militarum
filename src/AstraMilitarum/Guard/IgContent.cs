@@ -1,0 +1,299 @@
+using System;
+using System.Collections.Generic;
+using HarmonyLib;
+using Il2CppInterop.Runtime;
+using KingArt.Data;
+using Rotorz.Games.Reflection;
+using UnityEngine;
+using Object = UnityEngine.Object;
+
+namespace AstraMilitarum.Guard
+{
+    /// <summary>
+    /// Clones and registers the Imperial Guard data the vanilla game lacks, once, after the game has registered its
+    /// own data (LoadDataTask) and before services initialise (prefix on InitializeSystemsTask.Run).
+    ///
+    /// Registration (verified on build 6984): AbstractScriptableData&lt;T&gt;.Register() puts the object into DataByName and
+    /// then runs ModifySimulationData + SimulationData.Register, which rebuilds every derived sim field from the Unity
+    /// side. So every edit happens before Register, leaves first: heroes, then the HQ that builds them.
+    /// Fresh copies of component objects (rally point, abilities, hero build options, hero data) are taken from
+    /// unregistered Instantiate copies of vanilla data, never shared with it.
+    /// </summary>
+    internal static class IgContent
+    {
+        internal const string Hq = "bdg_imp_hq_s1";
+        internal const string Commander = "unit_imp_commander_skm";
+        internal const string Veteran = "unit_imp_veteran_skm";
+        internal const string Cadians = "unit_imp_guardsman_lasgun_default";
+        internal const string ShockTroops = "unit_imp_guardsman_shocktroop-lasgun";
+
+        /// <summary>Hero ids offered in the lobby; the first is the default.</summary>
+        internal static readonly string[] Heroes = { Commander, Veteran };
+
+        /// <summary>Unit ids the IG player may build in M1 (made Visible in the slot whitelists).</summary>
+        internal static readonly string[] Buildable = { Cadians, ShockTroops, Commander, Veteran };
+
+        internal static bool Injected { get; private set; }
+        internal static bool Failed { get; private set; }
+
+        [HarmonyPatch(typeof(KingArt.Application.ApplicationSequenceTasks.InitializeSystemsTask), "Run")]
+        internal static class InjectPatch
+        {
+            private static void Prefix()
+            {
+                if (Injected || Failed) return;
+                try
+                {
+                    Inject();
+                    Injected = true;
+                }
+                catch (Exception e)
+                {
+                    Failed = true;
+                    Plugin.Logger.LogError("Imperial Guard content could not be added; the faction stays unavailable: " + e);
+                }
+            }
+        }
+
+        private static void Inject()
+        {
+            var commander = Hero("unit_imp_commander_default", Commander);
+            var veteran = Hero("unit_imp_veteran_default", Veteran);
+            Register(commander);
+            Register(veteran);
+            var hq = HeadQuarters(commander, veteran);
+            Register(hq);
+            Plugin.Logger.LogInfo($"Imperial Guard content added: {Hq} (builds {Cadians}, {ShockTroops}, {Commander}, {Veteran})");
+        }
+
+        // ---- generic clone/register -----------------------------------------------------------------------
+
+        private static T Get<T>(string id) where T : AbstractScriptableData<T>
+        {
+            T found = null;
+            if (!AbstractScriptableData<T>.TryGetData(id, out found) || found == null)
+                throw new KeyNotFoundException($"{typeof(T).Name} '{id}' is not registered");
+            return found;
+        }
+
+        /// <summary>An unregistered deep copy of registered data (its own copies of every serialized component).</summary>
+        private static T Copy<T>(string sourceId, string newId) where T : AbstractScriptableData<T>
+        {
+            if (AbstractScriptableData<T>.DataByName.ContainsKey(newId))
+                throw new InvalidOperationException($"{typeof(T).Name} '{newId}' already exists");
+            T source = Get<T>(sourceId);
+            T copy = Object.Instantiate(source.Cast<Object>()).Cast<T>();
+            copy.name = newId;
+            copy.hideFlags = HideFlags.DontUnloadUnusedAsset;
+            copy.Identifier = newId;
+            return copy;
+        }
+
+        private static void Register<T>(T data) where T : AbstractScriptableData<T>
+        {
+            string id = data.Identifier;
+            data.Register();
+            T check = null;
+            if (!AbstractScriptableData<T>.TryGetData(id, out check) || check == null || check.Pointer != data.Pointer)
+                throw new InvalidOperationException($"{typeof(T).Name} '{id}' did not register");
+        }
+
+        /// <summary>
+        /// A tag reference with both fields the game reads: classRef (the serialized name) and the resolved type.
+        /// Writing classRef alone leaves the type null, and every TagSet query on that data then throws
+        /// ("Type is null"), because only deserialization or these constructors resolve it.
+        /// </summary>
+        private static TypeReference TypeRef<TTag>()
+        {
+            var t = new TypeReference(Il2CppType.Of<TTag>());
+            if (t.type == null || string.IsNullOrEmpty(t.classRef))
+                throw new InvalidOperationException($"tag type {typeof(TTag).FullName} did not resolve");
+            return t;
+        }
+
+        private static IEnumerable<IAbstractSystemData> Items(KingArt.ListWrapper.SystemDataList list)
+        {
+            var l = list._list;
+            for (int i = 0; i < l.Count; i++) yield return l[i];
+        }
+
+        private static T Find<T>(KingArt.ListWrapper.SystemDataList list, Func<T, bool> match = null) where T : Il2CppSystem.Object
+        {
+            foreach (var item in Items(list))
+            {
+                var t = item?.TryCast<T>();
+                if (t != null && (match == null || match(t))) return t;
+            }
+            return null;
+        }
+
+        private static void RemoveAll(KingArt.ListWrapper.SystemDataList list, Func<IAbstractSystemData, bool> drop)
+        {
+            var l = list._list;
+            for (int i = l.Count - 1; i >= 0; i--)
+                if (drop(l[i])) l.RemoveAt(i);
+        }
+
+        // ---- heroes -----------------------------------------------------------------------------------------
+
+        private static UnitData Hero(string sourceId, string id)
+        {
+            var source = Get<UnitData>(sourceId);
+            var hero = Copy<UnitData>(sourceId, id);
+            hero.SimulationData.IsHeroUnit = true;
+            AddTag(hero.GameplayTags, TypeRef<KingArt.BattleLib.Public.Tag.Type_Hero>());
+            AddTag(hero.SpawnlordTags, TypeRef<KingArt.BattleLib.Public.SpawnlordTag.Hero_Any>());
+            // heroes of the playable factions carry no population cost
+            RemoveAll(hero.UnitySystemData, i => i?.TryCast<PopulationCostOptionData>() != null);
+            // HeroData (revive rules, downed state) from the Last Stand commander, which is the only IG hero with one
+            if (Find<HeroData>(hero.UnitySystemData) == null)
+            {
+                var donor = Object.Instantiate(Get<UnitData>("unit_imp_commander_tls").Cast<Object>()).Cast<UnitData>();
+                var heroData = Find<HeroData>(donor.UnitySystemData)
+                    ?? throw new InvalidOperationException("unit_imp_commander_tls has no HeroData");
+                hero.UnitySystemData.Add(heroData);
+            }
+            VeterancyData vet = null;
+            if (AbstractScriptableData<VeterancyData>.TryGetData("vet_imp_commander", out vet) && vet != null) hero.VeterancyData = vet;
+            // the clone's id has no text of its own: show the source unit's name, role, description and profile
+            var ui = Find<UIEntityData>(hero.UnitySystemData);
+            ShowTextOf(ui, Find<UIEntityData>(source.UnitySystemData), sourceId);
+            // The game ships no commander card: unit_imp_commander_default points at "imp_commander_base", which is
+            // not in UnitCardSpriteAtlas, so the lobby commander cell, unit bar and production card stay blank. Use
+            // the Guardsman card until the mod has its own (the Veteran card is Lieutenant Dansk's).
+            if (ui != null && (ui.CardIdentifier ?? "").EndsWith("$$imp_commander_base"))
+            {
+                ui.CardIdentifier = "UnitCardSpriteAtlas$$Icon_UnitCard_IMP_Guardsman";
+                ui.CardSquareIdentifier = "UnitCardSpriteAtlas$$Square_UnitCard_IMP_Guardsman";
+            }
+            return hero;
+        }
+
+        /// <summary>
+        /// Points a clone's UI texts at its source's. The name, description and role overrides hold an id STEM: the
+        /// getters append "_name", "_description" and "_role" themselves (verified at 00EC19C0, 00EC1AC0, 00EC1BE0;
+        /// vanilla unit_imp_commander_tls has NameOverride "unit_imp_commander_default"). The profile override is a
+        /// full key, returned unchanged (00EC1D00).
+        /// </summary>
+        private static void ShowTextOf(UIEntityData ui, UIEntityData sourceUi, string sourceId)
+        {
+            if (ui == null || sourceUi == null) return;
+            ui.LocaKeyNameOverride = Stem(sourceUi.LocaKeyNameOverride, sourceId);
+            ui.LocaKeyDescriptionOverride = Stem(sourceUi.LocaKeyDescriptionOverride, sourceId);
+            ui.LocaKeyRoleOverride = Stem(sourceUi.LocaKeyRoleOverride, sourceId);
+            ui.LocaKeyProfileOverride = sourceUi.LocaKeyProfileName;
+            // computed keys are cached on first read; make sure the clone builds its own from the new overrides
+            ui._cachedLocaKeyName = null;
+            ui._cachedLocaKeyDescription = null;
+            ui._cachedLocaKeyRole = null;
+            ui._cachedLocaKeyProfileName = null;
+        }
+
+        private static string Stem(string sourceOverride, string sourceId) =>
+            string.IsNullOrEmpty(sourceOverride) ? sourceId : sourceOverride;
+
+        /// <summary>Adds a tag unless the list already has one of the same type. Compared by the resolved type, as the
+        /// game's TagSet does: vanilla classRefs come in a short and an assembly-qualified form for the same tag.</summary>
+        private static void AddTag(Il2CppSystem.Collections.Generic.List<TypeReference> tags, TypeReference tag)
+        {
+            for (int i = 0; i < tags.Count; i++)
+            {
+                var type = tags[i]?.type;  // the field, not the Type property (which throws when unresolved)
+                if (type != null && type.Equals(tag.type)) return;
+            }
+            tags.Add(tag);
+        }
+
+        // ---- headquarters -----------------------------------------------------------------------------------
+
+        private static StructureData HeadQuarters(UnitData commander, UnitData veteran)
+        {
+            var hq = Copy<StructureData>("bdg_imp_production1_s1", Hq);
+            var source = Get<StructureData>("bdg_imp_production1_s1");
+
+            // spawn tags of a starting HQ (same set as every vanilla HQ)
+            var spawn = new Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppReferenceArray<TypeReference>(4);
+            spawn[0] = TypeRef<KingArt.BattleLib.Public.SpawnlordTag.Type_Structure>();
+            spawn[1] = TypeRef<KingArt.BattleLib.Public.SpawnlordTag.Set_HQ_Starter>();
+            spawn[2] = TypeRef<KingArt.BattleLib.Public.SpawnlordTag.Set_StarterHQ>();
+            spawn[3] = TypeRef<KingArt.BattleLib.Public.SpawnlordTag.TypeStructure_HQ>();
+            hq.SpawnlordTags = spawn;
+
+            // the finished phase is the HQ: the victory condition looks for Tag.TypeStructure_HQ
+            FinishedStructurePhaseData finished = null;
+            var phases = hq.StructurePhases._list;
+            for (int i = 0; i < phases.Count; i++) finished ??= phases[i]?.TryCast<FinishedStructurePhaseData>();
+            if (finished == null) throw new InvalidOperationException("bdg_imp_production1_s1 has no finished phase");
+            var sim = finished._simulationData;
+            sim._maxHealth = 7000;
+            sim._armor = 9;
+            var tags = new Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppReferenceArray<TypeReference>(4);
+            tags[0] = TypeRef<KingArt.BattleLib.Public.Tag.TypeStructure_HQ>();
+            tags[1] = TypeRef<KingArt.BattleLib.Public.Tag.TypeStructure_Production>();
+            tags[2] = TypeRef<KingArt.BattleLib.Public.Tag.Set_StarterHQ>();
+            tags[3] = TypeRef<KingArt.BattleLib.Public.Tag.Type_Structure>();
+            sim.GameplayTags = tags;
+
+            // production: Cadians and Shock Troops from the Forward Command list, nothing else from it
+            RemoveAll(hq.UnitySystemData, item =>
+            {
+                var opt = item?.TryCast<UnitBuildOptionData>();
+                if (opt == null) return false;
+                string unit = opt.Unit?._identifier;
+                return unit != Cadians && unit != ShockTroops;
+            });
+            foreach (var item in Items(hq.UnitySystemData))
+            {
+                var opt = item?.TryCast<UnitBuildOptionData>();
+                if (opt == null) continue;
+                // the Forward Command trains in 2 s (campaign value); skirmish-like times [P]
+                opt.SimulationData._buildTime = opt.Unit?._identifier == Cadians ? 12f : 15f;
+            }
+
+            // rally point, area reinforcement and the two hero options, copied from the Space Marine HQ
+            var spm = Object.Instantiate(Get<StructureData>("bdg_spm_hq_s1").Cast<Object>()).Cast<StructureData>();
+            var rally = Find<RallyPointData>(spm.UnitySystemData) ?? throw new InvalidOperationException("no RallyPointData in bdg_spm_hq_s1");
+            var reinforce = Find<AbilityLinkData>(spm.UnitySystemData, a => a.Ability?._identifier == "abi_com_general_reinforcement_area_large");
+            var heroOptions = new List<UnitBuildOptionData>();
+            foreach (var item in Items(spm.UnitySystemData))
+            {
+                var opt = item?.TryCast<UnitBuildOptionData>();
+                if (opt != null && HeroCondition(opt) != null) heroOptions.Add(opt);
+            }
+            if (heroOptions.Count < 2) throw new InvalidOperationException("bdg_spm_hq_s1 has fewer than two hero options");
+            MakeHeroOption(heroOptions[0], commander, 35f, 380f, 30f);
+            MakeHeroOption(heroOptions[1], veteran, 30f, 350f, 25f);
+            hq.UnitySystemData.Add(heroOptions[0]);
+            hq.UnitySystemData.Add(heroOptions[1]);
+            hq.UnitySystemData.Add(rally);
+            if (reinforce != null) hq.UnitySystemData.Add(reinforce);
+
+            // keep the Forward Command's name and card until the mod has its own text
+            ShowTextOf(Find<UIEntityData>(hq.UnitySystemData), Find<UIEntityData>(source.UnitySystemData), "bdg_imp_production1_s1");
+            return hq;
+        }
+
+        private static IsHeroUnspawnedConditionData HeroCondition(UnitBuildOptionData opt)
+        {
+            var conditions = opt.Conditions?._list;
+            if (conditions == null) return null;
+            for (int i = 0; i < conditions.Count; i++)
+            {
+                var c = conditions[i]?.TryCast<IsHeroUnspawnedConditionData>();
+                if (c != null) return c;
+            }
+            return null;
+        }
+
+        private static void MakeHeroOption(UnitBuildOptionData opt, UnitData hero, float seconds, float requisition, float power)
+        {
+            opt.Unit = hero;
+            HeroCondition(opt).HeroUnit = hero;
+            opt.SimulationData._buildTime = seconds;
+            var cost = new Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<KingArt.BattleLib.Resources.ResourceCost>(2);
+            cost[0] = new KingArt.BattleLib.Resources.ResourceCost(KingArt.BattleLib.Resources.ResourceType.Requisition, requisition);
+            cost[1] = new KingArt.BattleLib.Resources.ResourceCost(KingArt.BattleLib.Resources.ResourceType.Power, power);
+            opt.SimulationData._buildCost = cost;
+        }
+    }
+}

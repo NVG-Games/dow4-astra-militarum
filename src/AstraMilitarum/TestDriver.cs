@@ -17,7 +17,8 @@ namespace AstraMilitarum
     ///
     /// It ticks from a Harmony postfix on UnitySynchronizationContext.ExecuteTasks, which Unity runs once per frame.
     /// An injected MonoBehaviour is not used: on build 6984 Il2CppInterop's class injection falls back to a
-    /// substitute Class::Init hook and the game then hangs during startup.
+    /// substitute Class::Init hook and the game then hangs during startup. Actions that stand in for a click run from
+    /// a postfix on EventSystem.Update instead, where the game's own button handlers run.
     /// </summary>
     internal static class TestDriver
     {
@@ -29,12 +30,26 @@ namespace AstraMilitarum
         internal static float[] ShotZooms = Array.Empty<float>();
         internal static bool QuitAfterShots;
 
-        private enum Phase { WaitMenu, WaitBattle, InBattle, Done }
+        /// <summary>"m1": open the skirmish setup screen of <see cref="Scenario"/>, pick the Imperial Guard, press Start,
+        /// log the battle state every <see cref="ProbeEvery"/> s, queue Cadians and the Guard commander at the HQ after
+        /// 15 s (with added resources) and destroy the enemy's structures at <see cref="KillAt"/> s.</summary>
+        internal static string Plan = "";
+        internal static float ProbeEvery = 15f, KillAt = -1f;
+
+        private enum Phase { WaitMenu, WaitSetup, Picked, WaitBattle, InBattle, Done }
         private static Phase _phase = Phase.WaitMenu;
-        private static float _menuSince = -1, _loadedAt = -1, _nextPoll, _nextWaitShot = 15f;
+        private static float _menuSince = -1, _loadedAt = -1, _nextPoll, _nextWaitShot = 15f, _pickedAt, _nextProbe;
         private static int _shot, _zoomed = -1, _waitShots;
-        private static bool _focused, _ticked;
+        private static bool _focused, _ticked, _leftTitle, _killed, _threadLogged, _funded, _produced;
+        private const float ProduceAt = 15f;
+
+        [System.Runtime.InteropServices.DllImport("kernel32.dll")] private static extern uint GetCurrentThreadId();
         private static string _lastStatus;
+        private static Action _uiAction;
+        private static string _uiActionName;
+        private static float _uiQueuedAt;
+
+        private static bool M1 => Plan == "m1";
 
         /// <summary>Comma list of numbers ("nan" allowed); bad entries are logged and skipped.</summary>
         internal static float[] ParseList(string s, string setting)
@@ -55,6 +70,19 @@ namespace AstraMilitarum
             if (string.IsNullOrEmpty(Scenario)) _phase = Phase.WaitBattle;  // screenshots in a battle started by hand
             harmony.Patch(AccessTools.Method(typeof(UnitySynchronizationContext), nameof(UnitySynchronizationContext.ExecuteTasks)),
                 postfix: new HarmonyMethod(typeof(TestDriver), nameof(Tick)));
+            // UnityEngine.EventSystems.EventSystem::Update: 1 alias in builds 6984 (058CC2B0) and 7037 (058CCB10)
+            harmony.Patch(AccessTools.Method(typeof(UnityEngine.EventSystems.EventSystem), nameof(UnityEngine.EventSystems.EventSystem.Update)),
+                postfix: new HarmonyMethod(typeof(TestDriver), nameof(UiTick)));
+            if (M1)
+            {
+                Testing.StartTrace.Log = Plugin.Logger;
+                Testing.StartTrace.Install(harmony);
+                Testing.DropdownProbe.Log = Plugin.Logger;
+                Testing.OutcomeProbe.Log = Plugin.Logger;
+                Testing.DropdownProbe.Install(harmony);
+                Testing.OutcomeProbe.Install(harmony);
+                Testing.SetupScreen.InstallCapture(harmony);
+            }
         }
 
         private static T Service<T>() where T : Il2CppObjectBase
@@ -71,7 +99,18 @@ namespace AstraMilitarum
             try
             {
                 if (!_ticked) { _ticked = true; Plugin.Logger.LogInfo("Test driver: ticking"); }
+                if (!_threadLogged)
+                {
+                    _threadLogged = true;
+                    // for an external stack sampler when the game hangs (research tool, separate process)
+                    Plugin.Logger.LogInfo($"Test driver: main thread id {GetCurrentThreadId()}");
+                }
                 float now = Time.realtimeSinceStartup;
+                if (_uiAction != null && now - _uiQueuedAt > 5f)
+                {
+                    Plugin.Logger.LogWarning($"Test driver: EventSystem.Update did not run for 5 s; running '{_uiActionName}' from ExecuteTasks");
+                    RunUiAction();
+                }
                 if (_phase == Phase.Done || now < _nextPoll) return;
                 _nextPoll = now + 0.2f;
                 if (WaitShotEvery > 0 && _phase != Phase.InBattle && now >= _nextWaitShot && _waitShots < 20)
@@ -84,6 +123,33 @@ namespace AstraMilitarum
             catch (Exception e)
             {
                 Plugin.Logger.LogError($"Test driver ({_phase}) stopped: {e}");
+                _phase = Phase.Done;
+            }
+        }
+
+        /// <summary>Queues an action that stands in for a click; it runs in the next EventSystem.Update.</summary>
+        private static void RunInUi(string name, Action action)
+        {
+            _uiAction = action;
+            _uiActionName = name;
+            _uiQueuedAt = Time.realtimeSinceStartup;
+        }
+
+        private static void UiTick()
+        {
+            if (_uiAction != null) RunUiAction();
+        }
+
+        private static void RunUiAction()
+        {
+            var action = _uiAction;
+            string name = _uiActionName;
+            _uiAction = null;
+            Plugin.Logger.LogInfo($"Test driver: {name} (t={Time.realtimeSinceStartup:F0}s)");
+            try { action(); Plugin.Logger.LogInfo($"Test driver: {name} returned"); }
+            catch (Exception e)
+            {
+                Plugin.Logger.LogError($"Test driver: {name} failed: {e}");
                 _phase = Phase.Done;
             }
         }
@@ -112,10 +178,63 @@ namespace AstraMilitarum
                     if (state != "IIS" && state != "MainMenu") { _menuSince = -1; return; }
                     if (_menuSince < 0) _menuSince = now;
                     if (now - _menuSince < StartDelay || ui.InTransition) return;
+                    if (M1)
+                    {
+                        if (state == "IIS")
+                        {
+                            if (!_leftTitle) { _leftTitle = true; Plugin.Logger.LogInfo("Test driver: leaving the title screen"); lm.StartGameMainMenu(); }
+                            return;
+                        }
+                        Plugin.Logger.LogInfo("Test driver: opening the skirmish setup of " + Scenario);
+                        _phase = Phase.WaitSetup;
+                        if (!Testing.SetupScreen.Open(Scenario, Plugin.Logger)) _phase = Phase.Done;
+                        return;
+                    }
                     Plugin.Logger.LogInfo("Test driver: starting scenario " + Scenario);
                     _phase = Phase.WaitBattle;  // set first: a failing start must not be retried every frame
                     lm.StartSingleplayerScenario(Scenario, null, (KingArt.BattleLib.Config.GameDifficulty)Difficulty,
                         new Il2CppSystem.Nullable<KingArt.Lights.Public.SceneLighting>(), 0, false, true, -1);
+                    return;
+                }
+                case Phase.WaitSetup:
+                {
+                    var ui = Service<KingArt.Ui.Public.Services.IUiStateMachine>();
+                    var gss = Service<Assets.Code.GameSetupService>();
+                    Status($"waiting for the setup screen: UI '{ui?.CurrentStateId}', setup state {(gss == null ? -1 : (int)gss.CurrentState)}");
+                    if (ui?.CurrentStateId != "ScenarioSetup" || ui.InTransition || gss == null) return;
+                    if ((int)gss.CurrentState != 2 || gss.LocalSetupSlot == null) return;  // GameSetupState.Created
+                    Testing.SetupScreen.LogSlots(Plugin.Logger);
+                    RunInUi("choosing the Imperial Guard in slot 1's dropdown", () =>
+                    {
+                        if (Testing.DropdownProbe.PickFaction("Icon_Campaign_ImperialGuard")) return;
+                        Plugin.Logger.LogWarning("Test driver: falling back to GameSetupSlot.SwitchFaction (the dropdown will not show it)");
+                        Testing.SetupScreen.SwitchLocalFaction(KingArt.BattleLib.Config.Faction.ImperialGuard);
+                    });
+                    _pickedAt = now;
+                    _phase = Phase.Picked;
+                    return;
+                }
+                case Phase.Picked:
+                {
+                    if (now - _pickedAt < 4f) return;
+                    if (_pickedAt > 0)
+                    {
+                        Testing.SetupScreen.LogSlots(Plugin.Logger);
+                        Testing.DropdownProbe.LogSelection();
+                        Testing.DropdownProbe.OpenLocalFactionDropdown();
+                        Shot(90);
+                        _pickedAt = -now;  // second visit: start
+                        return;
+                    }
+                    if (now + _pickedAt < 2f) return;
+                    Shot(91);
+                    _phase = Phase.WaitBattle;
+                    RunInUi("pressing Start (ScenarioSetupViewModel.StartGame)", () =>
+                    {
+                        if (Testing.SetupScreen.StartFromSetup()) return;
+                        Plugin.Logger.LogError("Test driver: no setup view model to start");
+                        _phase = Phase.Done;
+                    });
                     return;
                 }
                 case Phase.WaitBattle:
@@ -125,6 +244,7 @@ namespace AstraMilitarum
                     var ui = Service<KingArt.Ui.Public.Services.IUiStateMachine>();
                     if (ui == null || !ui.IsIngameState(ui.CurrentStateId)) return;
                     _loadedAt = now;
+                    Testing.StartTrace.Armed = false;
                     Plugin.Logger.LogInfo($"Test driver: battle loaded ({lm.CurrentScenarioIdentifier}), UI state {ui.CurrentStateId}");
                     _phase = Phase.InBattle;
                     return;
@@ -133,6 +253,36 @@ namespace AstraMilitarum
                 {
                     float t = now - _loadedAt;
                     var cam = Service<KingArt.RTSCamera.Public.ICameraManager>();
+                    if (M1 && KingArt.BattleLib.Battle.Instance != null)
+                    {
+                        if (now >= _nextProbe)
+                        {
+                            _nextProbe = now + ProbeEvery;
+                            Testing.BattleProbe.Log(Plugin.Logger);
+                        }
+                        if (!_funded && t >= ProduceAt)
+                        {
+                            _funded = true;
+                            // enough for both: the commander costs 380 requisition and 30 power (Guard/IgContent.cs)
+                            Plugin.Logger.LogInfo("Test driver: adding resources");
+                            Testing.Cheats.AddResource(KingArt.BattleLib.Resources.ResourceType.Requisition, 1500f);
+                            Testing.Cheats.AddResource(KingArt.BattleLib.Resources.ResourceType.Power, 200f);
+                        }
+                        // later: each tick runs StartProductionAction before AddResourceAction, so orders issued in the
+                        // same frame as the resources would be checked against the old balance
+                        if (_funded && !_produced && t >= ProduceAt + 2f)
+                        {
+                            _produced = true;
+                            Plugin.Logger.LogInfo("Test driver: queuing Cadians and the Guard commander at the HQ");
+                            Testing.ProductionProbe.LogAndQueue(Plugin.Logger, 1, Guard.IgContent.Cadians, Guard.IgContent.Commander);
+                        }
+                        if (!_killed && KillAt >= 0 && t >= KillAt)
+                        {
+                            _killed = true;
+                            Plugin.Logger.LogInfo("Test driver: destroying every structure of slot 2 (enemy HQ included)");
+                            Testing.Cheats.KillAllStructures(2);
+                        }
+                    }
                     // focus shortly before the first screenshot: scenario intro timelines own the camera until then
                     float focusAt = Math.Max(1f, (ShotDelays.Length > 0 ? ShotDelays[0] : 4f) - 3f);
                     if (!_focused && t > focusAt && !float.IsNaN(FocusX) && cam != null)
