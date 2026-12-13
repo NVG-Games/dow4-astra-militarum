@@ -49,7 +49,8 @@ namespace AstraMilitarum
         private static string _uiActionName;
         private static float _uiQueuedAt;
 
-        private static bool M1 => Plan == "m1";
+        /// <summary>Plans that run the m1 lobby flow and battle checks ("m21" adds the M2.1 construction test).</summary>
+        private static bool M1 => Plan == "m1" || Plan == "m21";
 
         /// <summary>Comma list of numbers; bad entries are logged and skipped. "nan" is kept only where it means
         /// "leave as is" (<paramref name="allowNan"/>, e.g. a zoom); a delay must be a number.</summary>
@@ -82,6 +83,7 @@ namespace AstraMilitarum
             {
                 Testing.StartTrace.Log = Plugin.Logger;
                 Testing.StartTrace.Install(harmony);
+                Testing.M21Test.Log = Plugin.Logger;
                 Testing.DropdownProbe.Log = Plugin.Logger;
                 Testing.OutcomeProbe.Log = Plugin.Logger;
                 Testing.DropdownProbe.Install(harmony);
@@ -273,7 +275,8 @@ namespace AstraMilitarum
                             _nextProbe = now + ProbeEvery;
                             Testing.BattleProbe.Log(Plugin.Logger);
                         }
-                        if (!_funded && t >= ProduceAt)
+                        if (Plan == "m21") Testing.M21Test.Step(t);
+                        if (Plan == "m1" && !_funded && t >= ProduceAt)
                         {
                             _funded = true;
                             // enough for both: the commander costs 380 requisition and 30 power (Guard/IgContent.cs)
@@ -283,7 +286,7 @@ namespace AstraMilitarum
                         }
                         // later: each tick runs StartProductionAction before AddResourceAction, so orders issued in the
                         // same frame as the resources would be checked against the old balance
-                        if (_funded && !_produced && t >= ProduceAt + 2f)
+                        if (Plan == "m1" && _funded && !_produced && t >= ProduceAt + 2f)
                         {
                             _produced = true;
                             Plugin.Logger.LogInfo("Test driver: queuing Cadians and the Guard commander at the HQ");

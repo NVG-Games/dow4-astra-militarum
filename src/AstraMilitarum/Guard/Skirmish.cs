@@ -8,6 +8,7 @@ using KingArt.BattleLib.Config;
 using KingArt.BattleLib.Data;
 using KingArt.BattleLib.Factions;
 using KingArt.BattleLib.Production;
+using KingArt.BattleLib.Upgrades;
 using Rotorz.Games.Reflection;
 using F = KingArt.BattleLib.Config.Faction;
 
@@ -210,10 +211,59 @@ namespace AstraMilitarum.Guard
                     if (c == null || c.BattleSlotId != s.BattleSlotId || c.TemplateIdentifier != SkirmishTemplate) continue;
                     if (c.ProductionWhitelist == null) continue;
                     MakeVisible(c.ProductionWhitelist);
+                    MakeConstructionsVisible(c.ConstructionWhitelist);
+                    EnsureUpgrades(c.UpgradesWhitelist, (int)s.BattleSlotId);
                     edited++;
                 }
             }
             return edited;
+        }
+
+        /// <summary>
+        /// Construction options missing from the whitelist would still be Visible, but each logs a warning
+        /// (ConstructionSystem.InitializeConstructionOptions, 7087 0323A7C0); list them explicitly.
+        /// </summary>
+        private static void MakeConstructionsVisible(Il2CppSystem.Collections.Generic.List<ConstructionWhitelistEntry> list)
+        {
+            if (list == null) return;
+            foreach (var id in IgContent.Constructions)
+            {
+                bool found = false;
+                for (int i = 0; i < list.Count; i++)
+                {
+                    if (list[i]?.Identifier != id) continue;
+                    list[i].Status = ConstructionOptionModel.ConstructionOptionStatus.Visible;
+                    found = true;
+                }
+                if (!found) list.Add(new ConstructionWhitelistEntry(id, ConstructionOptionModel.ConstructionOptionStatus.Visible));
+            }
+        }
+
+        /// <summary>
+        /// A non-empty upgrades whitelist is the exact set of upgrades the slot gets, whatever their faction
+        /// (UpgradeSystem.InitializeUpgradeOptions, 7087 0335FCF0). The Enginseer's pre-installed repair must be in it.
+        /// An empty list means "every upgrade of the slot's faction" and must stay empty.
+        /// </summary>
+        private static void EnsureUpgrades(Il2CppSystem.Collections.Generic.List<UpgradesWhitelistEntry> list, int slot)
+        {
+            if (list == null || list.Count == 0) return;
+            foreach (var id in new[] { IgContent.RepairUpgrade })
+            {
+                bool found = false;
+                for (int i = 0; i < list.Count; i++)
+                {
+                    if (list[i]?.Identifier != id) continue;
+                    found = true;
+                    if (list[i].Status != UpgradeOptionModel.UpgradeOptionStatus.Visible)
+                    {
+                        list[i].Status = UpgradeOptionModel.UpgradeOptionStatus.Visible;
+                        Plugin.Logger.LogInfo($"Upgrade {id} made available for slot {slot}");
+                    }
+                }
+                if (found) continue;
+                list.Add(new UpgradesWhitelistEntry(id, UpgradeOptionModel.UpgradeOptionStatus.Visible));
+                Plugin.Logger.LogInfo($"Upgrade {id} added to the whitelist of slot {slot}");
+            }
         }
 
         private static void MakeVisible(Il2CppSystem.Collections.Generic.List<ProductionWhitelistEntry> list)
@@ -278,46 +328,53 @@ namespace AstraMilitarum.Guard
         [HarmonyPatch(typeof(BaseTemplate), nameof(BaseTemplate.SpawnStartingStructure))]
         internal static class SpawnHq
         {
-            /// <summary>Vanilla HQs open towards local -Y, the Forward Command towards +X: turn it by -90 degrees.</summary>
-            internal static float RotationOffset = -90f;
-
-            private static void Prefix(BaseTemplatePlot __0, BattleSlotId __1, F __2, out (int starts, int rows) __state)
+            /// <summary>
+            /// For a Guard slot, appends the Guard counterpart of the plot's Space Marine starting structure for that slot
+            /// (IgContent.StartingStructures: the HQ, the starting Tarantulas), placed on the Space Marine placement row.
+            /// The vanilla call then spawns the first start entry of the slot that matches the slot's faction, i.e. ours,
+            /// in its last phase. A plot holds at most one Space Marine entry per slot (checked in all base templates).
+            /// </summary>
+            private static void Prefix(BaseTemplatePlot __0, BattleSlotId __1, F __2, out (int starts, int rows, string id) __state)
             {
-                __state = (-1, -1);
+                __state = (-1, -1, null);
                 try
                 {
                     if (__2 != F.ImperialGuard || !IgContent.Injected || __0 == null) return;
                     var starts = __0.StartingStructures;
                     var rows = __0.StructureLegalResults;
                     if (starts == null || rows == null) return;
-                    PlotStructureLegalResult spmRow = null;
-                    for (int i = 0; i < rows.Count; i++)
-                        if (rows[i]?.StructureIdentifier == "bdg_spm_hq_s1") { spmRow = rows[i]; break; }
-                    bool hasSpm = false;
-                    for (int i = 0; i < starts.Count; i++)
-                        if (starts[i] != null && starts[i].BattleSlotId == __1 && starts[i].StructureIdentifier == "bdg_spm_hq_s1") hasSpm = true;
-                    if (!hasSpm) return;
-                    if (spmRow == null)
+                    foreach (var (spm, guard, rotation) in IgContent.StartingStructures)
                     {
-                        // vanilla spawns nothing from such a plot either (another plot of the slot has the placement);
-                        // never invent a position
-                        Plugin.Logger.LogInfo($"Imperial Guard HQ for slot {(int)__1}: plot {__0.Identifier} has no Space Marine HQ placement, skipped");
-                        return;
-                    }
-                    __state = (starts.Count, rows.Count);
-                    // Both element types are non-blittable structs. The interop's generic List<T>.Add passes such a
-                    // value as its boxed object pointer without unboxing, so the native list would store the object
-                    // header instead of the value. The non-generic IList.Add takes the box and unboxes it natively
-                    // (with a type check; 7037 024BD6E0 / 024CFB10).
-                    starts.System_Collections_IList_Add(new BaseTemplateStartingStructure(__1, IgContent.Hq));
-                    rows.System_Collections_IList_Add(new PlotStructureLegalResult(IgContent.Hq, true, spmRow.IsInsidePlot, spmRow.Position, spmRow.Rotation + RotationOffset));
-                    var start = starts[starts.Count - 1];
-                    var row = rows[rows.Count - 1];
-                    if (start.BattleSlotId != __1 || start.StructureIdentifier != IgContent.Hq || row.StructureIdentifier != IgContent.Hq)
-                    {
-                        Plugin.Logger.LogError($"Imperial Guard HQ for slot {(int)__1}: the plot entries did not read back correctly; not spawned");
-                        RemoveAdded(__0, __state);
-                        __state = (-1, -1);
+                        bool has = false;
+                        for (int i = 0; i < starts.Count && !has; i++)
+                            has = starts[i] != null && starts[i].BattleSlotId == __1 && starts[i].StructureIdentifier == spm;
+                        if (!has) continue;
+                        PlotStructureLegalResult spmRow = null;
+                        for (int i = 0; i < rows.Count && spmRow == null; i++)
+                            if (rows[i]?.StructureIdentifier == spm) spmRow = rows[i];
+                        if (spmRow == null)
+                        {
+                            // vanilla spawns nothing from such a plot either (another plot of the slot has the placement);
+                            // never invent a position
+                            Plugin.Logger.LogInfo($"Imperial Guard {guard} for slot {(int)__1}: plot {__0.Identifier} has no {spm} placement, skipped");
+                            continue;
+                        }
+                        __state = (starts.Count, rows.Count, guard);
+                        // Both element types are non-blittable structs. The interop's generic List<T>.Add passes such a
+                        // value as its boxed object pointer without unboxing, so the native list would store the object
+                        // header instead of the value. The non-generic IList.Add takes the box and unboxes it natively
+                        // (with a type check; 7037 024BD6E0 / 024CFB10).
+                        starts.System_Collections_IList_Add(new BaseTemplateStartingStructure(__1, guard));
+                        rows.System_Collections_IList_Add(new PlotStructureLegalResult(guard, true, spmRow.IsInsidePlot, spmRow.Position, spmRow.Rotation + rotation));
+                        var start = starts[starts.Count - 1];
+                        var row = rows[rows.Count - 1];
+                        if (start.BattleSlotId != __1 || start.StructureIdentifier != guard || row.StructureIdentifier != guard)
+                        {
+                            Plugin.Logger.LogError($"Imperial Guard {guard} for slot {(int)__1}: the plot entries did not read back correctly; not spawned");
+                            RemoveAdded(__0, __state);
+                            __state = (-1, -1, null);
+                        }
+                        return;  // one structure per plot and slot
                     }
                 }
                 catch (Exception e)
@@ -326,27 +383,27 @@ namespace AstraMilitarum.Guard
                     if (__state.starts >= 0)
                     {
                         RemoveAdded(__0, __state);
-                        __state = (-1, -1);
+                        __state = (-1, -1, null);
                     }
                     Plugin.Logger.LogError("SpawnStartingStructure (prefix): " + e);
                 }
             }
 
-            private static void Postfix(BaseTemplatePlot __0, BattleSlotId __1, F __2, bool __result, int __3, (int starts, int rows) __state)
+            private static void Postfix(BaseTemplatePlot __0, BattleSlotId __1, F __2, bool __result, int __3, (int starts, int rows, string id) __state)
             {
                 if (__state.starts < 0) return;
-                Plugin.Logger.LogInfo($"Imperial Guard HQ for slot {(int)__1}: spawned {__result}, entity {__3}");
+                Plugin.Logger.LogInfo($"Imperial Guard {__state.id} for slot {(int)__1}: spawned {__result}, entity {__3}");
                 RemoveAdded(__0, __state);
             }
 
-            private static Exception Finalizer(Exception __exception, BaseTemplatePlot __0, (int starts, int rows) __state)
+            private static Exception Finalizer(Exception __exception, BaseTemplatePlot __0, (int starts, int rows, string id) __state)
             {
                 if (__exception != null && __state.starts >= 0) RemoveAdded(__0, __state);
                 return __exception;
             }
 
             // not "Cleanup": Harmony calls a patch class method of that name after patching, with null arguments
-            private static void RemoveAdded(BaseTemplatePlot plot, (int starts, int rows) state)
+            private static void RemoveAdded(BaseTemplatePlot plot, (int starts, int rows, string id) state)
             {
                 try
                 {
@@ -382,6 +439,13 @@ namespace AstraMilitarum.Guard
                     UnitSimulationData shock = null;
                     if (AbstractSimulationData<UnitSimulationData>.TryGetEntry(IgContent.ShockTroops, out shock) && shock != null)
                         __result.Add(shock);
+                }
+                else if (tag.EndsWith("+Set_StarterBuilderUnit") && __result.Count == 0)
+                {
+                    // every skirmish battle plan asks each slot for a starting builder; the Enginseer has no spawnlord tags
+                    UnitSimulationData builder = null;
+                    if (AbstractSimulationData<UnitSimulationData>.TryGetEntry(IgContent.Enginseer, out builder) && builder != null)
+                        __result.Add(builder);
                 }
             }
             catch (Exception e) { Plugin.Logger.LogError("FindAvailableUnits: " + e); }

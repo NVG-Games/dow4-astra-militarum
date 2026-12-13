@@ -127,10 +127,10 @@ namespace AstraMilitarum
             var killAt = Config.Bind("Test", "KillEnemyAtSeconds", -1f, "Plan m1: destroy slot 2's structures this many seconds after loading (-1 = never).");
             if (string.IsNullOrWhiteSpace(scenario.Value) && string.IsNullOrWhiteSpace(shots.Value) && waitShots.Value <= 0) return;
             TestDriver.Plan = plan.Value.Trim().ToLowerInvariant();
-            if (TestDriver.Plan == "m1" && (string.IsNullOrWhiteSpace(scenario.Value) || ModeSetting.Value != Mode.AstraMilitarum))
+            if ((TestDriver.Plan == "m1" || TestDriver.Plan == "m21") && (string.IsNullOrWhiteSpace(scenario.Value) || ModeSetting.Value != Mode.AstraMilitarum))
             {
                 // the plan grants resources and queues units: never in a battle it did not start itself, or in Vanilla mode
-                Log.LogError("[Test] Plan = m1 needs AutoStartScenario and Mode = AstraMilitarum; the plan is off for this session");
+                Log.LogError($"[Test] Plan = {TestDriver.Plan} needs AutoStartScenario and Mode = AstraMilitarum; the plan is off for this session");
                 TestDriver.Plan = "";
             }
             TestDriver.ProbeEvery = probeEvery.Value;
