@@ -38,7 +38,7 @@ namespace AstraMilitarum
 
         private enum Phase { WaitMenu, WaitSetup, Picked, WaitBattle, InBattle, Done }
         private static Phase _phase = Phase.WaitMenu;
-        private static float _menuSince = -1, _loadedAt = -1, _nextPoll, _nextWaitShot = 15f, _pickedAt, _nextProbe;
+        private static float _menuSince = -1, _loadedAt = -1, _nextPoll, _nextWaitShot = 15f, _pickedAt, _nextProbe, _lastShotAt = -1;
         private static int _shot, _zoomed = -1, _waitShots;
         private static bool _focused, _ticked, _leftTitle, _killed, _threadLogged, _funded, _produced;
         private const float ProduceAt = 15f;
@@ -51,14 +51,19 @@ namespace AstraMilitarum
 
         private static bool M1 => Plan == "m1";
 
-        /// <summary>Comma list of numbers ("nan" allowed); bad entries are logged and skipped.</summary>
-        internal static float[] ParseList(string s, string setting)
+        /// <summary>Comma list of numbers; bad entries are logged and skipped. "nan" is kept only where it means
+        /// "leave as is" (<paramref name="allowNan"/>, e.g. a zoom); a delay must be a number.</summary>
+        internal static float[] ParseList(string s, string setting, bool allowNan = true)
         {
             var r = new List<float>();
             foreach (string raw in (s ?? "").Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries))
             {
                 string part = raw.Trim();
-                if (part.Equals("nan", StringComparison.OrdinalIgnoreCase)) r.Add(float.NaN);
+                if (part.Equals("nan", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (allowNan) r.Add(float.NaN);
+                    else Plugin.Logger.LogWarning($"[Test] {setting}: 'nan' is not allowed here, ignored");
+                }
                 else if (float.TryParse(part, NumberStyles.Float, CultureInfo.InvariantCulture, out float v)) r.Add(v);
                 else Plugin.Logger.LogWarning($"[Test] {setting}: '{part}' is not a number, ignored");
             }
@@ -297,20 +302,26 @@ namespace AstraMilitarum
                     {
                         if (_zoomed < _shot && t >= ShotDelays[_shot] - 1.5f)
                         {
-                            _zoomed = _shot;
-                            if (_shot < ShotZooms.Length && !float.IsNaN(ShotZooms[_shot]) && cam != null)
+                            bool wanted = _shot < ShotZooms.Length && !float.IsNaN(ShotZooms[_shot]);
+                            if (!wanted) _zoomed = _shot;  // nothing to do for this screenshot
+                            else if (cam != null)
                             {
                                 cam.LerpToZoom(ShotZooms[_shot], 0f, null, true);
                                 Plugin.Logger.LogInfo($"Test driver: zoom {ShotZooms[_shot]} -> {cam.ZoomValue:F2}");
+                                _zoomed = _shot;
                             }
+                            // no camera yet: try again next poll
                         }
                         if (t >= ShotDelays[_shot])
                         {
                             if (cam != null) Plugin.Logger.LogInfo($"Test driver: camera at {cam.GetPosition()} zoom {cam.ZoomValue:F2}");
+                            if (_zoomed < _shot) Plugin.Logger.LogWarning("Test driver: no camera to zoom before this screenshot");
                             Shot(_shot++);
+                            _lastShotAt = now;
                         }
                     }
-                    else if (QuitAfterShots && t > (ShotDelays.Length > 0 ? ShotDelays[ShotDelays.Length - 1] : 0f) + 3f)
+                    // 3 s after the last screenshot was requested (it is written at the end of that frame), or after loading
+                    else if (QuitAfterShots && now - (_lastShotAt >= 0 ? _lastShotAt : _loadedAt) > 3f)
                     {
                         Plugin.Logger.LogInfo("Test driver: quitting after the screenshots");
                         _phase = Phase.Done;

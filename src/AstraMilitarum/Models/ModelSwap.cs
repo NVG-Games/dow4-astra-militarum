@@ -102,6 +102,10 @@ namespace AstraMilitarum.Models
             catch (Exception e)
             {
                 imp.Broken = true;
+                // the import is disabled for good: free the textures that did load (they are DontUnloadUnusedAsset)
+                foreach (var tex in new Texture2D[] { imp.Albedo, imp.Normal, imp.Mask })
+                    if (tex != null) UnityEngine.Object.Destroy(tex);
+                imp.Albedo = imp.Normal = imp.Mask = null;
                 Plugin.Logger.LogError($"Textures of {imp.Name} failed to load; the game's model stays: {e.Message}");
                 return false;
             }
@@ -174,12 +178,16 @@ namespace AstraMilitarum.Models
             else if (Logged.Add("noprop:" + prop)) Plugin.Logger.LogWarning($"Shader '{m.shader?.name}' has no {prop}");
         }
 
-        /// <summary>An active effect copy on an entry that shows our mesh gets our textures back.</summary>
+        /// <summary>
+        /// An active effect copy on an entry that shows our mesh gets our textures back. This holds even when the import
+        /// was disabled later (e.g. a material for another LOD failed): the entry shows our mesh until its next bind, and
+        /// our mesh must not be drawn with the donor's textures. Texture failures never get here (TexturesLoaded false).
+        /// </summary>
         private static void FixOverride(ModelLODMeshEntry entry, Material over)
         {
             if (over == null) return;
             var mesh = entry._renderer?.TryCast<SkinnedMeshRenderer>()?.sharedMesh;
-            if (mesh == null || !OurMeshes.TryGetValue(mesh.Pointer, out var imp) || !imp.TexturesLoaded || imp.Broken) return;
+            if (mesh == null || !OurMeshes.TryGetValue(mesh.Pointer, out var imp) || !imp.TexturesLoaded) return;
             ApplyTextures(imp, over);
         }
 
