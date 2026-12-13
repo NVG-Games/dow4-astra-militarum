@@ -31,8 +31,17 @@ namespace AstraMilitarum.Models
                 target.name = donor.name + "+astra";
                 target.hideFlags = HideFlags.DontUnloadUnusedAsset;
             }
-            if (mode == MeshWrite.CloneSetters) WithSetters(f, target, donorBones);
-            else WithMeshData(f, target, donorBones);
+            try
+            {
+                if (mode == MeshWrite.CloneSetters) WithSetters(f, target, donorBones);
+                else WithMeshData(f, target, donorBones);
+            }
+            catch
+            {
+                // a failed copy is never cached, and DontUnloadUnusedAsset keeps Unity from freeing it
+                if (mode != MeshWrite.InPlace) Object.Destroy(target);
+                throw;
+            }
             Plugin.Logger.LogInfo($"Mesh written: vertices={target.vertexCount} submeshes={target.subMeshCount} " +
                                   $"bindposes={target.bindposes.Length} bounds={target.bounds}");
             return target;
@@ -78,6 +87,9 @@ namespace AstraMilitarum.Models
             bool wide = n > 65535;
 
             var mda = Mesh.AllocateWritableMeshData(1);
+            bool owned = true;  // until a successful apply has disposed it
+            try
+            {
             var md = mda[0];
             var attrs = new Il2CppStructArray<VertexAttributeDescriptor>(6);
             attrs[0] = Attr(VertexAttribute.Position, VertexAttributeFormat.Float32, 3, 0);
@@ -141,7 +153,9 @@ namespace AstraMilitarum.Models
             var flags = MeshUpdateFlags.DontRecalculateBounds;
             if (target.canAccess)
             {
+                // disposes the data only after a successful apply
                 Mesh.ApplyAndDisposeWritableMeshData(mda, target, flags);
+                owned = false;
             }
             else
             {
@@ -149,11 +163,18 @@ namespace AstraMilitarum.Models
                 // in the managed ApplyToMeshAndDispose wrapper; the engine call behind it writes new vertex and
                 // index data into the mesh and keeps its bindposes and bone-name hashes.
                 var bindposes = target.bindposes;  // the engine call clears them
-                try { Mesh.MeshDataArray.ApplyToMeshImpl(target, md.m_Ptr, flags); }
-                finally { mda.Dispose(); }
+                Mesh.MeshDataArray.ApplyToMeshImpl(target, md.m_Ptr, flags);
+                owned = false;
+                mda.Dispose();
                 if (target.bindposes.Length != bindposes.Length) target.bindposes = bindposes;
             }
             target.bounds = bounds;
+            }
+            finally
+            {
+                // any failure before or during the apply: release the native vertex and index buffers
+                if (owned) mda.Dispose();
+            }
         }
 
         private static void CheckSize(Mesh.MeshData md, int stream, ulong want)

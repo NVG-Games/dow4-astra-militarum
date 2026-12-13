@@ -103,7 +103,7 @@ namespace AstraMilitarum
             var f = TestDriver.ParseList(focus.Value, "CameraFocus");
             if (f.Length == 2) { TestDriver.FocusX = f[0]; TestDriver.FocusY = f[1]; }
             else if (!string.IsNullOrWhiteSpace(focus.Value)) Log.LogWarning("[Test] CameraFocus needs two numbers X,Y; ignored");
-            TestDriver.ShotDelays = TestDriver.ParseList(shots.Value, "ScreenshotDelays");
+            TestDriver.ShotDelays = TestDriver.ParseList(shots.Value, "ScreenshotDelays", allowNan: false);
             TestDriver.ShotZooms = TestDriver.ParseList(zooms.Value, "ScreenshotZooms");
             TestDriver.QuitAfterShots = quit.Value;
             TestDriver.WaitShotEvery = waitShots.Value;

@@ -41,10 +41,12 @@ namespace AstraMilitarum.Models
                 throw new InvalidDataException($"{path}: AMSH version {version}, this plugin reads {Version}");
 
             var f = new AmshFile();
-            f.Bones = new string[r.ReadUInt32()];
+            // every count is checked against the bytes left before anything is allocated
+            f.Bones = new string[Count(r, 2, "bones", path)];
             for (int i = 0; i < f.Bones.Length; i++) f.Bones[i] = ReadName(r);
 
-            int n = checked((int)r.ReadUInt32());
+            // per vertex: position 3, normal 3, tangent 4, uv 2, weights 4 floats + 4 bone indices (2 bytes)
+            int n = Count(r, 16 * 4 + 4 * 2, "vertices", path);
             f.Positions = Floats(r, 3 * n);
             f.Normals = Floats(r, 3 * n);
             f.Tangents = Floats(r, 4 * n);
@@ -58,10 +60,10 @@ namespace AstraMilitarum.Models
             }
             f.Weights = Floats(r, 4 * n);
 
-            uint subs = r.ReadUInt32();
-            for (uint s = 0; s < subs; s++)
+            int subs = Count(r, 4, "submeshes", path);
+            for (int s = 0; s < subs; s++)
             {
-                var idx = new uint[r.ReadUInt32()];
+                var idx = new uint[Count(r, 4, "indices", path)];
                 for (int i = 0; i < idx.Length; i++)
                 {
                     idx[i] = r.ReadUInt32();
@@ -70,13 +72,14 @@ namespace AstraMilitarum.Models
                 f.Submeshes.Add(idx);
             }
 
-            uint donors = r.ReadUInt32();
-            for (uint d = 0; d < donors; d++)
+            int donors = Count(r, 2 + 4, "donors", path);
+            for (int d = 0; d < donors; d++)
             {
                 string name = ReadName(r);
-                var map = new short[r.ReadUInt32()];
-                if (map.Length != f.Bones.Length)
-                    throw new InvalidDataException($"{path}: donor {name} maps {map.Length} joints, expected {f.Bones.Length}");
+                uint joints = r.ReadUInt32();
+                if (joints != f.Bones.Length)
+                    throw new InvalidDataException($"{path}: donor {name} maps {joints} joints, expected {f.Bones.Length}");
+                var map = new short[joints];
                 for (int i = 0; i < map.Length; i++) map[i] = r.ReadInt16();
                 f.Donors[name] = map;
             }
@@ -86,6 +89,17 @@ namespace AstraMilitarum.Models
         }
 
         private static string ReadName(BinaryReader r) => Encoding.UTF8.GetString(r.ReadBytes(r.ReadUInt16()));
+
+        /// <summary>Reads a count and rejects it when that many items of at least <paramref name="minBytesEach"/> bytes
+        /// cannot fit in the rest of the file, so a corrupt count never triggers a huge allocation.</summary>
+        private static int Count(BinaryReader r, int minBytesEach, string what, string path)
+        {
+            uint count = r.ReadUInt32();
+            long left = r.BaseStream.Length - r.BaseStream.Position;
+            if (count > int.MaxValue || (long)count * minBytesEach > left)
+                throw new InvalidDataException($"{path}: {count} {what} do not fit in the {left} bytes left");
+            return (int)count;
+        }
 
         private static float[] Floats(BinaryReader r, int count)
         {
