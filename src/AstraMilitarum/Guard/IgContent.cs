@@ -57,11 +57,14 @@ namespace AstraMilitarum.Guard
 
         private static void Inject()
         {
+            // Build and check every clone first, register afterwards: the registry has no remove, so a failure while
+            // preparing must leave nothing registered (registered faction-5 heroes would be picked up by spawn-by-tag).
+            // The HQ only references the hero objects, which need not be registered yet.
             var commander = Hero("unit_imp_commander_default", Commander);
             var veteran = Hero("unit_imp_veteran_default", Veteran);
+            var hq = HeadQuarters(commander, veteran);
             Register(commander);
             Register(veteran);
-            var hq = HeadQuarters(commander, veteran);
             Register(hq);
             Plugin.Logger.LogInfo($"Imperial Guard content added: {Hq} (builds {Cadians}, {ShockTroops}, {Commander}, {Veteran})");
         }

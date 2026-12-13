@@ -23,11 +23,13 @@ namespace AstraMilitarum
         public const string Version = "0.1.0";
 
         /// <summary>
-        /// Game builds this plugin was made for (first two parts of version.txt). 7037.119288 (2026-12-08): every hook
-        /// target, the code behind it and the game data M1 uses were re-checked in the binary (unique RVAs, same code
-        /// sizes, unchanged unit/structure bundles and configs), then the M1 skirmish test passed in game (2026-12-10).
+        /// Game builds this plugin was made for (first two parts of version.txt). For each new build the hook targets are
+        /// compared with the previous one (unique RVAs, same code sizes), the game data the mod uses is checked for
+        /// changes, and the M1 skirmish test is run in game:
+        /// 7037.119288 (2026-12-08) and 7087.119646 (2026-12-11; only LeaderboardViewModel.StartSearch changed size,
+        /// whose body the refusal skips; bdg_spm_hq_s1 only had its skirmish health raised).
         /// </summary>
-        public static readonly string[] SupportedBuilds = { "6968.118629", "6984.118777", "7037.119288" };
+        public static readonly string[] SupportedBuilds = { "6968.118629", "6984.118777", "7037.119288", "7087.119646" };
 
         internal static ManualLogSource Logger;
         internal static ConfigEntry<Mode> ModeSetting;
@@ -125,6 +127,12 @@ namespace AstraMilitarum
             var killAt = Config.Bind("Test", "KillEnemyAtSeconds", -1f, "Plan m1: destroy slot 2's structures this many seconds after loading (-1 = never).");
             if (string.IsNullOrWhiteSpace(scenario.Value) && string.IsNullOrWhiteSpace(shots.Value) && waitShots.Value <= 0) return;
             TestDriver.Plan = plan.Value.Trim().ToLowerInvariant();
+            if (TestDriver.Plan == "m1" && (string.IsNullOrWhiteSpace(scenario.Value) || ModeSetting.Value != Mode.AstraMilitarum))
+            {
+                // the plan grants resources and queues units: never in a battle it did not start itself, or in Vanilla mode
+                Log.LogError("[Test] Plan = m1 needs AutoStartScenario and Mode = AstraMilitarum; the plan is off for this session");
+                TestDriver.Plan = "";
+            }
             TestDriver.ProbeEvery = probeEvery.Value;
             TestDriver.KillAt = killAt.Value;
 

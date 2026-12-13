@@ -212,8 +212,9 @@ namespace AstraMilitarum
                     RunInUi("choosing the Imperial Guard in slot 1's dropdown", () =>
                     {
                         if (Testing.DropdownProbe.PickFaction("Icon_Campaign_ImperialGuard")) return;
-                        Plugin.Logger.LogWarning("Test driver: falling back to GameSetupSlot.SwitchFaction (the dropdown will not show it)");
-                        Testing.SetupScreen.SwitchLocalFaction(KingArt.BattleLib.Config.Faction.ImperialGuard);
+                        // the dropdown is what is being tested: no fallback that would hide its failure
+                        Plugin.Logger.LogError("Test driver: FAILED: the dropdown offers no Imperial Guard entry");
+                        _phase = Phase.Done;
                     });
                     _pickedAt = now;
                     _phase = Phase.Picked;
@@ -224,6 +225,13 @@ namespace AstraMilitarum
                     if (now - _pickedAt < 4f) return;
                     if (_pickedAt > 0)
                     {
+                        var picked = Service<Assets.Code.GameSetupService>()?.LocalSetupSlot?.BattleSetup?.ChosenFaction;
+                        if (picked != KingArt.BattleLib.Config.Faction.ImperialGuard)
+                        {
+                            Plugin.Logger.LogError($"Test driver: FAILED: after the dropdown pick the local slot plays {picked}, not the Imperial Guard");
+                            _phase = Phase.Done;
+                            return;
+                        }
                         Testing.SetupScreen.LogSlots(Plugin.Logger);
                         Testing.DropdownProbe.LogSelection();
                         Testing.DropdownProbe.OpenLocalFactionDropdown();

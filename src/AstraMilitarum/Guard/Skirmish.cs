@@ -52,7 +52,9 @@ namespace AstraMilitarum.Guard
             int type = (int)sc.ScenarioType;
             if ((type & (ScenarioSkirmish | ScenarioMultiplayer)) != (ScenarioSkirmish | ScenarioMultiplayer)) return false;
             if ((type & (ScenarioCampaign | ScenarioLastStand)) != 0) return false;
-            if ((int)sc.ShowInMenu == 0) return false;
+            // only maps players can pick: not hidden (No) and not Development test maps. Every slot of the 27 such maps
+            // has a Space Marine HQ start and placement in its base template, which the Guard HQ is placed on.
+            if (sc.ShowInMenu == ScenarioShowMenu.No || sc.ShowInMenu == ScenarioShowMenu.Development) return false;
             int mission = (int)sc.MissionType;
             return mission != 2 && mission != 4;  // Dropzone, Protect: need IG configs that do not exist yet
         }
@@ -294,8 +296,14 @@ namespace AstraMilitarum.Guard
                     bool hasSpm = false;
                     for (int i = 0; i < starts.Count; i++)
                         if (starts[i] != null && starts[i].BattleSlotId == __1 && starts[i].StructureIdentifier == "bdg_spm_hq_s1") hasSpm = true;
-                    // a plot without a legal row spawns nothing in vanilla either; never invent a position
-                    if (!hasSpm || spmRow == null) return;
+                    if (!hasSpm) return;
+                    if (spmRow == null)
+                    {
+                        // vanilla spawns nothing from such a plot either (another plot of the slot has the placement);
+                        // never invent a position
+                        Plugin.Logger.LogInfo($"Imperial Guard HQ for slot {(int)__1}: plot {__0.Identifier} has no Space Marine HQ placement, skipped");
+                        return;
+                    }
                     __state = (starts.Count, rows.Count);
                     // Both element types are non-blittable structs. The interop's generic List<T>.Add passes such a
                     // value as its boxed object pointer without unboxing, so the native list would store the object
@@ -312,7 +320,16 @@ namespace AstraMilitarum.Guard
                         __state = (-1, -1);
                     }
                 }
-                catch (Exception e) { Plugin.Logger.LogError("SpawnStartingStructure (prefix): " + e); }
+                catch (Exception e)
+                {
+                    // never let the game see half an edit: undo whatever was appended before the failure
+                    if (__state.starts >= 0)
+                    {
+                        RemoveAdded(__0, __state);
+                        __state = (-1, -1);
+                    }
+                    Plugin.Logger.LogError("SpawnStartingStructure (prefix): " + e);
+                }
             }
 
             private static void Postfix(BaseTemplatePlot __0, BattleSlotId __1, F __2, bool __result, int __3, (int starts, int rows) __state)

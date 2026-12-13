@@ -51,8 +51,6 @@ namespace AstraMilitarum.Guard
                 string key = title + "\u0001" + body;
                 long now = Environment.TickCount64;
                 if (key == _last && now - _lastAt < 2000) return;
-                _last = key;
-                _lastAt = now;
 
                 IPopUpManager popUps = WindowViewModel.PopUpManager;
                 if (popUps == null)
@@ -62,6 +60,9 @@ namespace AstraMilitarum.Guard
                 }
                 var payload = new PopUpPayload(title ?? "", body ?? "", null);
                 popUps.Show<BasePopUpViewModel>(new IStatePayload(payload.Pointer), false, null);
+                // only a popup that was handed to the game counts as shown
+                _last = key;
+                _lastAt = now;
             }
             catch (Exception e)
             {

@@ -5,8 +5,8 @@ It is built as a BepInEx plugin and installed with [DoW4 Mod Manager](https://gi
 
 [Русская версия ниже](#astra-militarum-для-dawn-of-war-iv)
 
-> **Status: early development, nothing playable yet.**
-> The loader and the plugin skeleton run in the game (milestone M0). The faction itself starts with milestone M1.
+> **Status: early development.** The Imperial Guard can be played in single-player skirmish against the stock AI
+> (milestone M1): an HQ, Cadian and Shock Troop squads, two commanders. The build tree, economy and research come with M2.
 
 ## Why this is possible
 
@@ -52,7 +52,8 @@ content. The mod will therefore:
 
 Until private lobbies are done (M5), the mod refuses all online play while it is on and tells you so in the game:
 multiplayer lobbies, quick match, parties, Last Stand (an online lobby even when you play it alone) and co-op campaign.
-Set `Mode = Vanilla`, or use the manager's clean game switch, to play online.
+To play online, set `Mode = Vanilla` (or use the manager's clean game switch) and restart the game: the refusals are
+installed when the game starts.
 
 DoW4 Mod Manager will help everyone in a group install the same set of mods. Using a modified client online can still
 risk your account; the mod never hides itself from the game's servers.
@@ -86,8 +87,8 @@ Dawn of War IV is developed by KING Art. This project is not affiliated with or 
 Мод, который делает **Астра Милитарум (Имперскую Гвардию)** пятой играбельной фракцией в Warhammer 40,000: Dawn of War IV.
 Это плагин BepInEx, ставится через [DoW4 Mod Manager](https://github.com/NVG-Games/dow4-mod-manager).
 
-> **Статус: ранняя разработка, играть пока нечем.**
-> Загрузчик и каркас плагина работают в игре (этап M0). Сама фракция начинается с этапа M1.
+> **Статус: ранняя разработка.** За Имперскую Гвардию можно играть в одиночном «Столкновении» против обычного ИИ
+> (этап M1): штаб, кадианцы и штурмовики, два командира. Дерево построек, экономика и исследования появятся в M2.
 
 ## Почему это возможно
 
@@ -129,7 +130,8 @@ Dawn of War II: Retribution и Dawn of War Gold. Эти модели прина�
 
 Пока приватные лобби не готовы (M5), включённый мод отключает всю сетевую игру и сообщает об этом в игре: мультиплеер,
 быстрый матч, группы, «Последний рубеж» (это сетевое лобби, даже если играть одному) и совместную кампанию.
-Чтобы играть по сети, поставьте `Mode = Vanilla` или включите чистую игру в менеджере.
+Чтобы играть по сети, поставьте `Mode = Vanilla` (или включите чистую игру в менеджере) и перезапустите игру:
+ограничения ставятся при запуске игры.
 
 DoW4 Mod Manager поможет всей компании поставить одинаковый набор модов. Игра в сети с изменённым клиентом всё равно
 может быть риском для аккаунта; мод никогда не скрывает себя от серверов игры.
