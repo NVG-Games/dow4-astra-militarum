@@ -247,7 +247,7 @@ namespace AstraMilitarum.Guard
         private static void EnsureUpgrades(Il2CppSystem.Collections.Generic.List<UpgradesWhitelistEntry> list, int slot)
         {
             if (list == null || list.Count == 0) return;
-            foreach (var id in new[] { IgContent.RepairUpgrade })
+            foreach (var id in IgContent.Upgrades)
             {
                 bool found = false;
                 for (int i = 0; i < list.Count; i++)
@@ -297,6 +297,7 @@ namespace AstraMilitarum.Guard
             try
             {
                 IgMatchRunning = false;
+                IgContent.Shared.Apply(false);
                 if (!IgContent.Injected || __0 == null || __3 == null) return;
                 int type = (int)__0.ScenarioType;
                 if ((type & ScenarioSkirmish) == 0 || (type & (ScenarioCampaign | ScenarioLastStand)) != 0) return;
@@ -312,6 +313,7 @@ namespace AstraMilitarum.Guard
                 }
                 if (!IgMatchRunning) return;
                 int edited = EnableGuardUnits(__0, __3);
+                IgContent.Shared.Apply(true);
                 Plugin.Logger.LogInfo($"Imperial Guard skirmish starting: {__0.Identifier}, Guard units enabled for {edited} slot(s);{heroes}");
             }
             catch (Exception e) { Plugin.Logger.LogError("Game.StartLocal: " + e); }
@@ -319,7 +321,12 @@ namespace AstraMilitarum.Guard
 
         [HarmonyPatch(typeof(KingArt.Application.ServiceGame), nameof(KingArt.Application.ServiceGame.StartClient))]
         [HarmonyPrefix]
-        private static void StartClientPrefix() => IgMatchRunning = false;  // multiplayer and Last Stand never call StartLocal
+        private static void StartClientPrefix()
+        {
+            // multiplayer, Last Stand and co-op never call StartLocal
+            IgMatchRunning = false;
+            IgContent.Shared.Apply(false);
+        }
 
         /// <summary>
         /// The HQ: skirmish spawns it only from the base template, which lists one HQ per vanilla faction. For a Guard

@@ -27,7 +27,7 @@ namespace AstraMilitarum.Guard
         internal const string ConTarantula = "con_imp_tarantula_s1";
 
         /// <summary>Construction options the Guard slot gets (made Visible in the slot's construction whitelist).</summary>
-        internal static readonly string[] Constructions = { ConBarracks, ConTarantula };
+        internal static readonly List<string> Constructions = new List<string> { ConBarracks, ConTarantula };
 
         /// <summary>
         /// Starting structures of a Space Marine slot in a skirmish base template, and the Guard structure placed
@@ -68,19 +68,20 @@ namespace AstraMilitarum.Guard
             return index < phases.Count ? phases[index]?.TryCast<T>() : null;
         }
 
-        /// <summary>A Guard copy of a vanilla structure: faction 5, no spawnlord tags (it must never join a vanilla
-        /// spawn-by-tag pool), the source's texts.</summary>
-        private static StructureData GuardStructure(string sourceId, string id, string card)
+        /// <summary>A Guard copy of a vanilla structure: faction 5, the source's texts, and no spawnlord tags (it must
+        /// never join a vanilla spawn-by-tag pool) unless they describe what it is (capture points keep
+        /// TypeStructure_CapturePoint). A null card keeps the source's.</summary>
+        private static StructureData GuardStructure(string sourceId, string id, string card, bool keepSpawnTags = false)
         {
             var s = Copy<StructureData>(sourceId, id);
             s.SimulationData.Faction = F.ImperialGuard;
-            s.SpawnlordTags = new Il2CppReferenceArray<TypeReference>(0);
+            if (!keepSpawnTags) s.SpawnlordTags = new Il2CppReferenceArray<TypeReference>(0);
             var ui = Find<UIEntityData>(s.UnitySystemData);
             ShowTextOf(ui, Find<UIEntityData>(Get<StructureData>(sourceId).UnitySystemData), sourceId);
             if (ui != null)
             {
                 ui.SubFactionOverrides?.Clear();  // Space Marine chapter variants
-                ui.CardIdentifier = card;
+                if (card != null) ui.CardIdentifier = card;
             }
             return s;
         }

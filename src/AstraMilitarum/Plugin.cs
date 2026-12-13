@@ -69,6 +69,9 @@ namespace AstraMilitarum
 
             if (ModeSetting.Value == Mode.AstraMilitarum)
             {
+                Guard.IgContent.NodeConversion = Config.Bind("General", "CapturePoints", true,
+                    "Captured power nodes and requisition points become Imperial Guard structures (Plasma Generator, Vox Relay). " +
+                    "Off: they stay neutral for the Guard, and no vanilla capture-point data is touched.").Value;
                 // online guards and match hooks first; the content is added only when all of them are in place
                 bool hooked = false;
                 try

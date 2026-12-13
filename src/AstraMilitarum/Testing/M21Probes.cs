@@ -32,9 +32,10 @@ namespace AstraMilitarum.Testing
         private static readonly Vector2D BarracksAt = new Vector2D(-229.9f, -46.2f);
         private static readonly Vector2D TarantulaAt = new Vector2D(-279.6192f, -83.78056f);
 
-        private static int _step, _enginseer = -1, _barracks = -1;
-        private static float _nextLog;
-        private static bool _shockQueued;
+        private static int _step, _enginseer = -1, _barracks = -1, _node = -1, _requisition = -1;
+        private static Vector2D _nodeAt, _requisitionAt;
+        private static float _nextLog, _nextNodeCheck;
+        private static bool _shockQueued, _capturing, _generatorStarted, _postStarted;
 
         internal static void Step(float t)
         {
@@ -84,6 +85,12 @@ namespace AstraMilitarum.Testing
                         {
                             _shockQueued = true;
                             ProductionProbe.LogAndQueueAt(Log, Slot, _barracks, IgContent.ShockTroops);
+                        }
+                        if (IgContent.NodesReady && !_capturing && t >= 65f) StartCaptures();
+                        if (_capturing && t >= _nextNodeCheck && t < 330f)
+                        {
+                            _nextNodeCheck = t + 5f;
+                            CheckNodes(t);
                         }
                         return;
                 }
@@ -155,6 +162,140 @@ namespace AstraMilitarum.Testing
             var rs = Battle.ResourceSystem;
             Log.LogInfo($"[M21] placing {option} at ({at.X:F1}, {at.Y:F1}), queued {queued}; requisition {rs.GetResource(slot, ResourceType.Requisition):F0}, power {rs.GetResource(slot, ResourceType.Power):F0}");
             Battle.Instance.RequestStartConstruction(slot, id, at, 0f, queued);
+        }
+
+        // ---- capture points (M2.1b) ----
+
+        /// <summary>Sends every squad except the Enginseer to capture the neutral power node and then the neutral
+        /// requisition point nearest to the HQ.</summary>
+        private static void StartCaptures()
+        {
+            _capturing = true;
+            var ss = Battle.StructureSystem;
+            var hqs = new IlList();
+            ss.GetHqEntitiesOfBattleSlot((BattleSlotId)Slot, hqs);
+            Vector2D hq = default;
+            if (hqs.Count > 0) Battle.SpatialSystem.TryGetPosition(hqs[0], out hq);
+            float bestNode = float.MaxValue, bestReq = float.MaxValue;
+            foreach (int owner in new[] { 0, -1 })
+            {
+                var ids = new IlList();
+                ss.GetBattleSlotStructuresEntityIds((BattleSlotId)owner, ids);
+                for (int i = 0; i < ids.Count; i++)
+                {
+                    StructureId st = StructureId.Invalid;
+                    if (!ss.IsStructure(ids[i], out st)) continue;
+                    string id = ss.GetIdentifier(st);
+                    Vector2D p = default;
+                    if (!Battle.SpatialSystem.TryGetPosition(ids[i], out p)) continue;
+                    float d = (p.X - hq.X) * (p.X - hq.X) + (p.Y - hq.Y) * (p.Y - hq.Y);
+                    if (id.StartsWith("bdg_com_powernode") && d < bestNode) { bestNode = d; _node = ids[i]; _nodeAt = p; }
+                    if (id == "bdg_com_requisition_s1" && d < bestReq) { bestReq = d; _requisition = ids[i]; _requisitionAt = p; }
+                }
+            }
+            Log.LogInfo($"[M21] nearest neutral power node #{_node} at ({_nodeAt.X:F0}, {_nodeAt.Y:F0}), requisition point #{_requisition} at ({_requisitionAt.X:F0}, {_requisitionAt.Y:F0})");
+            if (_node < 0 || _requisition < 0) { Log.LogError("[M21] FAILED: no neutral capture points found"); return; }
+            var squads = new IlList();
+            KingArt.Utils.Collections.Readonly.ReadonlyList<UnitId> units = null;
+            if (Battle.UnitSystem.TryGetUnitsForBattleSlot((BattleSlotId)Slot, out units) && units != null)
+                for (int i = 0; i < units.Count; i++)
+                {
+                    var u = Battle.UnitSystem.GetUnit(units[i]);
+                    if (u != null && u.EntityId != _enginseer) squads.Add(u.EntityId);
+                }
+            Battle.Instance.RequestSelect(SelectMode.Replace, squads, (BattleSlotId)Slot);
+            Battle.Instance.RequestCaptureConquerable(_node, false);
+            Battle.Instance.RequestCaptureConquerable(_requisition, true);
+            Log.LogInfo($"[M21] {squads.Count} squads sent to capture the power node, then the requisition point");
+        }
+
+        /// <summary>What stands on the two capture points now (the capture replaces the structure entity), its owner,
+        /// and the Guard upgrades on offer; starts the first generator and the Vox Relay once possible.</summary>
+        private static void CheckNodes(float t)
+        {
+            var sb = new StringBuilder($"[M21] t={t:F0}s capture points:");
+            int node = StructureAt(_nodeAt, out string nodeId, out int nodeOwner);
+            int post = StructureAt(_requisitionAt, out string postId, out int postOwner);
+            sb.Append($" power node {nodeId}#{node} (slot {nodeOwner}); requisition {postId}#{post} (slot {postOwner})");
+            if (node >= 0 && nodeOwner == Slot) sb.Append(" | node offers:" + Offers(node));
+            if (post >= 0 && postOwner == Slot) sb.Append(" | requisition offers:" + Offers(post));
+            Log.LogInfo(sb.ToString());
+            if (!_generatorStarted && node >= 0 && nodeOwner == Slot && nodeId.StartsWith("bdg_imp_powernode"))
+                _generatorStarted = StartUpgrade(node, "upg_imp_powergenerator1");
+            if (!_postStarted && post >= 0 && postOwner == Slot && postId == "bdg_com_requisition_s1")
+                _postStarted = StartUpgrade(post, IgContent.ListeningPostUpgrade);
+            if (_generatorStarted || _postStarted) LogGuardEconomy();
+        }
+
+        private static int StructureAt(Vector2D at, out string identifier, out int owner)
+        {
+            identifier = "-";
+            owner = -9;
+            var ss = Battle.StructureSystem;
+            foreach (int slot in new[] { 0, -1, 1, 2 })
+            {
+                var ids = new IlList();
+                ss.GetBattleSlotStructuresEntityIds((BattleSlotId)slot, ids);
+                for (int i = 0; i < ids.Count; i++)
+                {
+                    Vector2D p = default;
+                    if (!Battle.SpatialSystem.TryGetPosition(ids[i], out p)) continue;
+                    if ((p.X - at.X) * (p.X - at.X) + (p.Y - at.Y) * (p.Y - at.Y) > 4f) continue;
+                    StructureId st = StructureId.Invalid;
+                    if (!ss.IsStructure(ids[i], out st)) continue;
+                    identifier = ss.GetIdentifier(st);
+                    owner = slot;
+                    return ids[i];
+                }
+            }
+            return -1;
+        }
+
+        private static string Offers(int entity)
+        {
+            var models = new Il2CppSystem.Collections.Generic.List<UpgradeOptionModel>();
+            if (!Battle.UpgradeSystem.TryGetAvailableUpgradeOptions((BattleSlotId)Slot, entity, models)) return " none";
+            var sb = new StringBuilder();
+            for (int i = 0; i < models.Count; i++) sb.Append(' ').Append(models[i]?.Identifier);
+            return sb.ToString();
+        }
+
+        private static bool StartUpgrade(int entity, string upgrade)
+        {
+            var slot = (BattleSlotId)Slot;
+            UpgradeOptionId option = UpgradeOptionId.Invalid;
+            if (!Battle.UpgradeSystem.TryGetUpgradeOptionId(slot, upgrade, out option)) { Log.LogError($"[M21] FAILED: slot has no {upgrade}"); return true; }
+            var slots = new Il2CppSystem.Collections.Generic.List<KingArt.BattleLib.Public.Upgrades.EntityUpgradeSlot>();
+            Battle.UpgradeSystem.GetUpgradeSlotsFill(entity, slots);
+            for (int i = 0; i < slots.Count; i++)
+            {
+                if (slots[i]?.UpgradeOptions == null || !slots[i].UpgradeOptions.Contains(option)) continue;
+                Battle.Instance.RequestStartUpgrade(entity, slot, option, i);
+                Log.LogInfo($"[M21] started {upgrade} on #{entity} (upgrade slot {i})");
+                return true;
+            }
+            Log.LogInfo($"[M21] {upgrade} not offered on #{entity} yet ({slots.Count} upgrade slots)");
+            return false;
+        }
+
+        private static void LogGuardEconomy()
+        {
+            var slot = (BattleSlotId)Slot;
+            var ss = Battle.StructureSystem;
+            var ids = new IlList();
+            ss.GetBattleSlotStructuresEntityIds(slot, ids);
+            var sb = new StringBuilder("[M21] Guard economy:");
+            for (int i = 0; i < ids.Count; i++)
+            {
+                StructureId st = StructureId.Invalid;
+                if (!ss.IsStructure(ids[i], out st)) continue;
+                string id = ss.GetIdentifier(st);
+                if (id.Contains("powernode") || id.Contains("generator") || id.Contains("listeningpost") || id.Contains("requisition"))
+                    sb.Append($" {id}#{ids[i]}({ss.GetCurrentPhase(st)})");
+            }
+            var rs = Battle.ResourceSystem;
+            sb.Append($" | income requisition +{rs.GetLastNetIncomePerSecond(slot, ResourceType.Requisition):F2}/s, power +{rs.GetLastNetIncomePerSecond(slot, ResourceType.Power):F2}/s");
+            Log.LogInfo(sb.ToString());
         }
 
         private static StructurePhase Phase(int entity)

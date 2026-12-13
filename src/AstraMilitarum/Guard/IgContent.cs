@@ -72,6 +72,13 @@ namespace AstraMilitarum.Guard
                 Costs((ResourceType.Requisition, 250f), (ResourceType.Power, 25f)), "UnitCardSpriteAtlas$$Icon_con_spm_turretsmall_base_s1");
             var enginseer = BuildEnginseer(conBarracks, conTarantula);
             var hq = HeadQuarters(commander, veteran, enginseer);
+            // capture points (M2.1b) are optional: if they cannot be prepared, the rest of the faction still works
+            NodeContent nodes = null;
+            if (NodeConversion)
+            {
+                try { nodes = PrepareNodes(); }
+                catch (Exception e) { Plugin.Logger.LogError("Imperial Guard capture points could not be prepared; captured nodes stay neutral: " + e); }
+            }
             Register(tarantula);
             Register(barracks);
             Register(conBarracks);
@@ -83,6 +90,7 @@ namespace AstraMilitarum.Guard
             Plugin.Logger.LogInfo($"Imperial Guard content added: {Hq} (builds {Enginseer}, {Cadians}, {Commander}, {Veteran}); " +
                                   $"{Enginseer} builds {Barracks} ({Cadians}, {ShockTroops}) and {Tarantula}");
             SelfTest();
+            if (nodes != null) AddNodes(nodes);
         }
 
         // ---- generic clone/register -----------------------------------------------------------------------
