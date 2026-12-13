@@ -77,10 +77,14 @@ namespace AstraMilitarum.Guard
                 _ready = true;
             }
 
-            /// <summary>Adds (on) or removes (off) every shared edit; idempotent, checked by object identity.</summary>
+            /// <summary>Adds (on) or removes (off) every shared edit. Each call checks every list by object identity
+            /// instead of trusting the last state, so an "off" after a failed "on" still removes what went in.
+            /// The CapturePoints switch (<see cref="NodeConversion"/>) keeps them off.</summary>
             internal static void Apply(bool on)
             {
-                if (!_ready || on == _on) return;
+                if (!_ready) return;
+                on &= NodeConversion;
+                int changed = 0;
                 try
                 {
                     foreach (var r in Replaces)
@@ -90,16 +94,21 @@ namespace AstraMilitarum.Guard
                         {
                             if (r.First) r.List.Insert(0, r.Entry);
                             else r.List.Add(r.Entry);
+                            changed++;
                         }
-                        else if (!on && at >= 0) r.List.RemoveAt(at);
+                        else if (!on && at >= 0) { r.List.RemoveAt(at); changed++; }
                     }
                     int post = IndexOf(_postOptions, _postOption.Pointer);
-                    if (on && post < 0) _postOptions.Add(_postOption);
-                    else if (!on && post >= 0) _postOptions.RemoveAt(post);
+                    if (on && post < 0) { _postOptions.Add(_postOption); changed++; }
+                    else if (!on && post >= 0) { _postOptions.RemoveAt(post); changed++; }
+                    if (changed > 0 || on != _on)
+                        Plugin.Logger.LogInfo($"Imperial Guard capture points {(on ? "on" : "off")} ({changed} of {Replaces.Count + 1} lists changed)");
                     _on = on;
-                    Plugin.Logger.LogInfo($"Imperial Guard capture points {(on ? "on" : "off")} ({Replaces.Count} node lists, requisition point)");
                 }
-                catch (Exception e) { Plugin.Logger.LogError("Imperial Guard capture points: " + e); }
+                catch (Exception e)
+                {
+                    Plugin.Logger.LogError($"Imperial Guard capture points {(on ? "on" : "off")} failed after {changed} changes: " + e);
+                }
             }
 
             private static int IndexOf<T>(Il2CppSystem.Collections.Generic.List<T> list, IntPtr pointer) where T : Il2CppSystem.Object

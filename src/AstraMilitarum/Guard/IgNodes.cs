@@ -26,7 +26,8 @@ namespace AstraMilitarum.Guard
         /// <summary>Upgrades the Guard slot needs (made Visible in a non-empty upgrades whitelist).</summary>
         internal static readonly List<string> Upgrades = new List<string> { RepairUpgrade };
 
-        /// <summary>Config switch: off keeps M2.1a without any node conversion or shared vanilla edits.</summary>
+        /// <summary>Config switch (General.CapturePoints): off keeps the shared vanilla edits off, so Guard captures
+        /// keep the neutral structures; the Guard node content is registered either way.</summary>
         internal static bool NodeConversion = true;
         internal static bool NodesReady { get; private set; }
 

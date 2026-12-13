@@ -72,13 +72,12 @@ namespace AstraMilitarum.Guard
                 Costs((ResourceType.Requisition, 250f), (ResourceType.Power, 25f)), "UnitCardSpriteAtlas$$Icon_con_spm_turretsmall_base_s1");
             var enginseer = BuildEnginseer(conBarracks, conTarantula);
             var hq = HeadQuarters(commander, veteran, enginseer);
-            // capture points (M2.1b) are optional: if they cannot be prepared, the rest of the faction still works
+            // capture points (M2.1b): if they cannot be prepared, the rest of the faction still works. They are
+            // registered even with the CapturePoints switch off, so saves that contain Guard nodes still load;
+            // the switch only keeps the shared edits (Shared.Apply) off.
             NodeContent nodes = null;
-            if (NodeConversion)
-            {
-                try { nodes = PrepareNodes(); }
-                catch (Exception e) { Plugin.Logger.LogError("Imperial Guard capture points could not be prepared; captured nodes stay neutral: " + e); }
-            }
+            try { nodes = PrepareNodes(); }
+            catch (Exception e) { Plugin.Logger.LogError("Imperial Guard capture points could not be prepared; captured nodes stay neutral: " + e); }
             Register(tarantula);
             Register(barracks);
             Register(conBarracks);

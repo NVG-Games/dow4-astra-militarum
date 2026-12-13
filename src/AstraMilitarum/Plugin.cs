@@ -21,6 +21,8 @@ namespace AstraMilitarum
         public const string Guid = "nvg.dow4.astramilitarum";
         public const string Name = "Astra Militarum";
         public const string Version = "0.1.0";
+        /// <summary>The scenario test plan m21's build positions are for.</summary>
+        internal const string M21Scenario = "HiveCity_Manufactorum_HiveCity_Skirmish_2P_02_reduced10";
 
         /// <summary>
         /// Game builds this plugin was made for (first two parts of version.txt). For each new build the hook targets are
@@ -70,8 +72,10 @@ namespace AstraMilitarum
             if (ModeSetting.Value == Mode.AstraMilitarum)
             {
                 Guard.IgContent.NodeConversion = Config.Bind("General", "CapturePoints", true,
-                    "Captured power nodes and requisition points become Imperial Guard structures (Plasma Generator, Vox Relay). " +
-                    "Off: they stay neutral for the Guard, and no vanilla capture-point data is touched.").Value;
+                    "Power nodes the Guard captures become Guard power nodes that can build the Plasma Generator, and captured " +
+                    "requisition points offer the Vox Relay. Off: the Guard still captures and owns these points, but they keep " +
+                    "their neutral model and offer no Guard upgrades; no vanilla capture-point data is touched. " +
+                    "Restart the game after changing it.").Value;
                 // online guards and match hooks first; the content is added only when all of them are in place
                 bool hooked = false;
                 try
@@ -125,9 +129,11 @@ namespace AstraMilitarum
                 "Seconds after launch before the test driver touches game services (earlier access can hang the game).");
             var plan = Config.Bind("Test", "Plan", "",
                 "Empty: start AutoStartScenario directly. m1: open the skirmish setup of AutoStartScenario, choose the Imperial Guard, " +
-                "press Start, log the battle and destroy the enemy's structures at KillEnemyAtSeconds.");
-            var probeEvery = Config.Bind("Test", "ProbeEverySeconds", 15f, "Plan m1: log the battle state this often.");
-            var killAt = Config.Bind("Test", "KillEnemyAtSeconds", -1f, "Plan m1: destroy slot 2's structures this many seconds after loading (-1 = never).");
+                "press Start, log the battle and destroy the enemy's structures at KillEnemyAtSeconds. m21: the same start, then the " +
+                "M2.1 checks (Enginseer construction, capture points); its build positions need AutoStartScenario = " +
+                M21Scenario + ". A plan stops when its battle ends.");
+            var probeEvery = Config.Bind("Test", "ProbeEverySeconds", 15f, "Plans m1 and m21: log the battle state this often.");
+            var killAt = Config.Bind("Test", "KillEnemyAtSeconds", -1f, "Plans m1 and m21: destroy slot 2's structures this many seconds after loading (-1 = never).");
             if (string.IsNullOrWhiteSpace(scenario.Value) && string.IsNullOrWhiteSpace(shots.Value) && waitShots.Value <= 0) return;
             TestDriver.Plan = plan.Value.Trim().ToLowerInvariant();
             if ((TestDriver.Plan == "m1" || TestDriver.Plan == "m21") && (string.IsNullOrWhiteSpace(scenario.Value) || ModeSetting.Value != Mode.AstraMilitarum))
@@ -135,6 +141,10 @@ namespace AstraMilitarum
                 // the plan grants resources and queues units: never in a battle it did not start itself, or in Vanilla mode
                 Log.LogError($"[Test] Plan = {TestDriver.Plan} needs AutoStartScenario and Mode = AstraMilitarum; the plan is off for this session");
                 TestDriver.Plan = "";
+            }
+            else if (TestDriver.Plan == "m21" && scenario.Value.Trim() != M21Scenario)
+            {
+                Log.LogWarning($"[Test] Plan m21 places its buildings for {M21Scenario}; on {scenario.Value.Trim()} construction is not checked");
             }
             TestDriver.ProbeEvery = probeEvery.Value;
             TestDriver.KillAt = killAt.Value;

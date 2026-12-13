@@ -45,6 +45,7 @@ namespace AstraMilitarum
 
         [System.Runtime.InteropServices.DllImport("kernel32.dll")] private static extern uint GetCurrentThreadId();
         private static string _lastStatus;
+        private static IntPtr _battle;  // the test's own battle; the plan stops when another one (or none) is running
         private static Action _uiAction;
         private static string _uiActionName;
         private static float _uiQueuedAt;
@@ -259,6 +260,7 @@ namespace AstraMilitarum
                     var ui = Service<KingArt.Ui.Public.Services.IUiStateMachine>();
                     if (ui == null || !ui.IsIngameState(ui.CurrentStateId)) return;
                     _loadedAt = now;
+                    _battle = KingArt.BattleLib.Battle.Instance.Pointer;
                     Testing.StartTrace.Armed = false;
                     Plugin.Logger.LogInfo($"Test driver: battle loaded ({lm.CurrentScenarioIdentifier}), UI state {ui.CurrentStateId}");
                     _phase = Phase.InBattle;
@@ -267,6 +269,14 @@ namespace AstraMilitarum
                 case Phase.InBattle:
                 {
                     float t = now - _loadedAt;
+                    var battle = KingArt.BattleLib.Battle.Instance;
+                    if (battle == null || battle.Pointer != _battle)
+                    {
+                        // left to the menu or into another battle: no cheats, orders or screenshots outside the test battle
+                        Plugin.Logger.LogInfo($"Test driver: the test battle ended at {t:F0}s; plan stopped");
+                        _phase = Phase.Done;
+                        return;
+                    }
                     var cam = Service<KingArt.RTSCamera.Public.ICameraManager>();
                     if (M1 && KingArt.BattleLib.Battle.Instance != null)
                     {
