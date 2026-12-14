@@ -23,8 +23,14 @@ namespace AstraMilitarum.Guard
         internal static readonly string[] ListeningPosts = { "bdg_imp_listeningpost_s1", "bdg_imp_listeningpost_s2", "bdg_imp_listeningpost_s3" };
         internal const string ListeningPostUpgrade = "upg_imp_listeningpost";
 
-        /// <summary>Upgrades the Guard slot needs (made Visible in a non-empty upgrades whitelist).</summary>
-        internal static readonly List<string> Upgrades = new List<string> { RepairUpgrade };
+        /// <summary>Upgrades the Guard slot needs (made Visible in a non-empty upgrades whitelist). Besides the Enginseer's
+        /// repair: pre-installs the Guard relies on (Cadian extra models, the heroes' abilities). They are Visible in the
+        /// template already; the entries guard against template changes.</summary>
+        internal static readonly List<string> Upgrades = new List<string>
+        {
+            RepairUpgrade, "upg_imp_placeholder_moremodels1", "upg_imp_placeholder_moremodels2",
+            "upg_imp_commander_areabuff_ability", "upg_imp_commander_plasma_supercharge",
+        };
 
         /// <summary>Config switch (General.CapturePoints): off keeps the shared vanilla edits off, so Guard captures
         /// keep the neutral structures; the Guard node content is registered either way.</summary>
@@ -192,37 +198,41 @@ namespace AstraMilitarum.Guard
         /// </summary>
         private static int RetargetSlotUpgrades(StructureData s, Dictionary<string, UpgradeData> map)
         {
+            int count = RetargetSlots(s.UnitySystemData, map);
+            var phases = s.StructurePhases._list;
+            for (int i = 0; i < phases.Count; i++) count += RetargetSlots(phases[i]?.TryCast<ConstructionSitePhaseData>()?.ConstructionSiteUnitySystemData, map);
+            return count;
+        }
+
+        /// <summary>The same for one system data list (a structure, a site phase, a unit); returns how many references
+        /// changed.</summary>
+        private static int RetargetSlots(KingArt.ListWrapper.SystemDataList list, Dictionary<string, UpgradeData> map)
+        {
             int count = 0;
-            void Slots(KingArt.ListWrapper.SystemDataList list)
+            if (list == null) return 0;
+            foreach (var item in Items(list))
             {
-                if (list == null) return;
-                foreach (var item in Items(list))
+                var slots = item?.TryCast<UpgradeSlotsData>()?.UpgradeSlots?._list;
+                if (slots == null) continue;
+                for (int i = 0; i < slots.Count; i++)
                 {
-                    var slots = item?.TryCast<UpgradeSlotsData>()?.UpgradeSlots?._list;
-                    if (slots == null) continue;
-                    for (int i = 0; i < slots.Count; i++)
+                    var slot = slots[i];
+                    if (slot == null) continue;
+                    if (slot.PreInstalledUpgradeData != null && map.TryGetValue(slot.PreInstalledUpgradeData._identifier ?? "", out var pre))
                     {
-                        var slot = slots[i];
-                        if (slot == null) continue;
-                        if (slot.PreInstalledUpgradeData != null && map.TryGetValue(slot.PreInstalledUpgradeData._identifier ?? "", out var pre))
+                        slot.PreInstalledUpgradeData = pre;
+                        count++;
+                    }
+                    var options = slot.AvailableUpgradeOptions?._list;
+                    if (options == null) continue;
+                    for (int k = 0; k < options.Count; k++)
+                        if (options[k]?.Upgrade != null && map.TryGetValue(options[k].Upgrade._identifier ?? "", out var up))
                         {
-                            slot.PreInstalledUpgradeData = pre;
+                            options[k].Upgrade = up;
                             count++;
                         }
-                        var options = slot.AvailableUpgradeOptions?._list;
-                        if (options == null) continue;
-                        for (int k = 0; k < options.Count; k++)
-                            if (options[k]?.Upgrade != null && map.TryGetValue(options[k].Upgrade._identifier ?? "", out var up))
-                            {
-                                options[k].Upgrade = up;
-                                count++;
-                            }
-                    }
                 }
             }
-            Slots(s.UnitySystemData);
-            var phases = s.StructurePhases._list;
-            for (int i = 0; i < phases.Count; i++) Slots(phases[i]?.TryCast<ConstructionSitePhaseData>()?.ConstructionSiteUnitySystemData);
             return count;
         }
 

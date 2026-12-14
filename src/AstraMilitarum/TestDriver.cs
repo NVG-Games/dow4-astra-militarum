@@ -53,8 +53,15 @@ namespace AstraMilitarum
         private static float _uiQueuedAt;
 
         /// <summary>Plans that run the m1 lobby flow and battle checks ("m21" adds the M2.1 construction test, "m22" the
-        /// M2.2 tier test).</summary>
-        private static bool M1 => Plan == "m1" || Plan == "m21" || Plan == "m22";
+        /// M2.2 tier test, "m23" the M2.3 stratagem and wargear test).</summary>
+        private static bool M1 => Plan == "m1" || Plan == "m21" || Plan == "m22" || Plan == "m23";
+
+        /// <summary>Screenshots a plan asks for (m23): the camera goes to sim (X, Y) with the zoom (nan = keep), the shot
+        /// follows 1.5 s later, one at a time.</summary>
+        private static readonly Queue<(float X, float Y, float Zoom, string What)> PlanShots = new Queue<(float, float, float, string)>();
+        private static float _planShotAt = -1;
+        private static int _planShot;
+        internal static void ShotAt(float x, float y, float zoom, string what) => PlanShots.Enqueue((x, y, zoom, what));
 
         /// <summary>Comma list of numbers; bad entries are logged and skipped. "nan" is kept only where it means
         /// "leave as is" (<paramref name="allowNan"/>, e.g. a zoom); a delay must be a number.</summary>
@@ -89,6 +96,7 @@ namespace AstraMilitarum
                 Testing.StartTrace.Install(harmony);
                 Testing.M21Test.Log = Plugin.Logger;
                 Testing.M22Test.Log = Plugin.Logger;
+                Testing.M23Test.Log = Plugin.Logger;
                 Testing.DropdownProbe.Log = Plugin.Logger;
                 Testing.OutcomeProbe.Log = Plugin.Logger;
                 Testing.DropdownProbe.Install(harmony);
@@ -139,8 +147,9 @@ namespace AstraMilitarum
             }
         }
 
-        /// <summary>Queues an action that stands in for a click; it runs in the next EventSystem.Update.</summary>
-        private static void RunInUi(string name, Action action)
+        /// <summary>Queues an action that stands in for a click; it runs in the next EventSystem.Update. A throwing action
+        /// ends the whole plan, so plan actions catch their own exceptions.</summary>
+        internal static void RunInUi(string name, Action action)
         {
             _uiAction = action;
             _uiActionName = name;
@@ -291,6 +300,7 @@ namespace AstraMilitarum
                         }
                         if (Plan == "m21") Testing.M21Test.Step(t);
                         if (Plan == "m22") Testing.M22Test.Step(t);
+                        if (Plan == "m23") Testing.M23Test.Step(t);
                         if (Plan == "m1" && !_funded && t >= ProduceAt)
                         {
                             _funded = true;
@@ -313,6 +323,22 @@ namespace AstraMilitarum
                             Plugin.Logger.LogInfo("Test driver: destroying every structure of slot 2 (enemy HQ included)");
                             Testing.Cheats.KillAllStructures(2);
                         }
+                    }
+                    // screenshots a plan asked for: aim, then shoot 1.5 s later (sim (X, Y) = Unity (x, -z), as below)
+                    if (_planShotAt < 0 && PlanShots.Count > 0 && cam != null)
+                    {
+                        var s = PlanShots.Peek();
+                        cam.FocusOnPosition(new Vector3(s.X, 0f, -s.Y), true);
+                        if (!float.IsNaN(s.Zoom)) cam.LerpToZoom(s.Zoom, 0f, null, true);
+                        _planShotAt = now + 1.5f;
+                    }
+                    else if (_planShotAt >= 0 && now >= _planShotAt)
+                    {
+                        var s = PlanShots.Dequeue();
+                        _planShotAt = -1;
+                        Plugin.Logger.LogInfo($"Test driver: plan screenshot {_planShot} '{s.What}'");
+                        Shot(200 + _planShot++);
+                        _lastShotAt = now;
                     }
                     // focus shortly before the first screenshot: scenario intro timelines own the camera until then
                     float focusAt = Math.Max(1f, (ShotDelays.Length > 0 ? ShotDelays[0] : 4f) - 3f);
@@ -357,7 +383,8 @@ namespace AstraMilitarum
                         }
                     }
                     // 3 s after the last screenshot was requested (it is written at the end of that frame), or after loading
-                    else if (QuitAfterShots && now - (_lastShotAt >= 0 ? _lastShotAt : _loadedAt) > 3f)
+                    else if (QuitAfterShots && now - (_lastShotAt >= 0 ? _lastShotAt : _loadedAt) > 3f
+                             && (Plan != "m23" || (Testing.M23Test.Done && PlanShots.Count == 0 && _planShotAt < 0)))
                     {
                         Plugin.Logger.LogInfo("Test driver: quitting after the screenshots");
                         _phase = Phase.Done;
