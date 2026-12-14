@@ -31,8 +31,8 @@ namespace AstraMilitarum.Guard
         /// <summary>Hero ids offered in the lobby; the first is the default.</summary>
         internal static readonly string[] Heroes = { Commander, Veteran };
 
-        /// <summary>Unit ids the IG player may build (made Visible in the slot's production whitelist).</summary>
-        internal static readonly string[] Buildable = { Cadians, ShockTroops, Commander, Veteran, Enginseer };
+        /// <summary>Unit ids the IG player may build (made Visible in the slot's production whitelist); M2.2 adds its vehicles.</summary>
+        internal static readonly List<string> Buildable = new List<string> { Cadians, ShockTroops, Commander, Veteran, Enginseer };
 
         internal static bool Injected { get; private set; }
         internal static bool Failed { get; private set; }
@@ -61,16 +61,28 @@ namespace AstraMilitarum.Guard
             // Build and check every clone first, register afterwards: the registry has no remove, so a failure while
             // preparing must leave nothing registered (registered faction-5 heroes would be picked up by spawn-by-tag).
             // Clones only reference each other as objects, which need not be registered yet; registration still goes
-            // leaves first: structures, their construction options, the builder that lists them, heroes, the HQ.
+            // leaves first: structures, their construction options, the builder that lists them, heroes, the HQ
+            // (M2.2: research and vehicle units, its buildings, their construction options; all before M2.1's).
             var commander = Hero("unit_imp_commander_default", Commander);
             var veteran = Hero("unit_imp_veteran_default", Veteran);
+            // tiers (M2.2): built and validated here, registered below in their own isolation. Any failure leaves the
+            // M2.1 build tree.
+            TierContent tiers = null;
+            try { tiers = PrepareTiers(); }
+            catch (Exception e)
+            {
+                Plugin.Logger.LogError("Imperial Guard tiers (M2.2) could not be added; the Guard keeps the M2.1 build tree: " + e);
+            }
             var tarantula = BuildTarantula();
-            var barracks = BuildBarracks();
+            var barracks = BuildBarracks(tiers?.Flak, tiers?.Drill);
             var conBarracks = ConstructionOption("con_spm_production1_s1", ConBarracks, barracks,
                 Costs((ResourceType.Requisition, 175f)), "UnitCardSpriteAtlas$$Icon_con_spm_production1_s1");
             var conTarantula = ConstructionOption("con_spm_turretsmall_base_s1", ConTarantula, tarantula,
                 Costs((ResourceType.Requisition, 250f), (ResourceType.Power, 25f)), "UnitCardSpriteAtlas$$Icon_con_spm_turretsmall_base_s1");
-            var enginseer = BuildEnginseer(conBarracks, conTarantula);
+            // the build panel shows the options in this order
+            var enginseer = tiers != null
+                ? BuildEnginseer(conBarracks, tiers.ConTactica, tiers.ConMech, tiers.ConArm, conTarantula)
+                : BuildEnginseer(conBarracks, conTarantula);
             var hq = HeadQuarters(commander, veteran, enginseer);
             // capture points (M2.1b): if they cannot be prepared, the rest of the faction still works. They are
             // registered even with the CapturePoints switch off, so saves that contain Guard nodes still load;
@@ -78,6 +90,16 @@ namespace AstraMilitarum.Guard
             NodeContent nodes = null;
             try { nodes = PrepareNodes(); }
             catch (Exception e) { Plugin.Logger.LogError("Imperial Guard capture points could not be prepared; captured nodes stay neutral: " + e); }
+            // Everything is built: the first Register. M2.2 goes first, isolated. Of the M2.1 objects only the barracks
+            // (research options) and the Enginseer (construction options) refer to it, and they are not registered yet:
+            // if M2.2 fails they lose those references and come out exactly as in M2.1. M2.2 objects registered before
+            // the failure stay unused (research Hidden for every slot, units and buildings in no whitelist or spawn
+            // pool, construction options in no build panel).
+            if (tiers != null && !RegisterTiers(tiers))
+            {
+                DropTiers(tiers, barracks, enginseer, conBarracks, conTarantula);
+                tiers = null;
+            }
             Register(tarantula);
             Register(barracks);
             Register(conBarracks);
@@ -86,9 +108,15 @@ namespace AstraMilitarum.Guard
             Register(commander);
             Register(veteran);
             Register(hq);
+            if (tiers != null) PublishTiers(tiers);
             Plugin.Logger.LogInfo($"Imperial Guard content added: {Hq} (builds {Enginseer}, {Cadians}, {Commander}, {Veteran}); " +
-                                  $"{Enginseer} builds {Barracks} ({Cadians}, {ShockTroops}) and {Tarantula}");
-            SelfTest();
+                                  $"{Enginseer} builds {Barracks} ({Cadians}, {ShockTroops}) and {Tarantula}" +
+                                  (tiers == null ? "" : $"; tiers: {TacticaControl} ({ResArmoured}), {MechCommand} ({Sentinel}, " +
+                                   $"{(SentinelCloned ? "vehicle clone" : "vanilla vehicle")}), {ArmCommand} ({RogalDorn}, limit {DornLimit}), " +
+                                   $"barracks research {(BarracksHostsResearch ? $"{ResFlak}, {ResDrill}" : "none")}"));
+            // everything is registered by now: a throwing check must not take the faction away
+            try { SelfTest(); }
+            catch (Exception e) { Plugin.Logger.LogError("Imperial Guard content self-test failed: " + e); }
             if (nodes != null) AddNodes(nodes);
         }
 
