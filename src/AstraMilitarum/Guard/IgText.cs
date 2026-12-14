@@ -66,7 +66,57 @@ namespace AstraMilitarum.Guard
             (IgContent.Enginseer + "_description",
                 "• <indent=3%>Builds Astra Militarum structures</indent>\n• <indent=3%>Can perform repairs</indent>",
                 "• <indent=3%>Возводит строения Астра Милитарум.</indent>\n• <indent=3%>Может проводить ремонт.</indent>"),
+
+            // M2.3. Stratagems: "tooltip_" + id + "_title"/"_content" (00B47930); upgrades: id + "_name"/"_description"
+            // (0117E400/0117E510); abilities: "tooltip_" + id + "_title"/"_content" (00EB32D0/00EB3340). Added whether or not
+            // the part loaded: an unused key costs nothing.
+            (Tip(IgContent.StratArtillery, "title"), "Artillery Barrage", "Артиллерийский залп"),
+            (Tip(IgContent.StratArtillery, "content"),
+                "Regimental artillery shells the target location for about 20 seconds, damaging everything in range, your own units included.",
+                "Полковая артиллерия около 20 секунд обстреливает указанное место, нанося урон всем целям в области поражения, включая ваши боевые единицы."),
+            (Tip(IgContent.StratAirStrike, "title"), "Air Strike", "Авиаудар"),
+            (Tip(IgContent.StratAirStrike, "content"), "An Imperial Navy aircraft bombs the target line, damaging everything in range.",
+                "Самолёт Имперского флота бомбит указанную линию, нанося урон всем целям в области поражения."),
+            (Tip(IgContent.StratDrop, "title"), "Grav-chute Drop", "Десант на гравишютах"),
+            (Tip(IgContent.StratDrop, "content"), "Deploy two Shock Troops squads at target location.",
+                "Высаживает в указанном месте два отделения штурмовиков."),
+            (Tip(IgContent.StratFortification, "title"), "Field Fortification", "Полевая фортификация"),
+            (Tip(IgContent.StratFortification, "content"), "Deploy a Field Ordnance Battery at target location.",
+                "Разворачивает в указанном месте батарею полевой артиллерии."),
+            (Tip(IgContent.StratForTheEmperor, "title"), "For the Emperor!", "За Императора!"),
+            (Tip(IgContent.StratForTheEmperor, "content"), "All your units take 50% less damage for 20 seconds.",
+                "В течение 20 секунд все ваши боевые единицы получают на 50% меньше урона."),
+            (Tip(IgContent.StratVox, "title"), "Vox Intercept", "Перехват вокса"),
+            (Tip(IgContent.StratVox, "content"), "Reveal all enemy units within the Fog of War for 25 seconds.",
+                "На 25 секунд раскрывает все вражеские боевые единицы в тумане войны."),
+            (Tip(IgContent.StratKnight, "title"), "Imperial Knight", "Имперский рыцарь"),
+            (Tip(IgContent.StratKnight, "content"), "Deploy a Knight Castellan at target location, dealing area damage before landing.",
+                "Разворачивает в указанном месте рыцаря типа «Кастелян», который наносит урон по области перед приземлением."),
+            (IgContent.UpgCmdArtillery + "_name", "Artillery Strike", "Артиллерийский удар"),
+            (IgContent.UpgCmdArtillery + "_description", "• <indent=3%>Grants ability: Artillery Strike</indent>",
+                "• <indent=3%>Дает способность «Артиллерийский удар».</indent>"),
+            (Tip(IgContent.ArtilleryAbility, "title"), "Artillery Strike", "Артиллерийский удар"),
+            (Tip(IgContent.ArtilleryAbility, "content"), "Call down two artillery shells on target enemy, dealing area damage.",
+                "Вызывает по указанному врагу два артиллерийских снаряда, наносящих урон по области."),
+            (IgContent.UpgCmdPlasma + "_name", "Plasma Supercharge", "Перегрузка плазмомета"),
+            (IgContent.UpgCmdPlasma + "_description", "• <indent=3%>Grants ability: Supercharge Plasma Gun</indent>",
+                "• <indent=3%>Дает способность «Перегрузка плазмомета».</indent>"),
+            (IgContent.ShockSkm + "_name", "Shock Troops", "Штурмовики"),
+            (IgContent.UpgSentinelMulti + "_name", "Multi-laser", "Мультилазер"),
+            (IgContent.UpgSentinelMulti + "_description",
+                "• <indent=3%>Good versus infantry</indent>\n• <indent=3%>High fire rate</indent>\n• <indent=3%>Ineffective versus heavy armour</indent>",
+                "• <indent=3%>Эффективен против пехоты.</indent>\n• <indent=3%>Высокая скорострельность.</indent>\n• <indent=3%>Малоэффективен против тяжелой брони.</indent>"),
+            (IgContent.UpgSentinelMissile + "_name", "Missile Launcher", "Ракетная установка"),
+            (IgContent.UpgSentinelMissile + "_description",
+                "• <indent=3%>Good versus vehicles</indent>\n• <indent=3%>Long range</indent>\n• <indent=3%>Low fire rate</indent>",
+                "• <indent=3%>Эффективна против техники.</indent>\n• <indent=3%>Большая дальность.</indent>\n• <indent=3%>Низкая скорострельность.</indent>"),
+            (IgContent.UpgSentinelPlasma + "_name", "Plasma Cannon", "Плазменная пушка"),
+            (IgContent.UpgSentinelPlasma + "_description",
+                "• <indent=3%>Good versus heavy armour</indent>\n• <indent=3%>Good versus elite infantry</indent>",
+                "• <indent=3%>Эффективна против тяжелой брони.</indent>\n• <indent=3%>Эффективна против элитной пехоты.</indent>"),
         };
+
+        private static string Tip(string id, string part) => "tooltip_" + id + "_" + part;
 
         /// <summary>Adds the keys in the current text language. Never throws.</summary>
         internal static void Apply()
@@ -89,7 +139,7 @@ namespace AstraMilitarum.Guard
             catch (Exception e) { Plugin.Logger.LogError("Imperial Guard texts: " + e); }
         }
 
-        /// <summary>Keys the game cannot read now (null: no text table); for test plan m22.</summary>
+        /// <summary>Keys the game cannot read now (null: no text table); for test plans m22 and m23.</summary>
         internal static List<string> MissingKeys()
         {
             var tm = TextManager();
