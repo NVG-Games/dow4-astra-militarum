@@ -21,7 +21,7 @@ namespace AstraMilitarum
         public const string Guid = "nvg.dow4.astramilitarum";
         public const string Name = "Astra Militarum";
         public const string Version = "0.1.0";
-        /// <summary>The scenario test plan m21's build positions are for.</summary>
+        /// <summary>The scenario test plans m21 and m22's build positions are for.</summary>
         internal const string M21Scenario = "HiveCity_Manufactorum_HiveCity_Skirmish_2P_02_reduced10";
 
         /// <summary>
@@ -76,6 +76,9 @@ namespace AstraMilitarum
                     "requisition points offer the Vox Relay. Off: the Guard still captures and owns these points, but they keep " +
                     "their neutral model and offer no Guard upgrades; no vanilla capture-point data is touched. " +
                     "Restart the game after changing it.").Value;
+                var hudButton = Config.Bind("General", "HudBuildButton", true,
+                    "Show the build button in the unit bar while playing the Guard (the B key works either way). " +
+                    "Restart the game after changing it.");
                 // online guards and match hooks first; the content is added only when all of them are in place
                 bool hooked = false;
                 try
@@ -91,6 +94,21 @@ namespace AstraMilitarum
                 {
                     try { harmony.CreateClassProcessor(typeof(Guard.IgContent.InjectPatch)).Patch(); }
                     catch (Exception e) { Log.LogError("Imperial Guard content hook failed; the faction stays unavailable: " + e); }
+                    // nothing depends on these: a failure only leaves the HUD as in vanilla
+                    try
+                    {
+                        harmony.PatchAll(typeof(Guard.IgHud));
+                        if (hudButton.Value) harmony.PatchAll(typeof(Guard.IgHud.BuildButtonVisibility));
+                        Log.LogInfo($"Imperial Guard HUD hooks installed: construction hotkeys, B key{(hudButton.Value ? ", build button" : "")}");
+                    }
+                    catch (Exception e) { Log.LogError("Imperial Guard HUD hooks failed; construction hotkeys and the build button stay as in vanilla: " + e); }
+                    // the same: without it a language change during a Guard match shows raw keys until the next match
+                    try
+                    {
+                        harmony.CreateClassProcessor(typeof(Guard.IgText.LanguageHook)).Patch();
+                        Log.LogInfo("Imperial Guard text hook installed: the Guard names come back after a language change");
+                    }
+                    catch (Exception e) { Log.LogError("Imperial Guard text hook failed; after a language change in a Guard match its names show as raw keys until the next match: " + e); }
                 }
 
                 string imported = Path.Combine(Paths.PluginPath, "AstraMilitarum", "imported");
@@ -118,7 +136,8 @@ namespace AstraMilitarum
                 "DesertWasteland_NoMansLand_c00m01_OrkHunt. Empty = no auto-start (screenshots still work in a battle started by hand).");
             var difficulty = Config.Bind("Test", "Difficulty", -2, "GameDifficulty for the test start: Story=-2 Easy=-1 Normal=0 Hard=1 Insane=2.");
             var focus = Config.Bind("Test", "CameraFocus", "",
-                "Simulation X,Y to move the camera to after loading (empty = leave it). Ork Hunt guardsmen: 131.7,-116.1.");
+                "Simulation X,Y to move the camera to after loading (empty = leave it). Ork Hunt guardsmen: 131.7,-116.1. " +
+                "Or one X,Y pair per screenshot (nan,nan = keep), each set 1.5 s before its screenshot.");
             var shots = Config.Bind("Test", "ScreenshotDelays", "", "Seconds after loading for screenshots into BepInEx/screenshots, e.g. 8,14,20.");
             var zooms = Config.Bind("Test", "ScreenshotZooms", "", "Camera zoom before each screenshot (nan = keep), e.g. nan,0,0.5.");
             var quit = Config.Bind("Test", "QuitAfterScreenshots", false,
@@ -130,21 +149,23 @@ namespace AstraMilitarum
             var plan = Config.Bind("Test", "Plan", "",
                 "Empty: start AutoStartScenario directly. m1: open the skirmish setup of AutoStartScenario, choose the Imperial Guard, " +
                 "press Start, log the battle and destroy the enemy's structures at KillEnemyAtSeconds. m21: the same start, then the " +
-                "M2.1 checks (Enginseer construction, capture points); its build positions need AutoStartScenario = " +
-                M21Scenario + ". A plan stops when its battle ends.");
-            var probeEvery = Config.Bind("Test", "ProbeEverySeconds", 15f, "Plans m1 and m21: log the battle state this often.");
-            var killAt = Config.Bind("Test", "KillEnemyAtSeconds", -1f, "Plans m1 and m21: destroy slot 2's structures this many seconds after loading (-1 = never).");
+                "M2.1 checks (Enginseer construction, capture points). m22: the same start, then the M2.2 checks (tiers, research, " +
+                "vehicles); m21 and m22 place buildings for AutoStartScenario = " + M21Scenario + ". A plan stops when its battle ends.");
+            var probeEvery = Config.Bind("Test", "ProbeEverySeconds", 15f, "Plans m1, m21 and m22: log the battle state this often.");
+            var killAt = Config.Bind("Test", "KillEnemyAtSeconds", -1f, "Plans m1, m21 and m22: destroy slot 2's structures this many seconds after loading (-1 = never).");
             if (string.IsNullOrWhiteSpace(scenario.Value) && string.IsNullOrWhiteSpace(shots.Value) && waitShots.Value <= 0) return;
             TestDriver.Plan = plan.Value.Trim().ToLowerInvariant();
-            if ((TestDriver.Plan == "m1" || TestDriver.Plan == "m21") && (string.IsNullOrWhiteSpace(scenario.Value) || ModeSetting.Value != Mode.AstraMilitarum))
+            bool builds = TestDriver.Plan == "m21" || TestDriver.Plan == "m22";
+            if ((TestDriver.Plan == "m1" || builds) && (string.IsNullOrWhiteSpace(scenario.Value) || ModeSetting.Value != Mode.AstraMilitarum))
             {
                 // the plan grants resources and queues units: never in a battle it did not start itself, or in Vanilla mode
                 Log.LogError($"[Test] Plan = {TestDriver.Plan} needs AutoStartScenario and Mode = AstraMilitarum; the plan is off for this session");
                 TestDriver.Plan = "";
             }
-            else if (TestDriver.Plan == "m21" && scenario.Value.Trim() != M21Scenario)
+            else if (builds && scenario.Value.Trim() != M21Scenario)
             {
-                Log.LogWarning($"[Test] Plan m21 places its buildings for {M21Scenario}; on {scenario.Value.Trim()} construction is not checked");
+                Log.LogWarning($"[Test] Plan {TestDriver.Plan} places its buildings for {M21Scenario}; on {scenario.Value.Trim()} " +
+                               (TestDriver.Plan == "m21" ? "construction is not checked" : "the tier checks will fail"));
             }
             TestDriver.ProbeEvery = probeEvery.Value;
             TestDriver.KillAt = killAt.Value;
@@ -153,7 +174,8 @@ namespace AstraMilitarum
             TestDriver.Difficulty = difficulty.Value;
             var f = TestDriver.ParseList(focus.Value, "CameraFocus");
             if (f.Length == 2) { TestDriver.FocusX = f[0]; TestDriver.FocusY = f[1]; }
-            else if (!string.IsNullOrWhiteSpace(focus.Value)) Log.LogWarning("[Test] CameraFocus needs two numbers X,Y; ignored");
+            else if (f.Length >= 4 && f.Length % 2 == 0) TestDriver.ShotFocus = f;
+            else if (!string.IsNullOrWhiteSpace(focus.Value)) Log.LogWarning("[Test] CameraFocus needs X,Y or one X,Y pair per screenshot; ignored");
             TestDriver.ShotDelays = TestDriver.ParseList(shots.Value, "ScreenshotDelays", allowNan: false);
             TestDriver.ShotZooms = TestDriver.ParseList(zooms.Value, "ScreenshotZooms");
             TestDriver.QuitAfterShots = quit.Value;
