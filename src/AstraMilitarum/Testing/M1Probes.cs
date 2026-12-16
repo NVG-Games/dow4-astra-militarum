@@ -285,6 +285,70 @@ namespace AstraMilitarum.Testing
         {
             if (Slot1Vm?.FactionSetting != null) Slot1Vm.FactionSetting.OpenState = true;
         }
+
+        internal static void OpenLocalHeroDropdown()
+        {
+            if (Slot1Vm?.FactionHeroSetting != null) Slot1Vm.FactionHeroSetting.OpenState = true;
+        }
+
+        /// <summary>Slot 1's hero entries in order: (Text = the hero id, Icon = the square card, TooltipTitle = the localized
+        /// name); null when no dropdown was captured.</summary>
+        internal static System.Collections.Generic.List<(string Text, string Icon, string TooltipTitle)> HeroEntries()
+        {
+            var entries = Slot1Vm?.FactionHeroSetting?.AvailableEntries;
+            if (entries == null) return null;
+            var r = new System.Collections.Generic.List<(string, string, string)>();
+            for (int i = 0; i < entries.Count; i++) r.Add((entries[i]?.Text, entries[i]?.Icon, entries[i]?.TooltipTitle));
+            return r;
+        }
+
+        /// <summary>The hero slot 1 has chosen (ChosenHeroIdentifiers[0] of the local setup slot), "" if none.</summary>
+        internal static string ChosenHero()
+        {
+            var heroes = Svc.Get<Assets.Code.GameSetupService>()?.LocalSetupSlot?.BattleSetup?.ChosenHeroIdentifiers;
+            return heroes != null && heroes.Count > 0 ? heroes[0] ?? "" : "";
+        }
+
+        /// <summary>
+        /// What clicking a hero in slot 1's commander dropdown does: SelectedEntry and OnEntryChanged (the PickFaction pattern);
+        /// if the chosen id is not the wanted one right after, PlayerSlotViewModel.OnFactionHeroChanged(entry) (0x5F1360, maps
+        /// the entry index into the scenario's hero list), then GameSetupSlot.ChangeFactionHero(id) (0x6E48F0). The property
+        /// change may be asynchronous, so the caller checks the chosen hero a few seconds later; false only when no pick could
+        /// be sent (no dropdown, no such entry, an exception). Catches its own exceptions (a throwing UI action would end the
+        /// test plan).
+        /// </summary>
+        internal static bool PickHero(string id)
+        {
+            try
+            {
+                var vm = Slot1Vm;
+                var entries = vm?.FactionHeroSetting?.AvailableEntries;
+                if (entries == null) { Log?.LogError("[M1Test] no slot 1 hero dropdown captured"); return false; }
+                for (int i = 0; i < entries.Count; i++)
+                {
+                    var e = entries[i];
+                    if (e?.Text != id) continue;
+                    Log?.LogInfo($"[M1Test] slot 1 picks hero entry {i} '{e.Text}' (tooltip '{e.TooltipTitle}', initializing {vm._isInitializing}); chosen before '{ChosenHero()}'");
+                    vm.FactionHeroSetting.SelectedEntry = e;
+                    vm.FactionHeroSetting.OnEntryChanged();
+                    if (ChosenHero() == id) return true;
+                    Log?.LogInfo($"[M1Test] hero after OnEntryChanged: '{ChosenHero()}'; calling OnFactionHeroChanged");
+                    vm.OnFactionHeroChanged(e);
+                    if (ChosenHero() == id) return true;
+                    Log?.LogInfo($"[M1Test] hero after OnFactionHeroChanged: '{ChosenHero()}'; calling ChangeFactionHero");
+                    Svc.Get<Assets.Code.GameSetupService>()?.LocalSetupSlot?.ChangeFactionHero(id);
+                    Log?.LogInfo($"[M1Test] hero after ChangeFactionHero: '{ChosenHero()}' (the change may still be pending)");
+                    return true;
+                }
+                Log?.LogError($"[M1Test] slot 1 hero dropdown has no entry '{id}'");
+                return false;
+            }
+            catch (Exception e)
+            {
+                Log?.LogError("[M1Test] hero pick threw: " + e);
+                return false;
+            }
+        }
     }
 
     /// <summary>
