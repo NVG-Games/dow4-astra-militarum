@@ -36,6 +36,8 @@ namespace AstraMilitarum.Guard
         internal static readonly List<string> Buildable = new List<string> { CadiansSource, ShockSource, Commander, Veteran, Enginseer };
 
         internal static bool Injected { get; private set; }
+        /// <summary>VanillaUiPrint at the top of Inject (D16), compared in SelfTestNames.</summary>
+        private static string _vanillaUi;
         internal static bool Failed { get; private set; }
 
         [HarmonyPatch(typeof(KingArt.Application.ApplicationSequenceTasks.InitializeSystemsTask), "Run")]
@@ -64,7 +66,10 @@ namespace AstraMilitarum.Guard
             // Clones only reference each other as objects, which need not be registered yet; registration still goes
             // leaves first: structures, their construction options, the builder that lists them, heroes, the HQ
             // (M2.2: research and vehicle units, its buildings, their construction options; all before M2.1's). M2.3: the
-            // wargear registers before everything, the stratagems after everything; each part in its own isolation.
+            // wargear registers before everything, the stratagems after everything; each part in its own isolation. M2.5: the
+            // T1 fortifications register first (the Dome bunker edits the still unregistered unit clones), the T2 parts after
+            // the battery and before the Enginseer; every T2 part leaves the Enginseer before DropTiers.
+            _vanillaUi = VanillaUiPrint();   // never throws; compared in SelfTestNames (D16)
             var commander = Hero("unit_imp_commander_default", Commander);
             var veteran = Hero("unit_imp_veteran_default", Veteran);
             // infantry and Commander wargear (M2.3): squad clones with their own weapon upgrades, the Commander's equipment
@@ -92,6 +97,31 @@ namespace AstraMilitarum.Guard
             var commissar = TryPart("Lord Commissar", PrepareCommissar);
             var battery = tiers != null ? TryPart("Field Ordnance Battery", () => PrepareBattery(tiers)) : null;
 
+            // M2.5, each part in its own try (null = left out, logged). After M2.4: the Dome bunker adds the datasmith's
+            // garrison points to the prepared unit clones, the T2 gates name the unregistered Tactica Control.
+            var bunker = TryPart("Bunker", () => PrepareBunker(GuardInfantry(wargear, sws, kasrkin, cmd, commissar, commander, veteran)), "M2.5");
+            if (bunker != null && BunkerLook == BunkerLooks.Dome && wargear == null) LogDomeVanillaSquads();
+            var aegis = AegisLook != AegisLooks.Off ? TryPart("Aegis Defence Line", PrepareAegis, "M2.5") : null;
+            FortContent empl = null;
+            if (EmplacementOn && AegisLook != AegisLooks.Off)
+                Plugin.Logger.LogError("Heavy Weapons Emplacement (M2.5): Emplacement = true needs AegisLook = Off (one panel cell); left out");
+            else if (EmplacementOn && tiers != null) empl = TryPart("Heavy Weapons Emplacement", () => PrepareEmplacement(tiers), "M2.5");
+            var forward = tiers != null ? TryPart("Forward Command", () => PrepareForward(tiers, wargear), "M2.5") : null;
+            var pad = tiers != null ? TryPart("Valkyrie Landing Pad", () => PreparePad(tiers), "M2.5") : null;
+            var mines = MineField ? TryPart("Mine Field", PrepareMines, "M2.5") : null;
+            // m25 run 1 fix: the Guard clones that may enter the pad get EntererData and ReservableData; without them every enter
+            // order ends at once (Unit.CanEnterStructure, IgPad). Here every unit clone exists and nothing is registered; a
+            // failure takes the pad out before the Enginseer lists it.
+            if (pad != null)
+            {
+                try { GivePadEnterers(wargear?.Cadians, wargear?.Shock, sws?.Unit, kasrkin?.Unit, cmd?.Unit, tiers?.Sentinel, tiers?.Swap?.Missile, tiers?.Swap?.Plasma); }
+                catch (Exception e)
+                {
+                    Plugin.Logger.LogError("Valkyrie Landing Pad (M2.5): no Guard unit could be made able to enter it; left out: " + e);
+                    pad = null;
+                }
+            }
+
             var tarantula = BuildTarantula();
             var barracks = BuildBarracks(tiers?.Flak, tiers?.Drill, wargear);
             // T1 cards first, so a failed T2 part never shifts the T1 hotkeys (F G H J K by displayed index)
@@ -100,10 +130,41 @@ namespace AstraMilitarum.Guard
                 Costs((ResourceType.Requisition, 175f)), "UnitCardSpriteAtlas$$Icon_con_spm_production1_s1");
             var conTarantula = ConstructionOption("con_spm_turretsmall_base_s1", ConTarantula, tarantula,
                 Costs((ResourceType.Requisition, 250f), (ResourceType.Power, 25f)), "UnitCardSpriteAtlas$$Icon_con_spm_turretsmall_base_s1");
-            // the build panel shows the options in this order
-            var enginseer = tiers != null
-                ? BuildEnginseer(NonNull(conBarracks, tiers.ConTactica, tiers.ConMech, tiers.ConArm, conTarantula, battery?.Con))
-                : BuildEnginseer(conBarracks, conTarantula);
+            // D2: one source of truth for the order (PanelOrder); a missing part is skipped, later cards shift left
+            var byId = new Dictionary<string, ConstructionOptionData>
+            {
+                [ConBarracks] = conBarracks, [ConTacticaControl] = tiers?.ConTactica, [ConMechCommand] = tiers?.ConMech,
+                [ConArmCommand] = tiers?.ConArm, [ConForward] = forward?.Con, [ConTarantula] = conTarantula, [ConBunker] = bunker?.Con,
+                [ConAegis] = aegis?.Con, [ConEmplacement] = empl?.Con, [ConBattery] = battery?.Con, [ConValkyriePad] = pad?.Con,
+            };
+            var enginseer = BuildEnginseer(PanelCons(byId), out var trimmed);
+            // dead code with PanelOrder's 10 ids; kept so a later 11th id can never publish an option no Enginseer lists
+            bool Trimmed(ConstructionOptionData c) => c != null && trimmed.Exists(x => x.Pointer == c.Pointer);
+            if (Trimmed(bunker?.Con)) { DropBunker(bunker, enginseer); bunker = null; }
+            if (Trimmed(aegis?.Con)) aegis = null;
+            if (Trimmed(empl?.Con)) empl = null;
+            if (Trimmed(battery?.Con)) battery = null;
+            if (Trimmed(forward?.Con)) forward = null;
+            if (Trimmed(pad?.Con)) pad = null;
+            if (forward != null)
+            {
+                try { LinkForward(forward, enginseer, tiers); }   // tiers != null whenever forward != null
+                catch (Exception e)
+                {
+                    Plugin.Logger.LogError("Forward Command (M2.5): link failed; left out: " + e);
+                    DropForward(forward, enginseer);
+                    forward = null;
+                }
+            }
+            if (mines != null)
+            {
+                try { HeroSlots(enginseer).Add(mines.Slot); }   // a class list; DropMines takes it out again
+                catch (Exception e)
+                {
+                    Plugin.Logger.LogError("Mine Field (M2.5): no slot; left out: " + e);
+                    mines = null;
+                }
+            }
             var hq = HeadQuarters(commander, veteran, enginseer, wargear, commissar);  // sets commissar.HqOption, never throws for it
             if (commissar != null && commissar.HqOption == null)
             {
@@ -121,12 +182,18 @@ namespace AstraMilitarum.Guard
             StratContent strats = null;
             try { strats = PrepareStratagems(commander, veteran, commissar?.Unit, tiers); }
             catch (Exception e) { Plugin.Logger.LogError("Imperial Guard stratagems (M2.3) could not be prepared; the Guard has none: " + e); }
-            // Everything is built: the first Register. The M2.3 wargear goes first: the barracks, the HQ and the Commander
-            // point at its clones while they are still unregistered, so a failure can retarget them (DropWargear).
+            // Everything is built: the first Register. M2.5's T1 fortifications go first: they depend on nothing, and the Dome
+            // bunker's garrison points must still be removable from the unit clones (DropBunker) when it fails.
+            if (bunker != null && !RegisterBunker(bunker)) { DropBunker(bunker, enginseer); bunker = null; }
+            if (aegis != null && !RegisterAegis(aegis)) { DropConstruction(aegis.Con, enginseer, Aegis); aegis = null; }
+            // the M2.3 wargear next: the barracks, the HQ and the Commander point at its clones while they are still
+            // unregistered, so a failure can retarget them (DropWargear)
             if (wargear != null && !RegisterWargear(wargear))
             {
-                DropWargear(wargear, barracks, hq, commander);
+                DropWargear(wargear, barracks, hq, commander);   // counts the barracks and HQ options only
+                if (forward != null) forward.CadianOption.Unit = Get<UnitData>(CadiansSource);   // the Forward Command holds the clone too
                 if (kasrkin != null && !kasrkin.NoSlots) StripKasrkinSlots(kasrkin);   // still unregistered: they stay, without slots
+                if (bunker != null && BunkerLook == BunkerLooks.Dome) LogDomeVanillaSquads();
                 wargear = null;
             }
             // M2.2 next, isolated. Of the M2.1 objects only the barracks (research options) and the Enginseer (construction
@@ -135,11 +202,15 @@ namespace AstraMilitarum.Guard
             // units and buildings in no whitelist or spawn pool, construction options in no build panel).
             if (tiers != null && !RegisterTiers(tiers))
             {
-                // the M2.4 parts gated on Tactica Control go with them, the battery before DropTiers (it expects 2 cons left)
+                // the parts gated on Tactica Control go with them; every one leaves the Enginseer before DropTiers, which
+                // checks what is left (the T1 options in panel order)
                 foreach (var p in new[] { kasrkin, cmd }) if (p != null) DropSquad(p, barracks);
                 kasrkin = cmd = null;
-                if (battery != null) { DropBattery(battery, enginseer); battery = null; }
-                DropTiers(tiers, barracks, enginseer, conBarracks, conTarantula);
+                if (battery != null) { DropConstruction(battery.Con, enginseer, "the battery"); battery = null; }
+                if (forward != null) { DropForward(forward, enginseer); forward = null; }
+                if (pad != null) { DropPad(pad, enginseer); pad = null; }
+                if (empl != null) { DropConstruction(empl.Con, enginseer, Emplacement); empl = null; }
+                DropTiers(tiers, barracks, enginseer, NonNull(conBarracks, conTarantula, bunker?.Con, aegis?.Con));
                 tiers = null;
             }
             // M2.4 after the parts it depends on and before the M2.1 objects that refer to it (barracks, Enginseer, HQ), so
@@ -148,7 +219,13 @@ namespace AstraMilitarum.Guard
             kasrkin = RegisterOrDrop(kasrkin, barracks);
             cmd = RegisterOrDrop(cmd, barracks);
             if (commissar != null && !RegisterCommissar(commissar)) { DropCommissar(commissar, hq); commissar = null; }
-            if (battery != null && !RegisterBattery(battery)) { DropBattery(battery, enginseer); battery = null; }
+            if (battery != null && !RegisterBattery(battery)) { DropConstruction(battery.Con, enginseer, "the battery"); battery = null; }
+            // M2.5's T2 parts and the mines before the Enginseer that lists them (Register copies ids only, so the Forward
+            // Command may register before the Enginseer it builds, as the HQ does)
+            if (empl != null && !RegisterEmplacement(empl)) { DropConstruction(empl.Con, enginseer, Emplacement); empl = null; }
+            if (forward != null && !RegisterForward(forward)) { DropForward(forward, enginseer); forward = null; }
+            if (pad != null && !RegisterPad(pad)) { DropPad(pad, enginseer); pad = null; }
+            if (mines != null && !RegisterMines(mines)) { DropMines(mines, enginseer); mines = null; }
             Register(tarantula);
             Register(barracks);
             Register(conBarracks);
@@ -162,6 +239,13 @@ namespace AstraMilitarum.Guard
             foreach (var p in new[] { sws, kasrkin, cmd }) if (p != null) PublishSquad(p);
             if (commissar != null) PublishCommissar(commissar);
             if (battery != null) PublishBattery(battery);
+            if (bunker != null) PublishBunker(bunker);
+            if (aegis != null) PublishAegis(aegis);
+            if (empl != null) PublishEmplacement(empl);
+            if (forward != null) PublishForward(forward);
+            if (pad != null) PublishPad(pad);
+            if (mines != null) PublishMines(mines);
+            ReadBackPanel(enginseer);   // EnginseerPanel; never throws
             // registers, checks and disarms in its own try
             if (strats != null) AddStratagems(strats, tiersIn: tiers != null, commissarIn: commissar != null);
             Plugin.Logger.LogInfo($"Imperial Guard content added: {Hq} (builds {Enginseer}, {Cadians}, {Commander}, {Veteran}); " +
@@ -171,20 +255,20 @@ namespace AstraMilitarum.Guard
                                    $"barracks research {(BarracksHostsResearch ? $"{ResFlak}, {ResDrill}" : "none")}") +
                                   $"; squads {Cadians}, {ShockTroops} (wargear {(WargearReady ? "in" : "none")}, Commander equipment {(CommanderWargearReady ? "in" : "none")})" +
                                   (tiers == null ? "" : SentinelSwapReady ? ", Sentinel weapon swap (missile, plasma cannon)" : ", no Sentinel weapon swap") +
-                                  $"; stratagems: {Stratagems.Count} [{string.Join(", ", Stratagems)}]" + SafeM24Summary());
+                                  $"; stratagems: {Stratagems.Count} [{string.Join(", ", Stratagems)}]" + SafeM24Summary() + SafeM25Summary());
             // everything is registered by now: a throwing check must not take the faction away
             try { SelfTest(); }
             catch (Exception e) { Plugin.Logger.LogError("Imperial Guard content self-test failed: " + e); }
-            if (nodes != null) AddNodes(nodes);
+            if (nodes != null) AddNodes(nodes);   // ends with the capture-point name check
         }
 
-        /// <summary>Prepares one M2.4 part; null (logged) if it throws, so the rest of the faction goes on without it.</summary>
-        private static T TryPart<T>(string part, Func<T> prepare) where T : class
+        /// <summary>Prepares one M2.4 or M2.5 part; null (logged) if it throws, so the rest of the faction goes on without it.</summary>
+        private static T TryPart<T>(string part, Func<T> prepare, string milestone = "M2.4") where T : class
         {
             try { return prepare(); }
             catch (Exception e)
             {
-                Plugin.Logger.LogError($"Imperial Guard {part} (M2.4) could not be prepared; left out: " + e);
+                Plugin.Logger.LogError($"Imperial Guard {part} ({milestone}) could not be prepared; left out: " + e);
                 return null;
             }
         }
@@ -211,6 +295,21 @@ namespace AstraMilitarum.Guard
                        $", Lord Commissar {P(CommissarReady, CommissarCloned)}, battery {(BatteryReady ? $"in (range {BatteryRange})" : "none")}";
             }
             catch { return "; M2.4: ?"; }
+        }
+
+        /// <summary>The M2.5 part of the content line: flags and consts only, never throws.</summary>
+        private static string SafeM25Summary()
+        {
+            try
+            {
+                return $"; M2.5: Forward Command {(ForwardReady ? (ForwardCommandIsHq ? "in (HQ)" : "in (not an HQ)") : "none")}" +
+                       $", pad {(PadReady ? $"in (capacity {PadCapacity}, reserve {PadReserveSlots}, {PadEntererIds.Count} enterers)" : "none")}, bunker {(BunkerReady ? $"in ({BunkerLook})" : "none")}" +
+                       $", Aegis {(AegisReady ? $"in ({AegisLook})" : AegisLook == AegisLooks.Off ? "off" : "none")}" +
+                       $", emplacement {(EmplacementReady ? "in" : EmplacementOn ? "none" : "off")}" +
+                       $", mines {(MinesReady ? $"in (cap {MineCap}, guards {MineCapGuards}, charges {MineCharges}/{MineRefill:0} s, {(MineLifetime <= 0f ? "persistent" : MineLifetime + " s")})" : "none")}" +
+                       $"; panel {EnginseerPanel.Count}/10";
+            }
+            catch { return "; M2.5: ?"; }
         }
 
         // ---- generic clone/register -----------------------------------------------------------------------
@@ -457,8 +556,16 @@ namespace AstraMilitarum.Guard
             hq.UnitySystemData.Add(rally);
             if (reinforce != null) hq.UnitySystemData.Add(reinforce);
 
-            // keep the Forward Command's name and card until the mod has its own text
-            ShowTextOf(Find<UIEntityData>(hq.UnitySystemData), Find<UIEntityData>(source.UnitySystemData), "bdg_imp_production1_s1");
+            // M2.5: own name and description, Regimental Command (the vanilla Forward Command keys stay the campaign's); the role
+            // stays "Headquarters", the card the Guard emblem. Never throws (Inject's main try); a shared object keeps the
+            // vanilla name (D16)
+            var hui = OwnUi(hq, "bdg_imp_production1_s1");
+            if (hui != null)
+            {
+                ShowTextOf(hui, Find<UIEntityData>(source.UnitySystemData), "bdg_imp_production1_s1");   // role, card stem, profile
+                OwnText(hui, Hq);
+            }
+            else Plugin.Logger.LogError(Hq + ": UIEntityData shared with bdg_imp_production1_s1 or missing; keeps the vanilla name");
             return hq;
         }
 
