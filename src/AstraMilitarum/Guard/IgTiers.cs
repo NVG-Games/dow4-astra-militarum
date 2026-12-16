@@ -159,10 +159,10 @@ namespace AstraMilitarum.Guard
         }
 
         /// <summary>After a failed RegisterTiers: takes the M2.2 references out of the two M2.1 objects that hold them,
-        /// both still unregistered, so they come out as in M2.1: the barracks without research, the Enginseer with the
-        /// barracks and the Tarantula (the panel order is the list order). Throws if the Enginseer does not end up so.</summary>
-        private static void DropTiers(TierContent t, StructureData barracks, UnitData enginseer,
-            ConstructionOptionData conBarracks, ConstructionOptionData conTarantula)
+        /// both still unregistered, so they come out as in M2.1: the barracks without research, the Enginseer with what is
+        /// left (M2.5: the caller says what, in panel order; every T2 part has left it before). Throws if the Enginseer does
+        /// not end up so.</summary>
+        private static void DropTiers(TierContent t, StructureData barracks, UnitData enginseer, params ConstructionOptionData[] expectedLeft)
         {
             RemoveAll(barracks.UnitySystemData, i => i?.TryCast<ResearchOptionData>() != null);
             BarracksHostsResearch = false;
@@ -178,8 +178,10 @@ namespace AstraMilitarum.Guard
                 var b = item?.TryCast<StructureBuildOptionData>();
                 if (b != null) left.Add(b.ConstructionOption?.Pointer ?? IntPtr.Zero);
             }
-            Check(left.Count == 2 && left[0] == conBarracks.Pointer && left[1] == conTarantula.Pointer,
-                $"{Enginseer} lists {left.Count} constructions after dropping the tiers, expected {ConBarracks}, {ConTarantula}");
+            bool ok = left.Count == expectedLeft.Length;
+            for (int i = 0; ok && i < left.Count; i++) ok = left[i] == expectedLeft[i].Pointer;
+            Check(ok, $"{Enginseer} lists {left.Count} constructions after dropping the tiers, expected " +
+                      string.Join(", ", Array.ConvertAll(expectedLeft, c => c.Identifier)));
         }
 
         /// <summary>Registers the leaves of the new types and checks what the simulation made of them (throws). Nothing
@@ -340,6 +342,8 @@ namespace AstraMilitarum.Guard
 
         private static void OwnText(UIEntityData ui, string id)
         {
+            // M2.5 (D16): never rename an object GuardStructure found shared with vanilla
+            if (VanillaUis.Contains(ui.Pointer)) { Plugin.Logger.LogError(id + ": its UIEntityData is a vanilla object; not renamed"); return; }
             // the getters append "_name" / "_description" to these stems (7087 00EC7920 / 00EC7A20); the profile is a full
             // key (00EC7C60), which ShowTextOf pointed at the source's name
             ui.LocaKeyNameOverride = id;
@@ -347,6 +351,17 @@ namespace AstraMilitarum.Guard
             ui.LocaKeyProfileOverride = id + "_name";
             ui._cachedLocaKeyName = null;
             ui._cachedLocaKeyDescription = null;
+            ui._cachedLocaKeyProfileName = null;
+        }
+
+        /// <summary>M2.5: own name (id + "_name") and profile; the description and role stay the source's.</summary>
+        private static void OwnNameOnly(UIEntityData ui, string id)
+        {
+            if (ui == null) return;
+            if (VanillaUis.Contains(ui.Pointer)) { Plugin.Logger.LogError(id + ": its UIEntityData is a vanilla object; not renamed"); return; }
+            ui.LocaKeyNameOverride = id;           // the getter appends "_name" (00EC7920)
+            ui.LocaKeyProfileOverride = id + "_name";
+            ui._cachedLocaKeyName = null;
             ui._cachedLocaKeyProfileName = null;
         }
 
@@ -663,17 +678,7 @@ namespace AstraMilitarum.Guard
                 if (AbstractSimulationData<UnitSimulationData>.TryGetEntry(id, out u) && u != null && (u.RatingForSkirmish != rfs || u._requisitionUpkeep != upkeep))
                     problems.Add($"{id}: skirmish rating {u.RatingForSkirmish}, upkeep {u._requisitionUpkeep}");
             }
-
-            // the build panel lists the options in this order (M2.4: the battery last)
-            var expected = new List<string> { ConBarracks, ConTacticaControl, ConMechCommand, ConArmCommand, ConTarantula };
-            if (BatteryReady) expected.Add(ConBattery);
-            var listed = new List<string>();
-            foreach (var item in Items(Get<UnitData>(Enginseer).UnitySystemData))
-            {
-                var b = item?.TryCast<StructureBuildOptionData>();
-                if (b != null) listed.Add(b.SimulationData?.ConstructionOptionIdentifier);
-            }
-            if (string.Join(",", listed) != string.Join(",", expected)) problems.Add($"{Enginseer} builds [{string.Join(", ", listed)}]");
+            // the build panel order: SelfTestPanel (M2.5), also when the tiers are out
         }
     }
 }

@@ -57,8 +57,8 @@ namespace AstraMilitarum
         private static float _uiQueuedAt;
 
         /// <summary>Plans that run the m1 lobby flow and battle checks ("m21" adds the M2.1 construction test, "m22" the
-        /// M2.2 tier test, "m23" the M2.3 stratagem and wargear test, "m24" the M2.4 roster test).</summary>
-        private static bool M1 => Plan == "m1" || Plan == "m21" || Plan == "m22" || Plan == "m23" || Plan == "m24";
+        /// M2.2 tier test, "m23" the M2.3 stratagem and wargear test, "m24" the M2.4 roster test, "m25" the M2.5 defences test).</summary>
+        private static bool M1 => Plan == "m1" || Plan == "m21" || Plan == "m22" || Plan == "m23" || Plan == "m24" || Plan == "m25";
 
         /// <summary>The hero to pick, decided at pick time (the content is injected by then, at plugin load it is not): the
         /// [Test] Hero setting (the Commissar only when he loaded), else for plan m24 the Commissar when he loaded, else ""
@@ -67,7 +67,7 @@ namespace AstraMilitarum
             Hero != "" && (Hero != Guard.IgContent.Commissar || Guard.IgContent.CommissarReady) ? Hero
             : Plan == "m24" && Guard.IgContent.CommissarReady ? Guard.IgContent.Commissar : "";
 
-        /// <summary>Screenshots a plan asks for (m23): the camera goes to sim (X, Y) with the zoom (nan = keep), the shot
+        /// <summary>Screenshots a plan asks for (m23 to m25): the camera goes to sim (X, Y) with the zoom (nan = keep), the shot
         /// follows 1.5 s later, one at a time.</summary>
         private static readonly Queue<(float X, float Y, float Zoom, string What)> PlanShots = new Queue<(float, float, float, string)>();
         private static float _planShotAt = -1;
@@ -109,6 +109,7 @@ namespace AstraMilitarum
                 Testing.M22Test.Log = Plugin.Logger;
                 Testing.M23Test.Log = Plugin.Logger;
                 Testing.M24Test.Log = Plugin.Logger;
+                Testing.M25Test.Log = Plugin.Logger;
                 Testing.DropdownProbe.Log = Plugin.Logger;
                 Testing.OutcomeProbe.Log = Plugin.Logger;
                 Testing.DropdownProbe.Install(harmony);
@@ -332,6 +333,7 @@ namespace AstraMilitarum
                         if (Plan == "m22") Testing.M22Test.Step(t);
                         if (Plan == "m23") Testing.M23Test.Step(t);
                         if (Plan == "m24") Testing.M24Test.Step(t);
+                        if (Plan == "m25") Testing.M25Test.Step(t);
                         if (Plan == "m1" && !_funded && t >= ProduceAt)
                         {
                             _funded = true;
@@ -414,10 +416,11 @@ namespace AstraMilitarum
                         }
                     }
                     // 3 s after the last screenshot was requested (it is written at the end of that frame), or after loading;
-                    // plans m23 and m24 also wait until they are done and their own screenshots are taken
+                    // plans m23, m24 and m25 also wait until they are done and their own screenshots are taken
                     else if (QuitAfterShots && now - (_lastShotAt >= 0 ? _lastShotAt : _loadedAt) > 3f
-                             && ((Plan != "m23" && Plan != "m24")
-                                 || ((Plan == "m23" ? Testing.M23Test.Done : Testing.M24Test.Done) && PlanShots.Count == 0 && _planShotAt < 0)))
+                             && ((Plan != "m23" && Plan != "m24" && Plan != "m25")
+                                 || ((Plan == "m23" ? Testing.M23Test.Done : Plan == "m24" ? Testing.M24Test.Done : Testing.M25Test.Done)
+                                     && PlanShots.Count == 0 && _planShotAt < 0)))
                     {
                         Plugin.Logger.LogInfo("Test driver: quitting after the screenshots");
                         _phase = Phase.Done;

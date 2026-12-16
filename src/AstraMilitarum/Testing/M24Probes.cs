@@ -493,8 +493,7 @@ namespace AstraMilitarum.Testing
             // (h) the Enginseer's panel
             Part("(h)", () =>
             {
-                var want = new List<string> { IgContent.ConBarracks, IgContent.ConTacticaControl, IgContent.ConMechCommand, IgContent.ConArmCommand, IgContent.ConTarantula };
-                if (IgContent.BatteryReady) want.Add(IgContent.ConBattery);
+                var want = IgContent.ExpectedPanel();   // M2.5: the one order the content builds the panel in
                 var listed = EnginseerConstructions();
                 Expect(string.Join(",", listed) == string.Join(",", want), $"Enginseer build panel [{string.Join(", ", listed)}] (expected {string.Join(", ", want)})");
             });
@@ -1602,7 +1601,11 @@ namespace AstraMilitarum.Testing
                 if (u == null || u.MemberCount == 0 || !combat.TryGetDamageModelId(u.GetMemberEntityId(0), out model)) return false;
             }
             armour = combat.GetArmor(model);
-            maxHealth = combat.GetMaxHealthWithCurrentMembers(model);
+            // a structure (the battery): its phase's max health; GetMaxHealthWithCurrentMembers reads 0 without members (m25 fix1)
+            StructureId st = StructureId.Invalid;
+            maxHealth = Battle.StructureSystem.IsStructure(unit, out st)
+                ? Battle.StructureSystem.GetMaxHealth(st)
+                : combat.GetMaxHealthWithCurrentMembers(model);
             return true;
         }
 

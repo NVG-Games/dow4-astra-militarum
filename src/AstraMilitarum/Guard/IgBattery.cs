@@ -56,7 +56,7 @@ namespace AstraMilitarum.Guard
             b.Weapon.MaxRange = BatteryRange;                                     // -> sim _maxRange (01188EBD), read by every range check
             b.Battery = GuardStructure("bdg_imp_ordnance_bombast_s1", BatteryBuilt, null);  // faction 5, vanilla texts and card, no spawn tags
             WeaponOf(b.Battery).WeaponSharedData = b.Weapon;                     // stats only; prefab, AnimCtrl and AimBone stay (turret rotation)
-            GraftBuilderPhases(b.Battery, "bdg_spm_turretlarge_base_s1", BatteryBuildPoints, siteHp: 1500, siteArmour: 4);   // [P]
+            GraftBuilderPhases(b.Battery, "bdg_spm_turretlarge_base_s1", BatteryBuildPoints, siteHp: 1500, siteArmour: 4, ghostFromMarker: BatteryGhostFromMarker);   // [P]
             b.Con = ConstructionOption("con_spm_turretlarge_base_s1", ConBattery, b.Battery,
                 Costs((ResourceType.Requisition, 400f), (ResourceType.Power, 60f)), "UnitCardSpriteAtlas$$Square_UnitCard_IMP_ordnance");  // [P] DESIGN 3.3
             var conds = Conds(b.Con.Conditions, ConBattery);                    // the turretlarge con has none
@@ -98,12 +98,24 @@ namespace AstraMilitarum.Guard
             return s != null && h.Structure?.Pointer == target.Pointer && s.Amount == limit && s.IncludesAllStructuresPhases && s.Inverse;
         };
 
+        /// <summary>M2.5 (D17): limit 1 with its own line. For Amount &lt;= 1 the vanilla text is "Must not have structure: X"
+        /// (0116A450 +0xD1); a non-empty LocaOverride is localized and shown as is (+0x11..+0x9F).</summary>
+        private static HasStructureConditionData LimitGateOne(StructureData target)
+        {
+            var c = LimitGate(target, 1);
+            c.LocaOverride = IgText.LimitOneKey;
+            return c;
+        }
+
+        private static Func<AbstractConditionConfigData, bool> IsLimitGateOne(StructureData target) =>
+            c => IsLimitGate(target, 1)(c) && c.LocaOverride == IgText.LimitOneKey;
+
         /// <summary>
         /// Ghost (AdMech) and site (the donor's) in front of a structure that has only its finished phase: the builder is
         /// ordered only when phase 0 is not a marker and no site builds itself (032C0CA0, 0326ACA0). BuilderPhases (M2.1) needs
         /// three Space Marine phases and cannot be reused.
         /// </summary>
-        private static void GraftBuilderPhases(StructureData s, string siteDonorId, float points, int siteHp, int siteArmour)
+        private static void GraftBuilderPhases(StructureData s, string siteDonorId, float points, int siteHp, int siteArmour, bool ghostFromMarker)
         {
             var phases = s.StructurePhases._list;
             Check(phases.Count == 1 && Phase<FinishedStructurePhaseData>(s, 0) != null, s.Identifier + ": expected one finished phase");
@@ -112,9 +124,18 @@ namespace AstraMilitarum.Guard
             var site = Phase<ConstructionSitePhaseData>(siteDonor, 1) ?? throw new InvalidOperationException(siteDonorId + ": no site at 1");
             var ghostDonor = Object.Instantiate(Get<StructureData>("bdg_adm_production1_s1").Cast<Object>()).Cast<StructureData>();
             var ghost = Phase<GhostPreviewPhaseData>(ghostDonor, 0) ?? throw new InvalidOperationException("bdg_adm_production1_s1 has no ghost phase");
+            // M2.5 (recipe §19): the donor copies' site and ghost are edited below; never the vanilla objects (an Instantiate may
+            // keep a [SerializeReference] object shared, D16). The battery's m24 print showed none shared; checked before the edit.
+            var vsite = Phase<ConstructionSitePhaseData>(Get<StructureData>(siteDonorId), 1);
+            var vghost = Phase<GhostPreviewPhaseData>(Get<StructureData>("bdg_adm_production1_s1"), 0);
+            Check(site.Pointer != vsite?.Pointer && ghost.Pointer != vghost?.Pointer
+                  && (site.TimedEffects == null || (site.TimedEffects.Pointer != vsite?.TimedEffects?.Pointer
+                      && (site.TimedEffects._list == null || site.TimedEffects._list.Pointer != vsite?.TimedEffects?._list?.Pointer))),
+                $"{s.Identifier}: a donor phase ({siteDonorId} site or the AdMech ghost) is shared with vanilla");
             ghost.Id = StableId(s.Identifier + "/ghost");
-            // the battery's own preview (the vanilla convention), or the Space Marine hologram (as M2.1)
-            ghost.StructurePrefab = BatteryGhostFromMarker ? marker.StructurePrefab : s.GhostPreviewPrefab;
+            // the structure's own preview (the vanilla convention), or the site donor's hologram (as M2.1); a parameter since
+            // M2.5, so the Forward Command does not depend on a battery switch
+            ghost.StructurePrefab = ghostFromMarker ? marker.StructurePrefab : s.GhostPreviewPrefab;
             ghost._simulationData.DistanceToConstructorToTriggerConstruction = GhostTriggerDistance;
             site.Id = StableId(s.Identifier + "/site");
             var ss = site._simulationData;
@@ -200,18 +221,6 @@ namespace AstraMilitarum.Guard
                 Plugin.Logger.LogError("Field Ordnance Battery (M2.4) could not be registered; the Enginseer does not build it: " + e);
                 return false;
             }
-        }
-
-        /// <summary>After a failure: the (unregistered) Enginseer no longer lists the battery. Throws if it still does.</summary>
-        private static void DropBattery(BatteryContent b, UnitData enginseer)
-        {
-            RemoveAll(enginseer.UnitySystemData, i =>
-            {
-                var con = i?.TryCast<StructureBuildOptionData>()?.ConstructionOption;
-                return con != null && con.Pointer == b.Con.Pointer;
-            });
-            Check(Find<StructureBuildOptionData>(enginseer.UnitySystemData, o => o.ConstructionOption != null && o.ConstructionOption.Pointer == b.Con.Pointer) == null,
-                Enginseer + " still builds the battery");
         }
 
         private static void PublishBattery(BatteryContent b)
