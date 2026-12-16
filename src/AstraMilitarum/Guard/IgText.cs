@@ -9,7 +9,8 @@ namespace AstraMilitarum.Guard
 {
     /// <summary>
     /// The mod's own texts (M2.2), added to the game's text table at every Guard match start (Game.StartLocal prefix),
-    /// in the current text language. LocalizationTextManager.LocalizeString (7087 03A2BA40) looks a key up in _baseTable
+    /// and since M2.4 in the skirmish lobby when a key is missing (EnsureApplied: the hero picker shows the Lord
+    /// Commissar's name), in the current text language. LocalizationTextManager.LocalizeString (7087 03A2BA40) looks a key up in _baseTable
     /// first, and a missing key shows as the raw key (it is not logged). They are unique *_imp_* ids no vanilla key
     /// collides with. Besides the M2.2 names this holds the Enginseer's name and description, so the M2.1 builder depends
     /// on it too (also when the tiers fall back): if the table cannot be reached, it shows raw keys like the M2.2 objects.
@@ -22,9 +23,9 @@ namespace AstraMilitarum.Guard
     {
         /// <summary>
         /// Postfix on LocalizationService.SetTextLanguage (03A28D70: 1 alias, one overload, void, LanguageInfo is a
-        /// class). CurrentTextLanguage is already the new one there (+0xF4), so Apply picks the new language. Only while
-        /// a Guard match runs (the flag stays set until the next match start, which applies the keys anyway). Patched on
-        /// its own: PatchAll does not walk nested classes, and nothing depends on it.
+        /// class). CurrentTextLanguage is already the new one there (+0xF4), so Apply picks the new language. Whenever the
+        /// Guard content is in (M2.4: the lobby shows the Lord Commissar's name, so a menu language change needs the keys
+        /// too). Patched on its own: PatchAll does not walk nested classes, and nothing depends on it.
         /// </summary>
         [HarmonyPatch(typeof(LocalizationService), nameof(LocalizationService.SetTextLanguage))]
         internal static class LanguageHook
@@ -32,7 +33,7 @@ namespace AstraMilitarum.Guard
             [HarmonyPostfix]
             private static void AfterSetTextLanguage()
             {
-                if (Skirmish.IgMatchRunning) Apply();  // never throws
+                if (IgContent.Injected) Apply();  // never throws
             }
         }
 
@@ -57,8 +58,8 @@ namespace AstraMilitarum.Guard
             (IgContent.ResDrill + "_description", "Reduces the training time of units at the Infantry Command.",
                 "Сокращает время подготовки боевых единиц в Пехотном командовании."),
             (IgContent.ResFlak + "_name", "Flak Armour", "Флак-броня"),
-            (IgContent.ResFlak + "_description", "Increases the Armour of Guardsman squads (Shock Troops gain less).",
-                "Повышает броню отделений гвардейцев (штурмовики получают меньше)."),
+            (IgContent.ResFlak + "_description", "Increases the Armour of Guardsman squads (Cadians +2, other squads +1).",
+                "Повышает броню отделений гвардейцев (кадианцы +2, остальные отделения +1)."),
             (DornLimitKey, "Build limit: 2 (tanks in production count)", "Лимит строительства: 2 (с учётом заказанных)"),
             // the Enginseer is the AdMech datasmith, whose texts are about Kastelan robots; the role stays the datasmith's.
             // M2.1 content: applied at every Guard match whether or not the tiers loaded
@@ -114,6 +115,49 @@ namespace AstraMilitarum.Guard
             (IgContent.UpgSentinelPlasma + "_description",
                 "• <indent=3%>Good versus heavy armour</indent>\n• <indent=3%>Good versus elite infantry</indent>",
                 "• <indent=3%>Эффективна против тяжелой брони.</indent>\n• <indent=3%>Эффективна против элитной пехоты.</indent>"),
+
+            // M2.4. Units: id + "_name"/"_description"/"_role" (OwnText, LocaKeyRoleOverride); the rest as M2.3.
+            (IgContent.SpecialWeapons + "_name", "Special Weapons Squad", "Отделение спецоружия"),
+            (IgContent.SpecialWeapons + "_role", "Anti-Armour Infantry", "Противотанковая пехота"),
+            (IgContent.SpecialWeapons + "_description",
+                "• <indent=3%>Three meltaguns</indent>\n• <indent=3%>Excels versus vehicles and heavy armour</indent>\n• <indent=3%>Low durability</indent>",
+                "• <indent=3%>Три мельта-ружья.</indent>\n• <indent=3%>Очень эффективно против техники и тяжелой брони.</indent>\n• <indent=3%>Малый запас здоровья.</indent>"),
+            (IgContent.Kasrkin + "_name", "Kasrkin", "Касркины"),
+            (IgContent.Kasrkin + "_role", "Elite Infantry", "Элитная пехота"),
+            (IgContent.Kasrkin + "_description",
+                "• <indent=3%>Elite storm troopers armed with hellguns</indent>\n• <indent=3%>Good versus heavy infantry</indent>\n• <indent=3%>Can take plasma guns and meltaguns</indent>",
+                "• <indent=3%>Элитные штурмовики с хеллганами.</indent>\n• <indent=3%>Эффективны против тяжелой пехоты.</indent>\n• <indent=3%>Могут взять плазмомёты и мельта-ружья.</indent>"),
+            (IgContent.CommandSquad + "_name", "Command Squad", "Командное отделение"),
+            (IgContent.CommandSquad + "_role", "Utility Infantry", "Вспомогательная пехота"),
+            (IgContent.CommandSquad + "_description",
+                "• <indent=3%>Veteran sergeants and a plasma gunner</indent>\n• <indent=3%>A medic heals the squad, also in combat</indent>\n• <indent=3%>Officers can join it</indent>",
+                "• <indent=3%>Сержанты-ветераны и плазменный стрелок.</indent>\n• <indent=3%>Медик лечит отделение, в том числе в бою.</indent>\n• <indent=3%>К нему могут присоединяться офицеры.</indent>"),
+            (Tip(IgContent.AbiMedic, "title"), "Medic", "Медик"),
+            (Tip(IgContent.AbiMedic, "content"), "The squad's wounded regain health over time, also in combat.",
+                "Раненые бойцы отделения постепенно восстанавливают здоровье, в том числе в бою."),
+            (IgContent.Commissar + "_name", "Lord Commissar", "Лорд-комиссар"),
+            (IgContent.Commissar + "_role", "Commissar", "Комиссар"),
+            (IgContent.Commissar + "_description",
+                "• <indent=3%>Effective in melee</indent>\n• <indent=3%>Inspires the squad he leads</indent>\n• <indent=3%>Summary Execution</indent>",
+                "• <indent=3%>Хорошо показывает себя в ближнем бою.</indent>\n• <indent=3%>Воодушевляет отделение, к которому присоединён.</indent>\n• <indent=3%>Расстрел на месте.</indent>"),
+            (IgContent.UpgExecution + "_name", "Summary Execution", "Расстрел на месте"),
+            (IgContent.UpgExecution + "_description", "• <indent=3%>Grants ability: Summary Execution</indent>",
+                "• <indent=3%>Дает способность «Расстрел на месте».</indent>"),
+            (Tip(IgContent.AbiExecution, "title"), "Summary Execution", "Расстрел на месте"),
+            (Tip(IgContent.AbiExecution, "content"),
+                "The Commissar makes an example: he takes damage, and he and the squad he leads deal 40% more damage for 10 seconds.",
+                "Комиссар показывает пример: он получает урон, а он и его отделение 10 секунд наносят на 40% больше урона."),
+            (IgContent.UpgCommissarAttach + "_name", "Iron Will", "Железная воля"),
+            (IgContent.UpgCommissarAttach + "_description",
+                "• <indent=3%>The squad the Commissar leads deals 20% more damage and takes 10% less damage</indent>",
+                "• <indent=3%>Отделение под командованием комиссара наносит на 20% больше урона и получает на 10% меньше урона.</indent>"),
+            (Tip(IgContent.AbiCommissarAttach, "title"), "Iron Will", "Железная воля"),
+            (Tip(IgContent.AbiCommissarAttach, "content"), "Led squad: +20% damage, -10% damage taken.",
+                "Отделение комиссара: +20% урона, −10% получаемого урона."),
+            (Tip(IgContent.StratIronDiscipline, "title"), "Iron Discipline", "Железная дисциплина"),
+            (Tip(IgContent.StratIronDiscipline, "content"),
+                "Your units in the target area deal 30% more damage and gain experience faster for 20 seconds.",
+                "Ваши боевые единицы в указанной области 20 секунд наносят на 30% больше урона и быстрее получают опыт."),
         };
 
         private static string Tip(string id, string part) => "tooltip_" + id + "_" + part;
@@ -139,7 +183,19 @@ namespace AstraMilitarum.Guard
             catch (Exception e) { Plugin.Logger.LogError("Imperial Guard texts: " + e); }
         }
 
-        /// <summary>Keys the game cannot read now (null: no text table); for test plans m22 and m23.</summary>
+        /// <summary>Adds the keys when any is missing (the lobby, M2.4: the picker localizes the hero names when it builds its
+        /// entries). Quiet when nothing is missing, so frequent lobby refreshes do not fill the log. Never throws.</summary>
+        internal static void EnsureApplied()
+        {
+            try
+            {
+                var tm = TextManager();
+                if (tm != null && MissingKeys(tm).Count > 0) Apply();
+            }
+            catch (Exception e) { Plugin.Logger.LogError("Imperial Guard texts (lobby): " + e); }
+        }
+
+        /// <summary>Keys the game cannot read now (null: no text table); for test plans m22, m23 and m24.</summary>
         internal static List<string> MissingKeys()
         {
             var tm = TextManager();

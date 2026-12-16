@@ -37,6 +37,10 @@ namespace AstraMilitarum
         /// 15 s (with added resources) and destroy the enemy's structures at <see cref="KillAt"/> s.</summary>
         internal static string Plan = "";
         internal static float ProbeEvery = 15f, KillAt = -1f;
+        /// <summary>[Test] Hero: the Guard hero slot 1 picks in the lobby; "" = the lobby default (Commander), except plan m24,
+        /// which picks the Lord Commissar when he loaded (<see cref="WantedHero"/>).</summary>
+        internal static string Hero = "";
+        private static bool _heroPicked;
 
         private enum Phase { WaitMenu, WaitSetup, Picked, WaitBattle, InBattle, Done }
         private static Phase _phase = Phase.WaitMenu;
@@ -53,8 +57,15 @@ namespace AstraMilitarum
         private static float _uiQueuedAt;
 
         /// <summary>Plans that run the m1 lobby flow and battle checks ("m21" adds the M2.1 construction test, "m22" the
-        /// M2.2 tier test, "m23" the M2.3 stratagem and wargear test).</summary>
-        private static bool M1 => Plan == "m1" || Plan == "m21" || Plan == "m22" || Plan == "m23";
+        /// M2.2 tier test, "m23" the M2.3 stratagem and wargear test, "m24" the M2.4 roster test).</summary>
+        private static bool M1 => Plan == "m1" || Plan == "m21" || Plan == "m22" || Plan == "m23" || Plan == "m24";
+
+        /// <summary>The hero to pick, decided at pick time (the content is injected by then, at plugin load it is not): the
+        /// [Test] Hero setting (the Commissar only when he loaded), else for plan m24 the Commissar when he loaded, else ""
+        /// (the lobby default). Internal: the m24 plan checks it in battle.</summary>
+        internal static string WantedHero() =>
+            Hero != "" && (Hero != Guard.IgContent.Commissar || Guard.IgContent.CommissarReady) ? Hero
+            : Plan == "m24" && Guard.IgContent.CommissarReady ? Guard.IgContent.Commissar : "";
 
         /// <summary>Screenshots a plan asks for (m23): the camera goes to sim (X, Y) with the zoom (nan = keep), the shot
         /// follows 1.5 s later, one at a time.</summary>
@@ -97,6 +108,7 @@ namespace AstraMilitarum
                 Testing.M21Test.Log = Plugin.Logger;
                 Testing.M22Test.Log = Plugin.Logger;
                 Testing.M23Test.Log = Plugin.Logger;
+                Testing.M24Test.Log = Plugin.Logger;
                 Testing.DropdownProbe.Log = Plugin.Logger;
                 Testing.OutcomeProbe.Log = Plugin.Logger;
                 Testing.DropdownProbe.Install(harmony);
@@ -248,9 +260,27 @@ namespace AstraMilitarum
                             _phase = Phase.Done;
                             return;
                         }
+                        // the hero (M2.4): a lobby check, never a stop; a failed pick plays the lobby default
+                        string wanted = WantedHero();
+                        // the picker is rebuilding (0x5F1360 ignores picks then, and its entries are in flux): wait, 10 s at most
+                        if (!_heroPicked && (wanted != "" || Plan == "m24") && Testing.DropdownProbe.Slot1Vm?._isInitializing == true && now - _pickedAt < 14f) return;
+                        if (Plan == "m24") Testing.M24Test.LobbyList();  // once; checks only
+                        if (wanted != "" && !_heroPicked)
+                        {
+                            _heroPicked = true;
+                            RunInUi("choosing hero " + wanted, () =>
+                            {
+                                if (!Testing.DropdownProbe.PickHero(wanted))
+                                    Plugin.Logger.LogError("Test driver: FAILED: hero pick " + wanted + " (the plan goes on)");
+                            });
+                            _pickedAt = now;  // back in 4 s
+                            return;
+                        }
+                        if (Plan == "m24") Testing.M24Test.LobbyChosen(wanted == "" ? Guard.IgContent.Commander : wanted);
                         Testing.SetupScreen.LogSlots(Plugin.Logger);
                         Testing.DropdownProbe.LogSelection();
-                        Testing.DropdownProbe.OpenLocalFactionDropdown();
+                        if (wanted != "") Testing.DropdownProbe.OpenLocalHeroDropdown();  // one dropdown per shot
+                        else Testing.DropdownProbe.OpenLocalFactionDropdown();
                         Shot(90);
                         _pickedAt = -now;  // second visit: start
                         return;
@@ -301,6 +331,7 @@ namespace AstraMilitarum
                         if (Plan == "m21") Testing.M21Test.Step(t);
                         if (Plan == "m22") Testing.M22Test.Step(t);
                         if (Plan == "m23") Testing.M23Test.Step(t);
+                        if (Plan == "m24") Testing.M24Test.Step(t);
                         if (Plan == "m1" && !_funded && t >= ProduceAt)
                         {
                             _funded = true;
@@ -382,9 +413,11 @@ namespace AstraMilitarum
                             _lastShotAt = now;
                         }
                     }
-                    // 3 s after the last screenshot was requested (it is written at the end of that frame), or after loading
+                    // 3 s after the last screenshot was requested (it is written at the end of that frame), or after loading;
+                    // plans m23 and m24 also wait until they are done and their own screenshots are taken
                     else if (QuitAfterShots && now - (_lastShotAt >= 0 ? _lastShotAt : _loadedAt) > 3f
-                             && (Plan != "m23" || (Testing.M23Test.Done && PlanShots.Count == 0 && _planShotAt < 0)))
+                             && ((Plan != "m23" && Plan != "m24")
+                                 || ((Plan == "m23" ? Testing.M23Test.Done : Testing.M24Test.Done) && PlanShots.Count == 0 && _planShotAt < 0)))
                     {
                         Plugin.Logger.LogInfo("Test driver: quitting after the screenshots");
                         _phase = Phase.Done;

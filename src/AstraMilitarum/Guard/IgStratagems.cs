@@ -17,7 +17,7 @@ namespace AstraMilitarum.Guard
     /// Milestone M2.3: Guard stratagems (build 7087, research notes m23, final recipe section 3). Seven clones of vanilla
     /// stratagems in the faction-5 collection strat_col_imp: five for every Guard slot (Artillery Barrage, Air Strike,
     /// Grav-chute Drop, Field Fortification, the Imperial Knight behind the T3 research) and one per hero (For the Emperor!
-    /// for the Commander, Vox Intercept for the Veteran).
+    /// for the Commander, Vox Intercept for the Veteran; M2.4: Iron Discipline for the Lord Commissar).
     /// The game gives a collection to every slot of its faction in every mode (InitializeStratagems 0346D900), and vanilla
     /// campaign missions, the c00m01 prologue and Last Stand have faction-5 slots. So the registered collection's member
     /// list stays empty, except from the Game.StartLocal prefix of a Guard skirmish (ArmStratagems) to the next start.
@@ -33,6 +33,7 @@ namespace AstraMilitarum.Guard
         internal const string StratForTheEmperor = "strat_imp_buff_fortheemperor";
         internal const string StratVox = "strat_imp_util_voxintercept";
         internal const string StratKnight = "strat_imp_knight_castellan";
+        internal const string StratIronDiscipline = "strat_imp_buff_irondiscipline";
         internal const string ArtilleryAoe = "aed_imp_strat_artillery";
         internal const string Battery = "bdg_imp_ordnance_skm";
         internal const string KnightDrop = "bdg_imp_knightdrop_s1";
@@ -60,8 +61,11 @@ namespace AstraMilitarum.Guard
                 [StratForTheEmperor] = (StratType.Hero, StratagemTargetType.None, StratagemInputType.Regular, 5, 240f),
                 [StratVox] = (StratType.Hero, StratagemTargetType.None, StratagemInputType.Regular, 4, 240f),
                 [StratKnight] = (StratType.Faction, StratagemTargetType.Free, StratagemInputType.Construction, 22, 300f),
+                [StratIronDiscipline] = (StratType.Hero, StratagemTargetType.Free, StratagemInputType.Regular, 5, 240f),   // M2.4; cooldown = vanilla
             };
-        private static string StratHero(string id) => id == StratForTheEmperor ? Commander : id == StratVox ? Veteran : "";
+        /// <summary>The hero a hero stratagem belongs to ("" for a faction one); internal: the m23/m24 plans read it.</summary>
+        internal static string StratHero(string id) =>
+            id == StratForTheEmperor ? Commander : id == StratVox ? Veteran : id == StratIronDiscipline ? Commissar : "";
         private static string StratStructure(string id) => id == StratFortification ? Battery : id == StratKnight ? KnightDrop : "";
 
         private sealed class StratMember
@@ -176,7 +180,8 @@ namespace AstraMilitarum.Guard
 
         // ---- build ------------------------------------------------------------------------------------------
 
-        private static StratContent PrepareStratagems(UnitData commander, UnitData veteran, TierContent tiers)
+        /// <summary>commissar is null when the M2.4 Commissar is left out (then no Iron Discipline).</summary>
+        private static StratContent PrepareStratagems(UnitData commander, UnitData veteran, UnitData commissar, TierContent tiers)
         {
             string vanilla = VanillaStratagemPrint();
             var c = new StratContent();
@@ -185,7 +190,7 @@ namespace AstraMilitarum.Guard
                 try
                 {
                     var m = build();
-                    CheckMember(m, commander, veteran);
+                    CheckMember(m, commander, veteran, commissar);
                     c.Members.Add(m);
                 }
                 catch (Exception e) { Plugin.Logger.LogError($"Imperial Guard stratagem {id} could not be prepared; left out: " + e); }
@@ -196,6 +201,8 @@ namespace AstraMilitarum.Guard
             Add(StratFortification, Fortification);
             Add(StratForTheEmperor, () => ForTheEmperor(commander));
             Add(StratVox, () => VoxIntercept(veteran));
+            // before the Knight, which stays last: per slot 4 faction + the chosen hero's + the Knight = 6 buttons, as today
+            if (commissar != null) Add(StratIronDiscipline, () => IronDiscipline(commissar));
             if (KnightStratagem && tiers != null) Add(StratKnight, () => KnightMember(tiers.ResArmoured));
             // an edit that reached vanilla data (a step/action graph shared after Instantiate) stops the whole batch
             Check(VanillaStratagemPrint() == vanilla, "a Guard stratagem edit reached vanilla stratagem data");
@@ -330,6 +337,14 @@ namespace AstraMilitarum.Guard
             var s = StratClone("strat_adm_reinforce_fortification", StratFortification, null, "Icon_tls_item_chaplainuniq_equipment_spawn_turretlarge");
             StepsOf(s, 1).Clear();               // the Kataphron delivery (bdg_adm_katadelivery_s1); 0 steps is valid (vanilla castellan)
             s.ConnectedStructureData = battery;  // the HUD opens placement for it; the command spawns it (031A85F9)
+            // M2.4: the range-70 Bombast clone of the buildable battery, once it registered (RegisterBattery runs first). Late
+            // runs before this member's leaves, so the battery is still unregistered; a failure keeps range 50, never the member
+            m.Late = () =>
+            {
+                if (!BatteryRangeOnStratagem || !BatteryWeaponReady) return;
+                try { WeaponOf(battery).WeaponSharedData = Get<WeaponSharedData>(BatteryWeapon); }
+                catch (Exception e) { Plugin.Logger.LogError("Field Fortification keeps range 50: " + e); }
+            };
             m.Leaves.Add(() => Register(battery));
             m.Data = s;
             m.Sim = sim =>
@@ -369,6 +384,19 @@ namespace AstraMilitarum.Guard
             Check(reveal.SimulationData.RevealDuration == 25f, "global reveal duration");
             step.OnStartSfxCollection = null;  // [P] the Chief Librarian's psychic step sound does not fit a vox intercept
             return new StratMember { Id = StratVox, Data = s };
+        }
+
+        /// <summary>Iron Discipline (the Lord Commissar's, M2.4): the Ork More Dakka area order (+30 % damage, +20 % XP, radius
+        /// 12, 20 s) for command points instead of Waaagh (StratClone clears the extra cost).</summary>
+        private static StratMember IronDiscipline(UnitData commissar)
+        {
+            var s = StratClone("strat_ork_buff_moredakka", StratIronDiscipline, commissar, "Icon_abi_imp_commander_global_antiork_buff");
+            var step = StepsOf(s, 1)[0];
+            var buff = Only<CreateBuffActionConfigData>(step, "more dakka");
+            Check(buff.MultipleComponentBasedBuffData?._identifier == "buff_ork_strat_moredakka" && buff.SimulationData.BuffDuration == 20f, "moredakka buff");
+            step.OnStartSfxCollection = null;   // the Ork step sound (vanilla steps without one exist)
+            Check(s.IndicatorType == StratagemIndicatorType.AreaTarget && s.AreaIndicatorRadius == 12f, "moredakka indicator");
+            return new StratMember { Id = StratIronDiscipline, Data = s, Sim = sim => StepCount(sim) == 1 ? null : $"{StepCount(sim)} steps" };
         }
 
         /// <summary>
@@ -419,7 +447,7 @@ namespace AstraMilitarum.Guard
 
         // ---- validation before Register (throws: the member is left out) -------------------------------------
 
-        private static void CheckMember(StratMember m, UnitData commander, UnitData veteran)
+        private static void CheckMember(StratMember m, UnitData commander, UnitData veteran, UnitData commissar)
         {
             var s = m.Data;
             var sim = s.SimulationData;
@@ -427,8 +455,11 @@ namespace AstraMilitarum.Guard
             Check(s.Identifier == m.Id && sim.Type == row.Type && sim.TargetType == row.Target && sim.InputType == row.Input
                   && sim._commandPointsCost == row.Cp && sim._cooldown == row.Cooldown, m.Id + ": type, target, input, CP or cooldown");
             if (row.Type == StratType.Hero)
-                Check(s.ConnectedHero != null && (s.ConnectedHero.Pointer == commander.Pointer || s.ConnectedHero.Pointer == veteran.Pointer)
-                      && s.ConnectedHero.Identifier == StratHero(m.Id) && Array.IndexOf(Heroes, s.ConnectedHero.Identifier) >= 0, m.Id + ": hero link");
+            {
+                var h = s.ConnectedHero;
+                bool known = h != null && (h.Pointer == commander.Pointer || h.Pointer == veteran.Pointer || (commissar != null && h.Pointer == commissar.Pointer));
+                Check(known && h.Identifier == StratHero(m.Id), m.Id + ": hero link");
+            }
             else Check(s.ConnectedHero == null, m.Id + ": a faction stratagem keeps a hero");
             Check(!sim.CampaignHeroOverride && !s.IsWIP && s.ShoutId == "" && (s.Icon ?? "").StartsWith("UpgradeIconsAtlas$$")
                   && (sim.ResourceCosts?.Count ?? 0) == 0, m.Id + ": flags, icon or extra costs");
@@ -448,7 +479,8 @@ namespace AstraMilitarum.Guard
         {
             var sb = new StringBuilder();
             foreach (var id in new[] { "strat_adm_attack_radbombard", "strat_spm_attack_bombingrun", "strat_spm_reinforce_terminator", "strat_spm_reinforce_outrider",
-                                       "strat_adm_reinforce_fortification", "strat_adm_buff_electricity", "strat_spm_util_globalreveal", "strat_adm_knight_castellan" })
+                                       "strat_adm_reinforce_fortification", "strat_adm_buff_electricity", "strat_spm_util_globalreveal", "strat_adm_knight_castellan",
+                                       "strat_ork_buff_moredakka" })
             {
                 var s = Get<StratagemData>(id);
                 var sim = s.SimulationData;
@@ -499,11 +531,12 @@ namespace AstraMilitarum.Guard
         /// unreachable (no collection lists it). Then the collection, last: only from then on can a faction-5 slot reach
         /// the members, and its member list is emptied at once (ArmStratagems(false)).
         /// </summary>
-        private static void AddStratagems(StratContent c, bool tiersIn)
+        private static void AddStratagems(StratContent c, bool tiersIn, bool commissarIn)
         {
             try
             {
                 if (!tiersIn) c.Members.RemoveAll(m => m.Id == StratKnight);  // its gate's research may not exist
+                if (!commissarIn) c.Members.RemoveAll(m => m.Id == StratIronDiscipline);  // its hero did not register
                 var ok = new List<StratMember>();
                 foreach (var m in c.Members)
                 {

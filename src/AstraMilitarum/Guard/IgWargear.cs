@@ -326,8 +326,11 @@ namespace AstraMilitarum.Guard
                 string model = swap?.ReplacementModelIdentifier;
                 Check(model == "imp_guardsman_" + weapon, $"{id}: replacement model {model}");
                 var affected = swap.AffectedModelIdentifiers;  // read by the upgrade action state (033127B0 +0x28)
-                Check(affected != null && affected.Count == 1 && affected[0] == Trooper,
-                    $"{id}: replaces [{(affected == null ? "" : string.Join(",", ListOf(affected)))}], expected [{Trooper}] (the sergeant must stay)");
+                // M2.4 (PrepareKasrkin) may append the Kasrkin trooper; both shapes pass, whatever M2.4 does, so the wargear can
+                // never drop because of it (the self-test checks the exact state)
+                bool ok = affected != null && affected.Count >= 1 && affected[0] == Trooper
+                          && (affected.Count == 1 || (affected.Count == 2 && affected[1] == MdlKasrkin));
+                Check(ok, $"{id}: replaces [{(affected == null ? "" : string.Join(",", ListOf(affected)))}], expected [{Trooper}] or [{Trooper}, {MdlKasrkin}] (the sergeant must stay)");
             }
             foreach (var (squad, tags) in new[] { (w.Cadians, "equipment,equipment,moremodels,moremodels2"), (w.Shock, "equipment,equipment") })
             {

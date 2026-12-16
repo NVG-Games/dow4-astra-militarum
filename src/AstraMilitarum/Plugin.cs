@@ -21,7 +21,7 @@ namespace AstraMilitarum
         public const string Guid = "nvg.dow4.astramilitarum";
         public const string Name = "Astra Militarum";
         public const string Version = "0.1.0";
-        /// <summary>The scenario test plans m21, m22 and m23's build and target positions are for.</summary>
+        /// <summary>The scenario test plans m21, m22, m23 and m24's build and target positions are for.</summary>
         internal const string M21Scenario = "HiveCity_Manufactorum_HiveCity_Skirmish_2P_02_reduced10";
 
         /// <summary>
@@ -151,12 +151,18 @@ namespace AstraMilitarum
                 "press Start, log the battle and destroy the enemy's structures at KillEnemyAtSeconds. m21: the same start, then the " +
                 "M2.1 checks (Enginseer construction, capture points). m22: the same start, then the M2.2 checks (tiers, research, " +
                 "vehicles). m23: the same start, then the M2.3 checks (stratagems, wargear, Sentinel swap); it takes its own " +
-                "screenshots. m21, m22 and m23 use positions for AutoStartScenario = " + M21Scenario + ". A plan stops when its battle ends.");
-            var probeEvery = Config.Bind("Test", "ProbeEverySeconds", 15f, "Plans m1, m21, m22 and m23: log the battle state this often.");
-            var killAt = Config.Bind("Test", "KillEnemyAtSeconds", -1f, "Plans m1, m21, m22 and m23: destroy slot 2's structures this many seconds after loading (-1 = never).");
+                "screenshots. m24: the same start with the Lord Commissar picked (see Hero), then the M2.4 checks (new squads, " +
+                "the Commissar, the buildable Field Ordnance Battery); it takes its own screenshots. m21, m22, m23 and m24 use " +
+                "positions for AutoStartScenario = " + M21Scenario + ". A plan stops when its battle ends.");
+            var hero = Config.Bind("Test", "Hero", "",
+                "Guard hero picked in the lobby (unit_imp_commander_skm, unit_imp_veteran_skm or unit_imp_commissar_skm); empty = the " +
+                "lobby default (Commander), except plan m24, which picks unit_imp_commissar_skm when he loaded.");
+            var probeEvery = Config.Bind("Test", "ProbeEverySeconds", 15f, "Plans m1, m21, m22, m23 and m24: log the battle state this often.");
+            var killAt = Config.Bind("Test", "KillEnemyAtSeconds", -1f, "Plans m1, m21, m22, m23 and m24: destroy slot 2's structures this many seconds after loading (-1 = never).");
             if (string.IsNullOrWhiteSpace(scenario.Value) && string.IsNullOrWhiteSpace(shots.Value) && waitShots.Value <= 0) return;
             TestDriver.Plan = plan.Value.Trim().ToLowerInvariant();
-            bool builds = TestDriver.Plan == "m21" || TestDriver.Plan == "m22" || TestDriver.Plan == "m23";
+            TestDriver.Hero = hero.Value.Trim();
+            bool builds = TestDriver.Plan == "m21" || TestDriver.Plan == "m22" || TestDriver.Plan == "m23" || TestDriver.Plan == "m24";
             if ((TestDriver.Plan == "m1" || builds) && (string.IsNullOrWhiteSpace(scenario.Value) || ModeSetting.Value != Mode.AstraMilitarum))
             {
                 // the plan grants resources and queues units: never in a battle it did not start itself, or in Vanilla mode
@@ -168,8 +174,12 @@ namespace AstraMilitarum
                 Log.LogWarning($"[Test] Plan {TestDriver.Plan} places its buildings for {M21Scenario}; on {scenario.Value.Trim()} " +
                                (TestDriver.Plan == "m21" ? "construction is not checked"
                                 : TestDriver.Plan == "m22" ? "the tier checks will fail"
+                                : TestDriver.Plan == "m24" ? "the m24 build positions are for " + M21Scenario
                                 : "the drop, fortification and Knight positions may be blocked"));
             }
+            // m23's hero chain knows only the Commander and the Veteran
+            if (TestDriver.Plan == "m23" && TestDriver.Hero == Guard.IgContent.Commissar)
+                Log.LogWarning("[Test] Plan m23 with Hero = " + Guard.IgContent.Commissar + ": its hero chain knows only the Commander and the Veteran; the hero checks will fail");
             TestDriver.ProbeEvery = probeEvery.Value;
             TestDriver.KillAt = killAt.Value;
 

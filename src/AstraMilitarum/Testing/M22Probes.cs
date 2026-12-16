@@ -39,8 +39,10 @@ namespace AstraMilitarum.Testing
         private static readonly Vector2D TacticaAt = new Vector2D(-309.9f, -117.1f);  // plot 3, researchcenter row
         private static readonly Vector2D MechAt = new Vector2D(-229.9677f, -137.8f);  // plot 1, production3 row
         private static readonly Vector2D ArmAt = new Vector2D(-103.7f, -33.3f);       // plot 12, production2 row
-        private static readonly string[] EnginseerOptions =
-            { IgContent.ConBarracks, IgContent.ConTacticaControl, IgContent.ConMechCommand, IgContent.ConArmCommand, IgContent.ConTarantula };
+        /// <summary>The Enginseer's panel; M2.4 appends the Field Ordnance Battery when it loaded.</summary>
+        private static string[] EnginseerOptions => IgContent.BatteryReady
+            ? new[] { IgContent.ConBarracks, IgContent.ConTacticaControl, IgContent.ConMechCommand, IgContent.ConArmCommand, IgContent.ConTarantula, IgContent.ConBattery }
+            : new[] { IgContent.ConBarracks, IgContent.ConTacticaControl, IgContent.ConMechCommand, IgContent.ConArmCommand, IgContent.ConTarantula };
         /// <summary>ProductionOptionModel.BuildTime is in simulation ticks (the 12 s Cadian option logs as 192 in m21).</summary>
         private const float TicksPerSecond = 16f;
         /// <summary>The end checks run then even if an earlier event never came.</summary>
