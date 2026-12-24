@@ -14,6 +14,7 @@ namespace AstraMilitarum.Guard
     /// Milestone M2.3: infantry and Commander wargear (build 7087, research notes m23, final recipe section 4).
     /// Cadians and Shock Troops become skirmish clones whose two equipment slots offer clones of the four special weapons
     /// at the Guard's prices; the vanilla squads and weapon upgrades stay as they are (the c00m01 prologue uses them).
+    /// The flamer and the meltagun upgrades swap in model clones, so that a second one in a squad counts (OwnCarriers).
     /// Commander Cassius gets one equipment slot: Artillery Strike (an ability clone) or Plasma Supercharge. Prepared,
     /// validated and registered in its own isolation: a failure leaves the vanilla squads and no Commander wargear.
     /// </summary>
@@ -52,6 +53,19 @@ namespace AstraMilitarum.Guard
         }
         internal static string WeaponUpgrade(string w) => "upg_imp_guardsman_" + w + "_skm";
 
+        /// <summary>The special weapons whose vanilla model makes the squad share one weapon among its carriers, although its damage does
+        /// not grow with them (OwnMounts): a second flamer or meltagun added nothing and cost a lasgun. Our upgrades swap in a clone of
+        /// that model with a weapon for each man; health, weapon stats, puppet and colours stay the source's. The plasma gun's and the
+        /// grenade launcher's mounts are each man's own already. For flamers this goes beyond the game, which shares every flame weapon
+        /// that several men carry: here each one is paid for, and two burn a man for 280 a minute, below the 350 of the other factions'
+        /// single flame weapons [P]. Fallback switch: an empty list gives the vanilla models.</summary>
+        internal static readonly string[] OwnCarriers = { "flamer", "meltagun" };
+        /// <summary>The OwnCarriers whose model clone registered; the others run on the vanilla model.</summary>
+        private static readonly List<string> _carrierClones = new List<string>();
+        /// <summary>The model of the man with this special weapon: the vanilla one, and the one our upgrade swaps in.</summary>
+        internal static string CarrierSource(string w) => "imp_guardsman_" + w;
+        internal static string Carrier(string w) => CarrierSource(w) + (_carrierClones.Contains(w) ? "_skm" : "");
+
         /// <summary>Fallback switch: false gives the Commander no equipment slot (the squad wargear stays).</summary>
         internal static bool CommanderWargear = true;
         internal static bool WargearReady { get; private set; }
@@ -60,6 +74,7 @@ namespace AstraMilitarum.Guard
         private sealed class WargearContent
         {
             internal readonly Dictionary<string, UpgradeData> Weapons = new Dictionary<string, UpgradeData>();  // vanilla id -> clone
+            internal readonly Dictionary<string, ModelData> Carriers = new Dictionary<string, ModelData>();     // weapon -> model clone (OwnCarriers)
             internal UnitData Cadians, Shock;
             internal AbstractAbilityData Artillery;
             internal UpgradeData CmdArtillery, CmdPlasma;
@@ -84,6 +99,7 @@ namespace AstraMilitarum.Guard
                 // copy must not write into anything the vanilla upgrade still holds.
                 swap.ReplaceableModelDatas = new Il2CppSystem.Collections.Generic.List<ModelData>();
                 swap.ReplaceableModelDatas.Add(trooper);  // a class list: generic Add is safe
+                if (Array.IndexOf(OwnCarriers, weapon) >= 0) TryModels(weapon + " wargear", () => PrepareCarrier(w, weapon, swap), "M2.3");
                 sim._upgradeCost = Costs((ResourceType.Requisition, r), (ResourceType.Power, p));  // both entries, as vanilla
                 sim._upgradeTime = seconds;
                 sim._cachedCombinedUpgradeCosts = null;  // non-serialized cache read by the skirmish overrides [I harmless]
@@ -102,6 +118,22 @@ namespace AstraMilitarum.Guard
             ValidateWargear(w, commander);
             if (w.CommanderSlot != null) HeroSlots(commander).Add(w.CommanderSlot);  // a class list; DropWargear takes it out again
             return w;
+        }
+
+        /// <summary>The model clone of an OwnCarriers weapon and, last, our upgrade's swap to it: a failure leaves the vanilla model in the
+        /// swap. A refit of the slot looks for the id that the old upgrade swapped in (OnInterchangeInternal 03312810), so an own id is
+        /// found again.</summary>
+        private static void PrepareCarrier(WargearContent w, string weapon, ReplaceModelInUnitActionConfigData swap)
+        {
+            string src = CarrierSource(weapon);
+            CheckOwn(WeaponUpgrade(weapon), (swap, FirstEffect<ReplaceModelInUnitActionConfigData>(Get<UpgradeData>(WeaponSource(weapon))), "model swap"));
+            Check(swap.ModelData?._identifier == src, $"{WeaponSource(weapon)} swaps in {swap.ModelData?._identifier}, expected {src}");
+            var model = ModelClone(src, src + "_skm", Get<ModelData>(src).SimulationData._maxHealth, new Dictionary<string, WeaponSharedData>());
+            OwnMounts(model, src, "wpn_imp_guardsman_" + weapon);
+            Check(model.ArmyPainterArchetypeConfig != null && model.ArmyPainterArchetypeConfig.Pointer == Get<ModelData>(src).ArmyPainterArchetypeConfig?.Pointer,
+                model.Identifier + ": not the source's painter archetype");
+            swap.ModelData = model;   // the simulation takes its id at Register (01166990)
+            w.Carriers[weapon] = model;
         }
 
         /// <summary>A skirmish copy of a squad whose equipment options are the weapon clones; no spawnlord tags, so the
@@ -223,6 +255,10 @@ namespace AstraMilitarum.Guard
                 Check(own, id + ": its interchangeables are not the other three clones");
                 int fx = u.UpgradeEffects?._list?.Count ?? 0;
                 Check(fx == (weapon == "grenadelauncher" ? 2 : 1), $"{id}: {fx} effects");
+                // the man it swaps in: our model clone, or the vanilla model (another weapon, or a clone that failed)
+                var man = FirstEffect<ReplaceModelInUnitActionConfigData>(u)?.ModelData;
+                Check(man != null && (w.Carriers.TryGetValue(weapon, out var carrier) ? man.Pointer == carrier.Pointer : man._identifier == CarrierSource(weapon)),
+                    $"{id}: swaps in {man?._identifier}");
 
                 // the vanilla upgrade is untouched
                 var v = Get<UpgradeData>(WeaponSource(weapon));
@@ -233,6 +269,7 @@ namespace AstraMilitarum.Guard
                 bool vanilla = vl != null && vl.Count == 3;
                 for (int i = 0; vanilla && i < vl.Count; i++) vanilla = vl[i] != null && !(vl[i]._identifier ?? "").EndsWith("_skm");
                 Check(vanilla, WeaponSource(weapon) + ": a vanilla interchangeable now points at a clone");
+                Check(FirstEffect<ReplaceModelInUnitActionConfigData>(v)?.ModelData?._identifier == CarrierSource(weapon), WeaponSource(weapon) + ": the vanilla upgrade swaps in another model");
             }
             foreach (var src in new[] { CadiansSource, ShockSource })
                 foreach (var o in EquipmentOptions(Get<UnitData>(src)))
@@ -285,6 +322,7 @@ namespace AstraMilitarum.Guard
             try
             {
                 if (w.Artillery != null) Register(w.Artillery);
+                foreach (var weapon in OwnCarriers) RegisterCarrier(w, weapon);   // before the upgrades that name them
                 foreach (var u in w.Weapons.Values) Register(u);
                 if (w.CmdArtillery != null) { Register(w.CmdArtillery); Register(w.CmdPlasma); }
                 Register(w.Cadians);
@@ -296,6 +334,30 @@ namespace AstraMilitarum.Guard
             {
                 Plugin.Logger.LogError("Imperial Guard wargear (M2.3) could not be registered; the Guard keeps the vanilla squads and no Commander wargear: " + e);
                 return false;
+            }
+        }
+
+        /// <summary>Registers a carrier clone. When that fails, its (unregistered) upgrade goes back to the vanilla model: a second such
+        /// weapon in a squad then adds no damage, but the wargear stays in.</summary>
+        private static void RegisterCarrier(WargearContent w, string weapon)
+        {
+            if (!w.Carriers.TryGetValue(weapon, out var model)) return;   // not prepared: logged by TryModels
+            try
+            {
+                Register(model);
+                ModelSimulationData s = null;   // the swap resolves the id in battle and throws without an entry
+                Check(AbstractSimulationData<ModelSimulationData>.TryGetEntry(model.Identifier, out s) && s != null && s._maxHealth == model.SimulationData._maxHealth,
+                    $"{model.Identifier}: sim max health {s?._maxHealth}, expected {model.SimulationData._maxHealth}");
+                // by name: CheckOwnMountsSim passes over a mount that stayed shared
+                string share = MountShare(model.Identifier, "wpn_imp_guardsman_" + weapon);
+                Check(share == "own", $"{model.Identifier}: wpn_imp_guardsman_{weapon} is '{share}' in the simulation, expected 'own' (one for each man)");
+                _carrierClones.Add(weapon);
+            }
+            catch (Exception e)
+            {
+                Plugin.Logger.LogError($"Imperial Guard {weapon} wargear (M2.3): model clone failed; using the vanilla model: " + e);
+                w.Carriers.Remove(weapon);
+                FirstEffect<ReplaceModelInUnitActionConfigData>(w.Weapons[WeaponSource(weapon)]).ModelData = Get<ModelData>(CarrierSource(weapon));
             }
         }
 
@@ -324,7 +386,7 @@ namespace AstraMilitarum.Guard
                 for (int i = 0; s.UpgradeEffects != null && i < s.UpgradeEffects.Length && swap == null; i++)
                     swap = s.UpgradeEffects[i]?.TryCast<SimAct.ReplaceModelInUnitActionConfigSimulationData>();
                 string model = swap?.ReplacementModelIdentifier;
-                Check(model == "imp_guardsman_" + weapon, $"{id}: replacement model {model}");
+                Check(model == Carrier(weapon), $"{id}: replacement model {model}, expected {Carrier(weapon)}");
                 var affected = swap.AffectedModelIdentifiers;  // read by the upgrade action state (033127B0 +0x28)
                 // M2.4 (PrepareKasrkin) may append the Kasrkin trooper; both shapes pass, whatever M2.4 does, so the wargear can
                 // never drop because of it (the self-test checks the exact state)

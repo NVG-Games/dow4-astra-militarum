@@ -69,18 +69,9 @@ namespace AstraMilitarum.Guard
             {
                 ["wpn_imp_guardsman_lasgun"] = fusil, ["wpn_imp_guardsman_lasgun_moving"] = aimed,   // melee kept; no moving fire
             });
-            // a weapon model for each marksman. The trooper's mounts are shared by the squad (CanBeSharedWithOtherMembers), which suits a
-            // weapon with damage per minute: the members multiply it. One with damage per shot hits once per weapon model, whoever carries
-            // it (RegisterWeapon 0325FED0; SimpleDamage.Attack 03529CD0 +0x6C8 -> HandleSignatureWeapon [V 7153]), so runs 1 and 2 had one
-            // las-fusil and one aimed shot for the three of them. The vanilla Eliminators' las-fusil mount is not shared either [V dump].
-            var mounts = MountsOf(model, fusil, aimed);
-            var trooperMounts = MountsOf(Get<ModelData>(Trooper));
-            Check(mounts.Count == 2, $"{MdlSharpshooter}: {mounts.Count} las-fusil mounts, expected 2");
-            foreach (var mount in mounts)
-            {
-                foreach (var v in trooperMounts) CheckOwn(MdlSharpshooter, (mount, v, "weapon mount"));
-                mount.CanBeSharedWithOtherMembers = false;            // ReadFromSharedData (01189F10) copies it to the sim at Register
-            }
+            // a weapon model of each for each marksman: the trooper's lasgun mounts are shared by the squad, so runs 1 and 2 had one las-fusil
+            // and one aimed shot for the three of them. The vanilla Eliminators' las-fusil mount is not shared either [V dump].
+            OwnMounts(model, Trooper, WpnLasFusil, WpnAimedShot);
             ms[0].Model = model;
             ms[0].Amount = 3;
             ms.RemoveAt(1);                                               // ModelAmount is a class: RemoveAt is safe

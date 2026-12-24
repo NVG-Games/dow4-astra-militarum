@@ -13,6 +13,7 @@ using KingArt.BattleLib.Control.Commands;
 using KingArt.BattleLib.Data;
 using KingArt.BattleLib.Entities;
 using KingArt.BattleLib.Factions;
+using KingArt.BattleLib.Messages.Public;
 using KingArt.BattleLib.Production;
 using KingArt.BattleLib.Public.Upgrades;
 using KingArt.BattleLib.Resources;
@@ -65,6 +66,13 @@ namespace AstraMilitarum.Testing
         private static readonly Vector2D Battery2At = new Vector2D(-229.9677f, -117.8f);   // [I free]
         private static readonly Vector2D Battery3At = new Vector2D(-209.9677f, -137.8f);   // [I free]
         private static readonly Vector2D FortAt = new Vector2D(-103.7f, -33.3f);           // m22 ArmAt / m23 KnightAt
+        // the melta volley (R9): a squad in the base gate, where m26's Sharpshooters shoot, and a target 34 m in front of it (melta range
+        // 40). The line is free (map polygons: a stand within 6 m, a target within 8 m). Not closer: the Tarantula at (-240, -90) fires
+        // 65 m through the gate, 54 damage a second, and the volley's count must be the squad's alone (74 m to this spot)
+        private static readonly Vector2D VolleyStand = new Vector2D(-200f, -96f), VolleySpot = new Vector2D(-166f, -96f);
+        /// <summary>The target: the game's own dummy deff dread (Debug set: stationary, its weapons disabled, 5000 health, armour 6 [V data]),
+        /// else the dread without a gun.</summary>
+        private static readonly string[] VolleyTargets = { "unit_ork_deffdread_dummy", "unit_ork_deffdread_melee" };
 
         private static float _t, _nextKill, _nextScan, _nextLog;
         private static int _passed, _failed, _unexpected, _orkHqs = -1;
@@ -350,7 +358,10 @@ namespace AstraMilitarum.Testing
                     After(10.5f, ExecutionCooldown)),
                 On("R9 Special Weapons Squad spawned", When(() => !IgContent.SwsReady || (_sws = FirstUnit(IgContent.SpecialWeapons)) >= 0),
                     Happened(() => IgContent.SwsReady, "the Special Weapons Squad", () => _sws >= 0, "a Special Weapons Squad spawned"),
-                    After(1f, SwsSpawned)),
+                    After(1f, SwsSpawned),
+                    Do(VolleySpawn),
+                    Retry(0f, VolleyRun, every: 0f, tries: 200),   // ends by its own limits (VolleyWait, MaxVolleys)
+                    Do(VolleyCheck)),
                 On("R10 Tactica Control finished", When(() => Finished(_tactica)),
                     Happened(() => true, "", () => Finished(_tactica), "Tactica Control finished"),
                     After(GateDelay, TacticaGates),
@@ -643,15 +654,18 @@ namespace AstraMilitarum.Testing
             {
                 string id = IgContent.WeaponSource(w);
                 UpgradeSimulationData u = null;
-                int n = -1;
+                string swap = null;
                 if (AbstractSimulationData<UpgradeSimulationData>.TryGetEntry(id, out u) && u?.UpgradeEffects != null)
-                    for (int i = 0; i < u.UpgradeEffects.Length && n < 0; i++)
+                    for (int i = 0; i < u.UpgradeEffects.Length && swap == null; i++)
                     {
                         var rm = u.UpgradeEffects[i]?.TryCast<KingArt.BattleLib.Data.Actions.ReplaceModelInUnitActionConfigSimulationData>();
-                        if (rm != null) n = rm.AffectedModelIdentifiers?.Count ?? 0;
+                        if (rm != null) swap = $"{rm.ReplacementModelIdentifier}, {rm.AffectedModelIdentifiers?.Count ?? 0} replaceable models";
                     }
-                Read(id + " replaceable models", n.ToString(), "0");
+                Read(id + " swaps in", swap ?? "-", IgContent.CarrierSource(w) + ", 0 replaceable models");
             }
+            // only our model clones give each man a weapon: the vanilla squads (campaign, Last Stand) keep their shared one
+            foreach (var w in IgContent.OwnCarriers)
+                Read($"{IgContent.CarrierSource(w)} mount of wpn_imp_guardsman_{w}", IgContent.MountShare(IgContent.CarrierSource(w), "wpn_imp_guardsman_" + w), "shared");
             return sb.ToString();
         }
 
@@ -845,9 +859,11 @@ namespace AstraMilitarum.Testing
             string melta = IgContent.SwsCloned ? IgContent.MdlSwsMelta : IgContent.MeltaModel;
             Expect(members.Count == 6 && Count(members, IgContent.Trooper) == 2 && Count(members, IgContent.SergeantModel) == 1 && Count(members, melta) == 3,
                 $"Special Weapons Squad #{_sws} members [{string.Join(", ", members)}] (expected 2 lasguns, 1 sergeant, 3 x {melta})");
+            // one melta weapon model per man: its damage is per shot, so one that the squad shares hits once for all three (runs up to m24b)
             var weapons = Weapons(_sws);
+            int meltas = Count(weapons, IgContent.WpnSwsMelta);
             if (IgContent.SwsCloned)
-                Expect(weapons.Contains(IgContent.WpnSwsMelta) && !weapons.Contains("wpn_imp_guardsman_meltagun"), $"Special Weapons Squad #{_sws} weapons [{string.Join(", ", weapons)}]");
+                Expect(meltas == 3 && !weapons.Contains("wpn_imp_guardsman_meltagun"), $"Special Weapons Squad #{_sws} weapons [{string.Join(", ", weapons)}]: {meltas} meltaguns (expected 3, one per carrier)");
             else Log.LogInfo($"[M24] Special Weapons Squad #{_sws} weapons [{string.Join(", ", weapons)}] (vanilla models)");
             bool known = Stats(_sws, out float armour, out float health);
             float hp = SquadHp(6, 45f, 270f);
@@ -859,6 +875,98 @@ namespace AstraMilitarum.Testing
             }
             Expect(Slots(_sws).Count == 0, $"Special Weapons Squad #{_sws}: {Slots(_sws).Count} upgrade slots (expected none)");
             ShotAt(Pos(_sws), 0.3f, "Special Weapons Squad");
+        }
+
+        // ---- R9: a volley of three meltaguns -------------------------------------------------------------------
+
+        // Three carriers must do three times the damage of one: 240 a volley, 80 when they share the weapon. Measured on the target's
+        // health, volley by volley. The three fire in step (no random part in the burst [V data]), so the first one usually tells. A man
+        // who is being shoved in that tick loses his shot (SetPuppetAttackTarget 0078E600 leaves him out [V 7153]), so the best of three
+        // volleys counts; a shared weapon never does more than one hit in any of them. The squad's three lasguns add less than 5 a volley.
+        /// <summary>A volley in ticks, from its first hit on: less than half of the break after it (3 s, 49 ticks).</summary>
+        private const int OneVolley = 24, MaxVolleys = 3;
+        /// <summary>Seconds from the spawn request: both units on the field, the last volley begun.</summary>
+        private const float VolleyFound = 6f, VolleyWait = 12f;
+        private static bool _volleyOpen;
+        private static string _volleyUnit, _volleySkip;
+        private static List<int> _volleySquads, _volleyDreads;
+        private static int _volleySquad, _volleyTarget, _volleyTick, _volleyFrom, _volleys;
+        private static float _volleyAt, _volleyHp, _volleyLoss, _volleyBest, _volleyFirst;
+
+        private static void VolleySpawn()
+        {
+            if (!Needs(IgContent.SwsCloned, "the melta volley (the squad runs on the vanilla models)")) return;
+            _volleyUnit = Array.Find(VolleyTargets, id => { UnitSimulationData u = null; return AbstractSimulationData<UnitSimulationData>.TryGetEntry(id, out u) && u != null; });
+            _volleySquad = _volleyTarget = _volleyTick = _volleyFrom = -1;
+            _volleys = 0;
+            _volleyBest = 0f;
+            _volleySkip = _volleyUnit == null ? $"none of [{string.Join(", ", VolleyTargets)}] is registered" : null;
+            if (_volleySkip != null) return;
+            _volleySquads = Units(IgContent.SpecialWeapons);
+            _volleyDreads = Units(_volleyUnit, Enemy);
+            _volleyAt = _t;
+            _volleyOpen = true;   // KillRaiders leaves the target alone
+            // a second squad, spawned in place: the trained one stands behind a wall of the base, 40 m away. It must face the target: the
+            // meltas shoot 70 degrees to each side (AttackConeAngle 140), and the direction is in radians from (0, -1) (FromRadian 03C5DC10)
+            Battle.Instance.RequestSpawnUnit(IgContent.SpecialWeapons, (BattleSlotId)Slot, -1, VolleyStand, (float)(Math.PI / 2), 0f, EntitySpawnedSource.Debug, 1f);
+            Battle.Instance.RequestSpawnUnit(_volleyUnit, (BattleSlotId)Enemy, -1, VolleySpot, 0f, 0f, EntitySpawnedSource.Debug, 1f);
+            Log.LogInfo($"[M24] volley: spawning {IgContent.SpecialWeapons} at ({VolleyStand.X:F0}, {VolleyStand.Y:F0}) and {_volleyUnit} for slot {Enemy} at ({VolleySpot.X:F0}, {VolleySpot.Y:F0})");
+        }
+
+        private static int Newcomer(List<int> now, List<int> before)
+        {
+            int i = now.FindIndex(u => !before.Contains(u));
+            return i < 0 ? -1 : now[i];
+        }
+
+        /// <summary>One sample of the target's health (every step, 0.2 s); true when the loss can be judged or never will be.</summary>
+        private static bool VolleyRun()
+        {
+            if (_volleySkip != null) return true;
+            if (_volleySquad < 0) _volleySquad = Newcomer(Units(IgContent.SpecialWeapons), _volleySquads);
+            if (_volleyTarget < 0) _volleyTarget = Newcomer(Units(_volleyUnit, Enemy), _volleyDreads);
+            float hp = Hp(_volleyTarget);
+            if (_volleySquad < 0 || hp < 0f)
+            {
+                if (_volleyTick < 0 && _t - _volleyAt <= VolleyFound) return false;   // spawned a few ticks after the request
+                _volleySkip = $"squad #{_volleySquad} and target #{_volleyTarget} on the field (health {hp:F0})";
+                return true;
+            }
+            int tick = Battle.Instance.CurrentTick, gap = _volleyTick < 0 ? 0 : tick - _volleyTick;
+            float drop = _volleyTick < 0 ? 0f : _volleyHp - hp;
+            _volleyTick = tick;
+            _volleyHp = hp;
+            if (gap > OneVolley || (_volleyFrom >= 0 && tick - _volleyFrom > OneVolley)) _volleyFrom = -1;   // over, or a long frame may hide some of it
+            if (gap <= OneVolley && _volleyFrom >= 0) _volleyLoss += drop;
+            else if (gap <= OneVolley && drop >= 60f)   // the first hit of a volley
+            {
+                if (++_volleys == 1) _volleyFirst = _t - _volleyAt;
+                _volleyFrom = tick;
+                _volleyLoss = drop;
+            }
+            if (_volleyFrom >= 0) _volleyBest = Math.Max(_volleyBest, _volleyLoss);
+            if (_volleyBest >= 2.5f * MeltaShot) return true;
+            if (_volleyFrom >= 0 || (_volleys < MaxVolleys && _t - _volleyAt <= VolleyWait)) return false;
+            if (_volleys == 0)
+                _volleySkip = $"a melta hit on the target within {VolleyWait:F0} s: squad #{_volleySquad} and target #{_volleyTarget} {Dist(Pos(_volleySquad), Pos(_volleyTarget) ?? default):F0} m apart, health {hp:F0}";
+            return true;
+        }
+
+        /// <summary>What one meltagun takes off the target a shot: its armour (6) is below the AP (10).</summary>
+        private static float MeltaShot => WeaponSim(IgContent.WpnSwsMelta)?._damage ?? 80f;
+
+        private static void VolleyCheck()
+        {
+            _volleyOpen = false;
+            if (_volleySkip != null) Expect(false, "melta volley, precondition (test setup): " + _volleySkip);
+            else
+            {
+                float times = _volleyBest / MeltaShot;
+                Expect(times >= 2.5f && times <= 3.5f, $"three meltaguns do three times the damage of one: {_volleyBest:F0} off the target in the best of {_volleys} volley(s), {times:F1} x the {MeltaShot:F0} of one " +
+                       $"(shared by the squad: 1.0 x); squad #{_volleySquad} with {Count(Weapons(_volleySquad), IgContent.WpnSwsMelta)} meltaguns, first hit {_volleyFirst:F1} s after the spawn");
+            }
+            // the later rows find the field as before
+            foreach (int u in new[] { _volleyTarget, _volleySquad }) if (UnitOf(u) != null) Battle.Instance.RequestKillEntity(EntityType.Unit, u);
         }
 
         private static void KasrkinSpawned()
@@ -1144,7 +1252,7 @@ namespace AstraMilitarum.Testing
             var installed = EquipmentInstalled(_kasrkin);
             Expect(installed.SetEquals(new[] { _plasmaUpgrade }), $"Kasrkin #{_kasrkin} equipment [{string.Join(", ", installed)}] (expected {_plasmaUpgrade})");
             var members = Members(_kasrkin);
-            string special = "imp_guardsman_" + _plasmaUpgrade.Replace("upg_imp_guardsman_", "").Replace("_skm", "");
+            string special = IgContent.Carrier(_plasmaUpgrade.Replace("upg_imp_guardsman_", "").Replace("_skm", ""));
             string trooper = IgContent.KasrkinCloned ? IgContent.MdlKasrkin : IgContent.Trooper;
             string sgt = IgContent.KasrkinCloned ? IgContent.MdlKasrkinSgt : IgContent.SergeantModel;
             Expect(Count(members, special) == 1 && Count(members, sgt) == 1 && Count(members, trooper) == 8,
@@ -1599,6 +1707,15 @@ namespace AstraMilitarum.Testing
             return combat.GetCurrentHealth(m, UnitAttachmentTargeting.Both);
         }
 
+        /// <summary>A unit's health from its damage model, -1 when gone; for the readings of every step (m26's): Health() clears and fills a
+        /// scratch list of the CombatSystem that the simulation thread uses too.</summary>
+        private static float Hp(int unit)
+        {
+            if (unit < 0 || UnitOf(unit) == null) return -1f;
+            DamageModelId m = DamageModelId.Invalid;
+            return Battle.CombatSystem.TryGetDamageModelId(unit, out m) ? Battle.CombatSystem.GetDamageModel(m)?.CurrentHealth ?? -1f : -1f;
+        }
+
         private static int FirstMember(int unit)
         {
             var u = UnitOf(unit);
@@ -2025,6 +2142,7 @@ namespace AstraMilitarum.Testing
             {
                 var p = Pos(u);
                 if (!p.HasValue || !bases.Exists(b => Dist(p, b) <= RaidRadius)) continue;
+                if (_volleyOpen && UnitOf(u)?.Identifier == _volleyUnit) continue;   // the target of the melta volley
                 kill.Add(u);
                 names.Append($" #{u}");
             }

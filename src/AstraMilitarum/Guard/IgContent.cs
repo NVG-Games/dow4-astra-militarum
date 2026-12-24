@@ -304,7 +304,7 @@ namespace AstraMilitarum.Guard
                                   (tiers == null ? "" : $"; tiers: {TacticaControl} ({ResArmoured}), {MechCommand} ({Sentinel}, " +
                                    $"{(SentinelCloned ? "vehicle clone" : "vanilla vehicle")}), {ArmCommand} ({RogalDorn}, limit {DornLimit}), " +
                                    $"barracks research {(BarracksHostsResearch ? $"{ResFlak}, {ResDrill}" : "none")}") +
-                                  $"; squads {Cadians}, {ShockTroops} (wargear {(WargearReady ? "in" : "none")}, Commander equipment {(CommanderWargearReady ? "in" : "none")})" +
+                                  $"; squads {Cadians}, {ShockTroops} (wargear {(WargearReady ? $"in, a weapon for each carrier [{string.Join(", ", _carrierClones)}]" : "none")}, Commander equipment {(CommanderWargearReady ? "in" : "none")})" +
                                   (tiers == null ? "" : SentinelSwapReady ? ", Sentinel weapon swap (missile, plasma cannon)" : ", no Sentinel weapon swap") +
                                   $"; stratagems: {Stratagems.Count} [{string.Join(", ", Stratagems)}]" + SafeM24Summary() + SafeM25Summary() + SafeM26Summary());
             // everything is registered by now: a throwing check must not take the faction away
