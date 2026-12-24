@@ -19,7 +19,9 @@ using KingArt.BattleLib.Resources;
 using KingArt.BattleLib.Stratagem;
 using KingArt.BattleLib.Systems;
 using KingArt.BattleLib.Upgrades;
+using KingArt.Input.InputModes;
 using KingArt.UI.DataBindingItems.InGameHud;
+using KingArt.UI.DataBindingItems.InGameHud.Construction;
 using Vectrics;
 using AstraMilitarum.Guard;
 using IlList = Il2CppSystem.Collections.Generic.List<int>;
@@ -90,6 +92,7 @@ namespace AstraMilitarum.Testing
         // row state
         private static float _hp0, _plasmaAt = -1, _killAt = -1, _medicH0, _medicH1, _flakStartedAt = -1;
         private static int _buffs0, _members0, _batteryKilled = -1, _fortBuilt0 = -1;
+        private static ConstructionPlacementInputMode _placement;
         private static (int Unit, int Member) _squadBuffs0;
         private static bool _fortGate0, _medicHit;
         private static string _plasmaUpgrade;
@@ -376,9 +379,11 @@ namespace AstraMilitarum.Testing
                     Do(BatteryFinished)),
                 Row(0f, "R18 battery limit",
                     Do(() => { if (Needs(IgContent.BatteryReady && _battery1 >= 0, "the Field Ordnance Battery")) SelectEnginseer(); }),
-                    After(1f, () => { Snapshot(); Quiet(5f); Construct(IgContent.ConBattery, Battery2At, false); }),
-                    After(1.5f, () => Construct(IgContent.ConBattery, Battery3At, true)),
-                    After(GateDelay + 0.5f, LimitCheck),
+                    After(1f, () => { Snapshot(); Quiet(6f); Construct(IgContent.ConBattery, Battery2At, false); }),
+                    After(1f, OpenBatteryPlacement),
+                    After(0.5f, () => Construct(IgContent.ConBattery, Battery3At, true)),
+                    After(GateDelay + 0.5f, ClickPastTheLimit),
+                    After(0.5f, () => { PlacementEnded(); LimitCheck(); }),
                     Retry(1f, () => Structures(IgContent.BatteryBuilt).Count <= 2 || _t >= _killAt + 3f),
                     After(GateDelay, LimitAfterKill)),
                 Row(0f, "R19 command points", Do(() => { _cpBefore = Cp(); Log.LogInfo("[M24] adding 80 command points"); Cheats.AddResource(ResourceType.CommandPoints, 80f); }),
@@ -1191,6 +1196,45 @@ namespace AstraMilitarum.Testing
             var g = ConGate(IgContent.ConBattery);
             Expect(g.Count == 2 && g.Parts[0] && g.Parts[1], $"battery gates with one battery: {g.Text}");
             ShotAt(Pos(_battery1), float.NaN, "battery finished");
+        }
+
+        /// <summary>The battery's card, clicked with two of three batteries placed: the placement mode opens and stays open while
+        /// the third one is ordered, as it does for a player who holds the queue key.</summary>
+        private static void OpenBatteryPlacement()
+        {
+            _placement = null;
+            var items = Hud()?.Construction?.ConstructionItems;
+            for (int i = 0; items != null && i < items.Count && _placement == null; i++)
+            {
+                var card = items[i]?.TryCast<ConstructionItemViewModel>();
+                if (card?.Identifier != IgContent.ConBattery) continue;
+                card.OnClick();
+                _placement = card._constructionPlacementInputMode;
+            }
+            Expect(_placement != null && _placement.Active, "the battery's card opens the placement mode with two batteries placed");
+        }
+
+        /// <summary>The click after that (IgHud.PlacementLimit): refused, the placement ends. Without the hook a fourth battery
+        /// would be placed where the cursor is. Over the HUD or the minimap the game ignores the click, hook or not.</summary>
+        private static void ClickPastTheLimit()
+        {
+            if (_placement == null) return;
+            if (_placement.IsOverMiniMap() || _placement.PickingSystem?.OverUI != false)
+            {
+                Log.LogInfo("[M24] not judged: the placement click at the limit (the cursor is over the HUD)");
+                _placement.CancelBuildingPlacement(false, false);
+                return;
+            }
+            int before = IgHud.PlacementLimit.Cancelled;
+            _placement._placementButtonPressed = true;   // the press; the release places
+            _placement.LeftMouseButton(false, false);
+            Expect(IgHud.PlacementLimit.Cancelled == before + 1, "a placement click past the battery limit is refused");
+        }
+
+        private static void PlacementEnded()
+        {
+            if (_placement != null) Expect(!_placement.Active, "the placement mode ended after the click");   // LimitCheck: still 3 batteries
+            _placement = null;
         }
 
         private static void LimitCheck()
