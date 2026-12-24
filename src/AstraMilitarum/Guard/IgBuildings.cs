@@ -117,17 +117,21 @@ namespace AstraMilitarum.Guard
 
         // ---- buildings ----------------------------------------------------------------------------------------
 
-        /// <summary>Infantry Command: the Space Marine barracks building Cadians and Shock Troops.</summary>
-        private static StructureData BuildBarracks()
+        /// <summary>The barracks offers the M2.2 research (false: none, as in M2.1).</summary>
+        internal static bool BarracksHostsResearch { get; private set; }
+
+        /// <summary>Infantry Command: the Space Marine barracks building Cadians and Shock Troops, researching Flak
+        /// Armour and Drill Sergeants when M2.2 is in (both null: no research).</summary>
+        private static StructureData BuildBarracks(ResearchData flak, ResearchData drill)
         {
             const string src = "bdg_spm_production1_s1";
             var s = GuardStructure(src, Barracks, "UnitCardSpriteAtlas$$Icon_con_spm_production1_s1");
             BuilderPhases(s, src);
             Phase<FinishedStructurePhaseData>(s, 2)._simulationData._maxHealth = 2000;  // [P] vanilla 1500
-            // the Space Marine research, upgrade, unit options and the Thunderhawk delivery go
-            RemoveAll(s.UnitySystemData, i => i?.TryCast<ResearchOptionData>() != null || i?.TryCast<UpgradeSlotsData>() != null
-                                             || i?.TryCast<UnitBuildOptionData>() != null
+            // the Space Marine upgrade, unit options and the Thunderhawk delivery go; research see below
+            RemoveAll(s.UnitySystemData, i => i?.TryCast<UpgradeSlotsData>() != null || i?.TryCast<UnitBuildOptionData>() != null
                                              || i?.TryCast<Code.Data.Systems.ProductionThunderhawkDeliveryData>() != null);
+            BarracksHostsResearch = HostResearch(s, src, flak, drill);
             // the Forward Command's options carry no conditions and no skirmish overrides
             var cadians = UnitOption("bdg_imp_production1_s1", Cadians);
             cadians.SimulationData._buildTime = 12f;  // [P]
@@ -136,6 +140,38 @@ namespace AstraMilitarum.Guard
             s.UnitySystemData.Add(cadians);
             s.UnitySystemData.Add(shock);
             return s;
+        }
+
+        /// <summary>
+        /// Keeps the barracks source's options for the two Space Marine research the Guard clones come from (it hosts
+        /// both in vanilla), pointed at the clones and without the Space Marine upgrade condition; every other Space
+        /// Marine research goes (Visible in the template whitelist, and nothing filters research by faction). A changed
+        /// source is logged, not thrown: the barracks then hosts nothing and the clones stay unused.
+        /// </summary>
+        private static bool HostResearch(StructureData s, string src, ResearchData flak, ResearchData drill)
+        {
+            ResearchOptionData optFlak = null, optDrill = null;
+            if (flak != null && drill != null)
+            {
+                optFlak = Find<ResearchOptionData>(s.UnitySystemData, o => o.Research?._identifier == "res_spm_startingunits_armor_1");
+                optDrill = Find<ResearchOptionData>(s.UnitySystemData, o => o.Research?._identifier == "res_spm_productionspeed_prod1");
+                if (optFlak == null || optDrill == null)
+                {
+                    Plugin.Logger.LogError($"{src} no longer offers res_spm_startingunits_armor_1 and res_spm_productionspeed_prod1; the Guard barracks researches nothing");
+                    optFlak = optDrill = null;
+                }
+            }
+            RemoveAll(s.UnitySystemData, i =>
+            {
+                var r = i?.TryCast<ResearchOptionData>();
+                return r != null && (optFlak == null || (r.Pointer != optFlak.Pointer && r.Pointer != optDrill.Pointer));
+            });
+            if (optFlak == null) return false;
+            optFlak.Research = flak;
+            optFlak.Conditions?._list?.Clear();   // had none
+            optDrill.Research = drill;
+            optDrill.Conditions?._list?.Clear();  // drops HasUpgrade upg_spm_production1_upgrade1 (no such upgrade here)
+            return true;
         }
 
         /// <summary>Tarantula turret: the Space Marine small turret, without its Space Marine twin-lascannon upgrade.</summary>
@@ -214,6 +250,8 @@ namespace AstraMilitarum.Guard
         private static UnitData BuildEnginseer(params ConstructionOptionData[] options)
         {
             const string src = "unit_adm_datasmith_standard_default";
+            // the build panel has 10 fixed slots (AbstractConstructionModel.get_SlotCount 0xA8F4C0); more are dropped
+            Check(options.Length <= 10, $"{options.Length} construction options; the build panel shows 10");
             var e = Copy<UnitData>(src, Enginseer);
             e.SimulationData.Faction = F.ImperialGuard;
 
@@ -245,7 +283,14 @@ namespace AstraMilitarum.Guard
 
             var ui = Find<UIEntityData>(e.UnitySystemData);
             ShowTextOf(ui, Find<UIEntityData>(Get<UnitData>(src).UnitySystemData), src);
-            if (ui != null) ui.AttachAbility = null;  // attaches to a Kastelan robot
+            if (ui != null)
+            {
+                ui.AttachAbility = null;  // attaches to a Kastelan robot
+                // the datasmith's name and description talk about Kastelan robots: own keys (IgText); the role
+                // ("Utility Infantry") stays. A deliberate dependency of this M2.1 unit on IgText, tiers or not: if
+                // IgText cannot reach the text table, the Enginseer shows raw keys (logged), like the M2.2 objects
+                OwnText(ui, Enginseer);
+            }
 
             // no spawnlord tags: the starting builder comes from the plugin's FindAvailableUnits branch, which only acts
             // in a Guard skirmish (campaign scenarios also ask for Set_StarterBuilderUnit)
@@ -284,6 +329,7 @@ namespace AstraMilitarum.Guard
             UnitSimulationData u = null;
             if (!AbstractSimulationData<UnitSimulationData>.TryGetEntry(Enginseer, out u) || u == null) problems.Add(Enginseer + " not registered");
             else if (u.Faction != F.ImperialGuard) problems.Add($"{Enginseer}: faction {u.Faction}");
+            if (TiersReady) SelfTestTiers(problems);
             if (problems.Count == 0) Plugin.Logger.LogInfo("Imperial Guard content self-test OK");
             else Plugin.Logger.LogError("Imperial Guard content self-test: " + string.Join("; ", problems));
         }
