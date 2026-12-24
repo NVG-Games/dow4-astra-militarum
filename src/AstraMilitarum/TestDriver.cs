@@ -59,7 +59,7 @@ namespace AstraMilitarum
         /// <summary>Screenshots a plan asks for (m23): the camera goes to sim (X, Y) with the zoom (nan = keep), the shot
         /// follows 1.5 s later, one at a time.</summary>
         private static readonly Queue<(float X, float Y, float Zoom, string What)> PlanShots = new Queue<(float, float, float, string)>();
-        private static float _planShotAt = -1;
+        private static float _planShotAt = -1, _aimedAt = -1;  // _aimedAt: when the configured schedule last moved the camera
         private static int _planShot;
         internal static void ShotAt(float x, float y, float zoom, string what) => PlanShots.Enqueue((x, y, zoom, what));
 
@@ -196,6 +196,7 @@ namespace AstraMilitarum
         private static void AbortPlan(string why)
         {
             if (Plan == "m22") Testing.M22Test.Abort(why);
+            if (Plan == "m23") Testing.M23Test.Abort(why);
         }
 
         private static void Step(float now)
@@ -354,27 +355,34 @@ namespace AstraMilitarum
                             Testing.Cheats.KillAllStructures(2);
                         }
                     }
-                    // screenshots a plan asked for: aim, then shoot 1.5 s later (sim (X, Y) = Unity (x, -z), as below)
-                    if (_planShotAt < 0 && PlanShots.Count > 0 && cam != null)
+                    // screenshots a plan asked for: aim, then shoot 1.5 s later (sim (X, Y) = Unity (x, -z), as below). There is one
+                    // camera: whoever aims it keeps it until its picture is taken (at the end of that frame), the other kind waits
+                    if (_planShotAt >= 0)
                     {
-                        var s = PlanShots.Peek();
-                        cam.FocusOnPosition(new Vector3(s.X, 0f, -s.Y), true);
-                        if (!float.IsNaN(s.Zoom)) cam.LerpToZoom(s.Zoom, 0f, null, true);
-                        _planShotAt = now + 1.5f;
-                    }
-                    else if (_planShotAt >= 0 && now >= _planShotAt)
-                    {
+                        if (now < _planShotAt) return;
                         var s = PlanShots.Dequeue();
                         _planShotAt = -1;
                         Plugin.Logger.LogInfo($"Test driver: plan screenshot {_planShot} '{s.What}'");
                         Shot(200 + _planShot++);
                         _lastShotAt = now;
+                        return;
+                    }
+                    // the configured schedule aims shot 0 with the one-time focus below, every shot with its own zoom and target
+                    bool held = _shot < ShotDelays.Length && (_zoomed == _shot || (_focused && _shot == 0));
+                    if (PlanShots.Count > 0 && cam != null && !held)
+                    {
+                        var s = PlanShots.Peek();
+                        cam.FocusOnPosition(new Vector3(s.X, 0f, -s.Y), true);
+                        if (!float.IsNaN(s.Zoom)) cam.LerpToZoom(s.Zoom, 0f, null, true);
+                        _planShotAt = now + 1.5f;
+                        return;
                     }
                     // focus shortly before the first screenshot: scenario intro timelines own the camera until then
                     float focusAt = Math.Max(1f, (ShotDelays.Length > 0 ? ShotDelays[0] : 4f) - 3f);
                     if (!_focused && t > focusAt && !float.IsNaN(FocusX) && !float.IsNaN(FocusY) && cam != null)
                     {
                         _focused = true;
+                        _aimedAt = now;
                         // simulation (X, Y) is Unity (x = X, z = -Y), as the game's own Vector2DUtil.ToVector3 converts it
                         var before = cam.GetPosition();
                         cam.FocusOnPosition(new Vector3(FocusX, 0f, -FocusY), true);
@@ -401,10 +409,11 @@ namespace AstraMilitarum
                                     Plugin.Logger.LogInfo($"Test driver: zoom {ShotZooms[_shot]} -> {cam.ZoomValue:F2}");
                                 }
                                 _zoomed = _shot;
+                                _aimedAt = now;
                             }
                             // no camera yet: try again next poll
                         }
-                        if (t >= ShotDelays[_shot])
+                        if (t >= ShotDelays[_shot] && now - _aimedAt >= 1.2f)  // an aim that waited for a plan's screenshot settles too
                         {
                             if (cam != null) Plugin.Logger.LogInfo($"Test driver: camera at {cam.GetPosition()} zoom {cam.ZoomValue:F2}");
                             if (_zoomed < _shot) Plugin.Logger.LogWarning("Test driver: no camera to zoom before this screenshot");

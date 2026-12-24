@@ -76,6 +76,7 @@ namespace AstraMilitarum.Testing
         private static int _beacons0, _buffs0;
         private static List<int> _shockBefore = new List<int>();
         private static bool _artillerySent, _airSent, _fortSent, _fteViaHud, _fteRetried, _sentinelReplaced;
+        private static float _fteClickedAt = -1;  // when the queued HUD click of For the Emperor! ran
 
         internal static void Step(float t)
         {
@@ -90,6 +91,9 @@ namespace AstraMilitarum.Testing
                     // the Ork AI's units would attack the base and the test units
                     if (t >= _nextKill) { _nextKill = t + 5f; KillRaiders(); }
                 }
+                // the hero chain's payment check before any row: after a long frame its quiet window is over too, and a row's
+                // purchase in the same poll would count as the hero's
+                if (_quietOwner == _heroChain) _heroChain?.Tick(t);
                 while (_row < _rows.Count && _rows[_row].Done) { _rowDoneAt = _rows[_row].DoneAt; _row++; }
                 if (_row < _rows.Count)
                 {
@@ -100,7 +104,7 @@ namespace AstraMilitarum.Testing
             }
             catch (Exception e)
             {
-                Log.LogError($"[M23] step failed: {e}");
+                Expect(false, $"the plan runs to its end (stopped at t={t:F0}s): {e}");
                 Finish();
             }
         }
@@ -116,6 +120,14 @@ namespace AstraMilitarum.Testing
             if (Done) return;
             Log.LogInfo($"[M23] done: {_passed} passed, {_failed} failed");
             Done = true;
+        }
+
+        /// <summary>Ends the plan from outside (TestDriver.AbortPlan); reads nothing of the battle.</summary>
+        internal static void Abort(string why)
+        {
+            if (Done) return;
+            Expect(false, why);
+            Finish();
         }
 
         /// <summary>False (and the rest of the row skipped, logged) when the part under test did not load.</summary>
@@ -231,7 +243,7 @@ namespace AstraMilitarum.Testing
             Row(70f, "Artillery Barrage", Do(ArtillerySend), After(1.5f, ArtilleryCheck)),
             Row(72f, "Artillery Barrage again", Do(ArtilleryAgain), After(1.5f, ArtilleryAgainCheck)),
             Row(74f, "Air Strike", Do(AirStrikeSend), After(1.5f, AirStrikeCheck)),
-            Row(77f, "the hero's stratagem", Do(HeroStratSend), After(1.5f, HeroStratCheck), After(1.5f, HeroStratCheck2)),
+            Row(77f, "the hero's stratagem", Do(HeroStratSend), Retry(1.5f, HeroStratCheck), After(1.5f, HeroStratCheck2)),
             Row(81f, "Grav-chute Drop", Do(DropSend), After(4f, DropCheck)),
             Row(87f, "Field Fortification", Do(FortSend), After(3f, FortCheck)),
             Row(92f, "the other hero's stratagem, forced", Do(AbsentSend), After(2f, AbsentCheck)),
@@ -390,7 +402,7 @@ namespace AstraMilitarum.Testing
                 var skills = module.Skills;
                 for (int i = 0; skills != null && i < skills.Count; i++) names.Add(skills[i]?.Identifier);
                 Expect(module.IsVisible && !module.HasWaaagh, $"stratagem bar visible {module.IsVisible}, Waaagh {module.HasWaaagh}");
-                Expect(names.Count == listed.Count && names.TrueForAll(listed.Contains), $"stratagem bar buttons [{string.Join(", ", names)}]");
+                Expect(SameSet(names, listed), $"stratagem bar buttons [{string.Join(", ", names)}] (expected the slot's stratagems, each once)");
                 string text = module.CommandPointDisplayText;
                 int n;
                 Expect(int.TryParse(text, out n) && Math.Abs(n - (int)Cp()) <= 1, $"CP counter '{text}' (simulation {Cp():F2})");
@@ -657,14 +669,20 @@ namespace AstraMilitarum.Testing
                 {
                     // the button path (StratagemSkillViewModel.Execute 00B483B0), as a click would run it
                     _fteViaHud = true;
+                    _fteClickedAt = -1;
                     Log.LogInfo($"[M23] For the Emperor! through the HUD button (interactable {skill.IsInteractable}, missing resources {skill.IsMissingResources}, locked {skill.IsLocked})");
                     TestDriver.RunInUi("For the Emperor! via the HUD button", () =>
                     {
+                        _fteClickedAt = _t;
                         try { skill.Execute(); }
                         catch (Exception e) { Log.LogError("[M23] HUD Execute threw: " + e); }
                     });
                 }
-                else Trigger(IgContent.StratForTheEmperor, null, Vector2D.Void);
+                else
+                {
+                    Expect(false, "the stratagem bar has a For the Emperor! button");
+                    Trigger(IgContent.StratForTheEmperor, null, Vector2D.Void);
+                }
             }
             else
             {
@@ -676,17 +694,18 @@ namespace AstraMilitarum.Testing
             }
         }
 
-        private static void HeroStratCheck()
+        private static bool HeroStratCheck()
         {
             if (_hero == IgContent.Commander)
             {
+                // the click runs in the next EventSystem.Update (after 5 s from ExecuteTasks): judged a second after it ran
+                if (_fteViaHud && (_fteClickedAt < 0 || _t < _fteClickedAt + 1f)) return false;
                 float d = Base.BaseCp - Cp();
                 int cost = Cost[IgContent.StratForTheEmperor];
-                if (Math.Abs(d - cost) <= 0.5f)
-                {
-                    Expect(true, $"For the Emperor! {(_fteViaHud ? "via HUD" : "via trigger")}: CP {-d:+0.0;-0.0;0.0} (expected -{cost})");
-                    return;
-                }
+                bool paid = Math.Abs(d - cost) <= 0.5f;
+                // a button that does nothing fails here; the direct trigger below then only tells whether the stratagem works
+                if (paid || _fteViaHud) Expect(paid, $"For the Emperor! {(_fteViaHud ? "via HUD" : "via trigger")}: CP {-d:+0.0;-0.0;0.0} (expected -{cost})");
+                if (paid) return true;
                 var skill = Skill(IgContent.StratForTheEmperor);
                 Log.LogInfo($"[M23] For the Emperor! {(_fteViaHud ? "via HUD" : "via trigger")} changed CP by {-d:+0.0;-0.0;0.0}; button interactable {skill?.IsInteractable}, " +
                             $"missing resources {skill?.IsMissingResources}, locked {skill?.IsLocked}; triggering directly");
@@ -694,7 +713,7 @@ namespace AstraMilitarum.Testing
                 Snapshot();
                 Quiet(2.0f);  // until the check has run
                 Trigger(IgContent.StratForTheEmperor, null, Vector2D.Void);
-                return;
+                return true;
             }
             var s = Strat(IgContent.StratVox);
             int enemies = Units(null, Enemy).Count;
@@ -702,6 +721,7 @@ namespace AstraMilitarum.Testing
             int b = Beacons();
             Expect(b >= _beacons0 + 1, $"Vox Intercept reveals: beacons {_beacons0} -> {b} ({enemies} enemy units)");
             _stopRow = true;
+            return true;
         }
 
         private static void HeroStratCheck2()
