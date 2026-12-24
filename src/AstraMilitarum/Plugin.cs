@@ -21,7 +21,7 @@ namespace AstraMilitarum
         public const string Guid = "nvg.dow4.astramilitarum";
         public const string Name = "Astra Militarum";
         public const string Version = "0.1.0";
-        /// <summary>The scenario test plans m21 to m26's build and target positions are for.</summary>
+        /// <summary>The scenario test plans m21 to m26's build and target positions are for (m27 finds its own places on any map).</summary>
         internal const string M21Scenario = "HiveCity_Manufactorum_HiveCity_Skirmish_2P_02_reduced10";
 
         /// <summary>
@@ -112,6 +112,23 @@ namespace AstraMilitarum
                 Guard.IgContent.TankCommanderHero = Config.Bind("General", "TankCommanderHero", true,
                     "The Tank Commander is a second Guard hero (revivable, hidden while he lives). Off: a limit-1 elite tank. " +
                     "Changing it invalidates saves that hold a Tank Commander. Restart the game after changing it.").Value;
+                // M2.7: the same
+                Guard.IgContent.GuardColours = Config.Bind("General", "GuardColours", true,
+                    "Guard buildings in Cadian colours. Off: the borrowed buildings keep their donor faction's colours. " +
+                    "Restart the game after changing it.").Value;
+                foreach (var (slot, key, standard, what) in new[]
+                         {
+                             (0, "GuardColourPrimary", "4A5532", "Main"), (1, "GuardColourSecondary", "9A8E74", "Second"), (2, "GuardColourTertiary", "231F20", "Trim"),
+                         })
+                {
+                    string value = Config.Bind("General", key, standard, what + " colour of the Guard's borrowed buildings, RRGGBB in hex. Restart the game after changing it.").Value;
+                    if (!Guard.IgContent.SetGuardColour(slot, value)) Log.LogWarning($"General.{key} = {value} is not a colour (RRGGBB); {standard} is used");
+                }
+                Guard.IgContent.MaelstromOn = Config.Bind("General", "Maelstrom", true,
+                    "The Guard can play the Maelstrom skirmish maps, with objective drops of its own. Off: the lobby does not offer it there; a saved " +
+                    "Maelstrom match of the Guard still loads. Restart the game after changing it.").Value;
+                Guard.IgContent.DefenceMapsOn = Config.Bind("General", "DefenceMaps", true,
+                    "The Guard can play two of the four Defence skirmish maps (Avenues of Steel and Chill Grave). Restart the game after changing it.").Value;
                 // online guards and match hooks first; the content is added only when all of them are in place
                 bool hooked = false;
                 try
@@ -197,27 +214,38 @@ namespace AstraMilitarum
                 "default hero, then the M2.5 checks (the Enginseer's panel and names, Bunker, Aegis Defence Line, mines, Forward Command, " +
                 "Valkyrie Landing Pad and its reserve; KillEnemyAtSeconds is ignored); it takes its own screenshots. m26: the same start with the lobby " +
                 "default hero, then the M2.6 checks (research, Sharpshooters, Tank Commander, Castigator, orders, Krak, Auspex skull; " +
-                "KillEnemyAtSeconds is ignored; with [General] TankCommanderHero = false only the tank rows); it takes its own screenshots. m21 to m26 use " +
+                "KillEnemyAtSeconds is ignored; with [General] TankCommanderHero = false only the tank rows); it takes its own screenshots. m27: the same start " +
+                "with the lobby default hero on any map the Guard can play, then the M2.7 checks (the buildings' colours, texts, icons, and what the map's match " +
+                "type adds: Maelstrom drops, Domination flags, Defence waves, allies); it takes its own screenshots and, on the map m21 to m26 use, wins the match at " +
+                "its end and goes on to the prologue in the same session, watched as by m27v. m27v: only reads, in both modes, without a Guard slot: a skirmish " +
+                "map as the lobby opens it, a campaign mission directly. m21 to m26 use " +
                 "positions for AutoStartScenario = " + M21Scenario + ". A plan stops when its battle ends.");
             var hero = Config.Bind("Test", "Hero", "",
                 "Guard hero picked in the lobby (unit_imp_commander_skm, unit_imp_veteran_skm or unit_imp_commissar_skm); empty = the " +
                 "lobby default (Commander), except plan m24, which picks unit_imp_commissar_skm when he loaded.");
-            var probeEvery = Config.Bind("Test", "ProbeEverySeconds", 15f, "Plans m1 and m21 to m26: log the battle state this often.");
+            var probeEvery = Config.Bind("Test", "ProbeEverySeconds", 15f, "Plans m1 and m21 to m27: log the battle state this often.");
             var killAt = Config.Bind("Test", "KillEnemyAtSeconds", -1f, "Plans m1 and m21 to m24: destroy slot 2's structures this many seconds after loading (-1 = never). " +
-                "Ignored by m25 and m26 (it would end the match).");
+                "Ignored by m25 to m27v (it would end the match).");
             var mineCap = Config.Bind("Test", "M25MineCap", 0,
                 "Plan m25 only: the mine cap for this session (0 = the mod's 8). 2 runs the m25 cap row (a third plant is refused).");
             var researchSeconds = Config.Bind("Test", "M26ResearchSeconds", 0,
                 "Plan m26 only: every M2.6 research item takes this many seconds in this session (0 = their own durations). 10 for the m26 run.");
+            var failScheme = Config.Bind("Test", "M27FailScheme", false,
+                "Plan m27 only: building the Guard's paint scheme fails in this session, to test that the buildings go back to their donors' colours.");
             if (string.IsNullOrWhiteSpace(scenario.Value) && string.IsNullOrWhiteSpace(shots.Value) && waitShots.Value <= 0) return;
             TestDriver.Plan = plan.Value.Trim().ToLowerInvariant();
             TestDriver.Hero = hero.Value.Trim();
             bool builds = TestDriver.Plan == "m21" || TestDriver.Plan == "m22" || TestDriver.Plan == "m23" || TestDriver.Plan == "m24" || TestDriver.Plan == "m25"
                           || TestDriver.Plan == "m26";
-            if ((TestDriver.Plan == "m1" || builds) && (string.IsNullOrWhiteSpace(scenario.Value) || ModeSetting.Value != Mode.AstraMilitarum))
+            if ((TestDriver.Plan == "m1" || TestDriver.Plan == "m27" || builds) && (string.IsNullOrWhiteSpace(scenario.Value) || ModeSetting.Value != Mode.AstraMilitarum))
             {
                 // the plan grants resources and queues units: never in a battle it did not start itself, or in Vanilla mode
                 Log.LogError($"[Test] Plan = {TestDriver.Plan} needs AutoStartScenario and Mode = AstraMilitarum; the plan is off for this session");
+                TestDriver.Plan = "";
+            }
+            else if (TestDriver.Plan == "m27v" && string.IsNullOrWhiteSpace(scenario.Value))
+            {
+                Log.LogError("[Test] Plan = m27v needs AutoStartScenario; the plan is off for this session");
                 TestDriver.Plan = "";
             }
             else if (builds && scenario.Value.Trim() != M21Scenario)
@@ -238,7 +266,7 @@ namespace AstraMilitarum
             }
             TestDriver.ProbeEvery = probeEvery.Value;
             TestDriver.KillAt = killAt.Value;
-            if ((TestDriver.Plan == "m25" || TestDriver.Plan == "m26") && killAt.Value >= 0)
+            if ((TestDriver.Plan == "m25" || TestDriver.Plan == "m26" || TestDriver.Plan.StartsWith("m27")) && killAt.Value >= 0)
             {
                 // KillAllStructures(2) destroys the Ork HQ and ends the match
                 Log.LogWarning($"[Test] KillEnemyAtSeconds ignored for {TestDriver.Plan} (it would end the match)");
@@ -255,6 +283,11 @@ namespace AstraMilitarum
             {
                 Guard.IgContent.M26ResearchSeconds = researchSeconds.Value;
                 Log.LogInfo($"[Test] M26ResearchSeconds: every M2.6 research item takes {researchSeconds.Value} s in this session");
+            }
+            if (TestDriver.Plan == "m27" && failScheme.Value)
+            {
+                Guard.IgContent.GuardScheme.FailForTest = true;
+                Log.LogInfo("[Test] M27FailScheme: the Guard scheme build will throw in this session");
             }
 
             TestDriver.Scenario = scenario.Value.Trim();

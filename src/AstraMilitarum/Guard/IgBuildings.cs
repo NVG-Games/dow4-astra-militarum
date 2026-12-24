@@ -69,14 +69,16 @@ namespace AstraMilitarum.Guard
             return phases != null && index < phases.Count ? phases[index]?.TryCast<T>() : null;
         }
 
-        /// <summary>A Guard copy of a vanilla structure: faction 5, the source's texts, and no spawnlord tags (it must
-        /// never join a vanilla spawn-by-tag pool) unless they describe what it is (capture points keep
+        /// <summary>A Guard copy of a vanilla structure: faction 5, its painter archetype too (M2.7, IgPainter), the source's texts, and no
+        /// spawnlord tags (it must never join a vanilla spawn-by-tag pool) unless they describe what it is (capture points keep
         /// TypeStructure_CapturePoint). A null card keeps the source's. M2.5 (D16): nothing is written to a UIEntityData the
         /// copy still shares with its source (Instantiate may keep a [SerializeReference] object shared); such an object is
         /// remembered in VanillaUis, so OwnText and OwnNameOnly refuse it too.</summary>
         private static StructureData GuardStructure(string sourceId, string id, string card, bool keepSpawnTags = false)
         {
             var s = Copy<StructureData>(sourceId, id);
+            GuardStructureIds.Add(id);
+            GuardPaint(s, sourceId);   // M2.7: Guard colours; before the early return below. Never throws
             s.SimulationData.Faction = F.ImperialGuard;
             if (!keepSpawnTags) s.SpawnlordTags = new Il2CppReferenceArray<TypeReference>(0);
             var ui = Find<UIEntityData>(s.UnitySystemData);
@@ -114,11 +116,11 @@ namespace AstraMilitarum.Guard
             "bdg_spm_listeningpost_s1", "bdg_spm_listeningpost_s2", "bdg_spm_listeningpost_s3", "bdg_adm_shieldsmall_s1",
             "bdg_ork_cover_s1", "bdg_spm_redeployment_s1", "bdg_spm_turretlarge_base_s1", "bdg_spm_turretlarge_heavyflamer_s1",
         };
-        /// <summary>The other structure donors of the Guard (M2.2, M2.4); printed only.</summary>
+        /// <summary>The other structure donors of the Guard (M2.2 to M2.4); printed only.</summary>
         private static readonly string[] UiDonorsAll =
         {
             "bdg_spm_researchcenter_s1", "bdg_spm_production2_s1", "bdg_spm_production3_s1", "bdg_imp_ordnance_bombast_s1",
-            "bdg_spm_powernode_open_s1", "bdg_spm_powernode_edge_s1", "bdg_spm_powernode_corner_s1",
+            "bdg_spm_powernode_open_s1", "bdg_spm_powernode_edge_s1", "bdg_spm_powernode_corner_s1", "bdg_adm_production4_s1",
         };
 
         /// <summary>A print of every donor's UIEntityData, taken at the top of Inject and again in SelfTestNames: a change means

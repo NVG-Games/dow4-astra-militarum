@@ -215,6 +215,21 @@ namespace AstraMilitarum.Guard
             (IgContent.MineCbd + "_description", Lines("Explodes when an enemy comes close", "Invisible at a distance"),
                 Lines("Взрывается, когда рядом оказывается противник.", "Невидима на расстоянии.")),
             (LimitOneKey, "Build limit: 1", "Лимит строительства: 1"),
+
+            // M2.7. Vanilla texts that named what the Guard does not have: "Good versus Orks" (the heroes' Ork War Veteran slot is
+            // removed), Space Marine guns, the "Drop Keep". The Commander's description depends on his equipment slot: AllEntries
+            (IgContent.Veteran + "_description", Lines("Effective at range", "Empowers allied units"),
+                Lines("Хорошо показывает себя в дальнем бою.", "Усиливает союзные боевые единицы.")),
+            ("bdg_imp_listeningpost_s2_description",
+                Lines("Provides Requisition", "Prevents enemy capture", "Armed with a heavy gun turret"),
+                Lines("Производит снабжение.", "Защищает от захвата врагом.", "Имеет тяжелую орудийную турель.")),
+            ("bdg_imp_listeningpost_s3_description",
+                Lines("Provides Requisition", "Prevents enemy capture", "Armed with an upgraded heavy gun turret"),
+                Lines("Производит снабжение.", "Защищает от захвата врагом.", "Имеет улучшенную тяжелую орудийную турель.")),
+            (IgContent.KnightDrop + "_name", "Knight Drop", "Высадка рыцаря"),
+            // the floating text over a Maelstrom crate when it is taken: the one drop text the game builds from the config's id instead of its
+            // text stem (ResourceDropzoneDrop.OnCollected 0319F780). The words of the four vanilla keys
+            (IgContent.DropzoneTaken, "Objective Secured!", "Цель выполнена!"),
         };
 
         /// <summary>The Forward Command's description: its third line only when it counts as a headquarters (D4).</summary>
@@ -253,15 +268,30 @@ namespace AstraMilitarum.Guard
             return Lines(l.ToArray());
         }
 
-        /// <summary>The static Entries plus the state-dependent ones (the Forward Command's, the barracks' and the Kasrkin's
-        /// descriptions, the mine limit line), built when they are read: after Plugin.Load has set the switches, and at a
-        /// match start after Inject has settled BarracksHostsResearch, KasrkinCloned and KasrkinSlots.</summary>
+        /// <summary>The Commander's description (M2.7): the third line only when he has his equipment slot (the M2.3 wargear can
+        /// fail).</summary>
+        private static string CommanderDescription(bool ru)
+        {
+            var l = new List<string>
+            {
+                ru ? "Хорошо показывает себя в ближнем бою." : "Effective in melee",
+                ru ? "Усиливает союзные боевые единицы." : "Empowers allied units",
+            };
+            if (IgContent.CommanderWargearReady)
+                l.Add(ru ? "Может взять артиллерийский удар или перегрузку плазмомета." : "Can take an Artillery Strike or a Plasma Supercharge");
+            return Lines(l.ToArray());
+        }
+
+        /// <summary>The static Entries plus the state-dependent ones (the Forward Command's, the barracks', the Kasrkin's and the
+        /// Commander's descriptions, the mine limit line), built when they are read: after Plugin.Load has set the switches, and at a
+        /// match start after Inject has settled BarracksHostsResearch, KasrkinCloned, KasrkinSlots and CommanderWargearReady.</summary>
         private static List<(string Key, string En, string Ru)> AllEntries()
         {
             var l = new List<(string Key, string En, string Ru)>(Entries);
             l.Add((IgContent.ForwardCommand + "_description", ForwardDescription(false), ForwardDescription(true)));
             l.Add((IgContent.Barracks + "_description", BarracksDescription(false), BarracksDescription(true)));
             l.Add((IgContent.Kasrkin + "_description", KasrkinDescription(false), KasrkinDescription(true)));
+            l.Add((IgContent.Commander + "_description", CommanderDescription(false), CommanderDescription(true)));
             l.Add((IgContent.MinesLimitKey, $"Mine limit: {IgContent.MineCap} on the battlefield (all players)",
                                             $"Лимит мин: {IgContent.MineCap} на поле боя (у всех игроков)"));
             l.AddRange(M26Entries());
@@ -410,8 +440,16 @@ namespace AstraMilitarum.Guard
         }
 
         /// <summary>The game can read the key in the current language, or (orFallback) at least in the fallback one. For the m25
-        /// plan.</summary>
+        /// plan and CheckUiTextsOnce.</summary>
         internal static bool HasText(string key, bool orFallback) => TextManager()?.HasKey(key, orFallback) == true;
+
+        /// <summary>M2.7: entries without their English or Russian text, a slip in this file (CheckUiTextsOnce).</summary>
+        internal static List<string> HalfEntries()
+        {
+            var half = new List<string>();
+            foreach (var e in AllEntries()) if (string.IsNullOrEmpty(e.En) || string.IsNullOrEmpty(e.Ru)) half.Add(e.Key);
+            return half;
+        }
 
         /// <summary>The mod's own text for a key in the current language, or null. For the m25 plan.</summary>
         internal static string Text(string key)
