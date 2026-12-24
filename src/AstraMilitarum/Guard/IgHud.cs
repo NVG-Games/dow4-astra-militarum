@@ -199,6 +199,9 @@ namespace AstraMilitarum.Guard
         /// </summary>
         internal static class PlacementLimit
         {
+            /// <summary>Clicks refused so far; plan m24 reads it.</summary>
+            internal static int Cancelled;
+
             /// <summary>__0: the button is down. The mode notes the press and places on the release.</summary>
             [HarmonyPatch(typeof(ConstructionPlacementInputMode), nameof(ConstructionPlacementInputMode.LeftMouseButton))]
             [HarmonyPrefix]
@@ -216,6 +219,7 @@ namespace AstraMilitarum.Guard
                     if (__instance.IsOverMiniMap() || __instance.PickingSystem?.OverUI != false) return true;
                     __instance._placementButtonPressed = false;
                     __instance.CancelBuildingPlacement(false, false);  // the right button's release: resets the mode, plays its sound
+                    Cancelled++;
                     __result = false;  // as vanilla always
                     NoteOnce("placement-limit", $"placement of {option.Identifier} cancelled: its conditions no longer hold (build limit or tier)");
                     return false;
