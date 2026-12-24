@@ -19,9 +19,9 @@ namespace AstraMilitarum.Guard
     /// Milestone M2.4 parts A and B: three new squads at the Infantry Command (build 7087, research notes m24, final recipe
     /// sections 3-4). Special Weapons Squad (T1, three meltaguns, no slots), Kasrkin (T2, hellguns, the M2.3 plasma gun and
     /// meltagun in two equipment slots) and Command Squad (T2, sergeants, a plasma gunner and a medic). Each squad has its own
-    /// model clones (own HP, some weapons retargeted to stat clones); a model clone that fails at Register leaves the squad on
-    /// the vanilla models. Each squad is prepared, validated, registered and published in its own isolation (Inject): a
-    /// failure leaves the other squads and M2.1-M2.3 as they are.
+    /// model clones (own HP, some weapons retargeted to stat clones); a model clone that fails, while it is prepared
+    /// (TryModels) or at Register, leaves the squad on the vanilla models. Each squad is prepared, validated, registered and
+    /// published in its own isolation (Inject): a failure leaves the other squads and M2.1-M2.3 as they are.
     /// </summary>
     internal static partial class IgContent
     {
@@ -117,6 +117,15 @@ namespace AstraMilitarum.Guard
             return m;
         }
 
+        /// <summary>A part's model-clone step: a failure (a weapon layout ModelClone does not know, a missing donor) leaves the
+        /// unit on the vanilla models, as a clone that fails at Register does. Each step builds its clones before it writes to
+        /// the part or the unit, so there is nothing to undo.</summary>
+        private static void TryModels(string part, Action clone)
+        {
+            try { clone(); }
+            catch (Exception e) { Plugin.Logger.LogError($"Imperial Guard {part} (M2.4): model clones could not be prepared; using the vanilla models: " + e); }
+        }
+
         /// <summary>The Forward Command's Cadian option (no conditions, no skirmish overrides, AlwaysHide 0) for one of our
         /// squads; with a Tactica Control gate for T2. Never copy the -max options: they carry AlwaysHide 1.</summary>
         private static UnitBuildOptionData InfantryOption(UnitData unit, float seconds, float r, float p, StructureData tactica)
@@ -184,7 +193,7 @@ namespace AstraMilitarum.Guard
                   && ms[1].Amount == 1 && ms[2].Model?._identifier == MeltaModel && ms[2].Amount == 1, MeltaSquadSource + " changed shape: " + ModelsOf(u));
             ms[0].Amount = 2;   // 2 lasguns, 1 sergeant, 3 meltas = 6 men (ROSTER 1.1 row 3); ModelAmount is a class
             ms[2].Amount = 3;
-            if (SquadModelClones)
+            if (SquadModelClones) TryModels(p.Part, () =>
             {
                 var melta = WeaponClone("wpn_imp_guardsman_meltagun", WpnSwsMelta, 80f, 10);   // [P] ROSTER "AP 5 -> ~10"; MaxRange 40 kept
                 var model = ModelClone(MeltaModel, MdlSwsMelta, 45, new Dictionary<string, WeaponSharedData> { ["wpn_imp_guardsman_meltagun"] = melta });
@@ -193,7 +202,7 @@ namespace AstraMilitarum.Guard
                 p.Fallback.Add((ms[2], ms[2].Model));
                 ms[2].Model = model;
                 p.Cloned = true;
-            }
+            });
             // the source pre-installs its melta with IgnoreUpgradeActions 0: at spawn the swap would run again and take the
             // sergeant (the last eligible entry, empty replaceable list, 034C4020); no slots at all
             RemoveAll(u.UnitySystemData, i => i?.TryCast<UpgradeSlotsData>() != null);
@@ -225,7 +234,7 @@ namespace AstraMilitarum.Guard
             var ms = u.Models;
             Check(ms.Count == 2 && ms[0].Model?._identifier == Trooper && ms[0].Amount == 9
                   && ms[1].Model?._identifier == SergeantModel && ms[1].Amount == 1, ShockSource + " changed shape: " + ModelsOf(u));
-            if (SquadModelClones)
+            if (SquadModelClones) TryModels(p.Part, () =>
             {
                 var hg = WeaponClone("wpn_imp_guardsman_lasgun", WpnHellgun, 180f, 4);               // [P] ROSTER "AP ~4"; vanilla 100 dpm, AP 1
                 var hgm = WeaponClone("wpn_imp_guardsman_lasgun_moving", WpnHellgunMoving, 180f, 4); // keeps its x0.7 moving modifier
@@ -241,7 +250,7 @@ namespace AstraMilitarum.Guard
                 ms[1].Model = sgt;
                 p.FallbackArmour = 4;    // on the vanilla 45 HP models: armour 4
                 p.Cloned = true;
-            }
+            });
             bool slots = KasrkinWargear && w != null;
             if (slots)
             {
@@ -327,7 +336,7 @@ namespace AstraMilitarum.Guard
             ModelData sgt = Get<ModelData>(SergeantModel), plasma = Get<ModelData>(PlasmaModel);
             ms[0].Model = sgt;    ms[0].Amount = 4;   // sergeants first: the selection portrait may follow the first entry [I]
             ms[1].Model = plasma; ms[1].Amount = 1;   // ROSTER 1.1 row 5: 4 sergeants + 1 plasma gunner
-            if (SquadModelClones)
+            if (SquadModelClones) TryModels(p.Part, () =>
             {
                 var cs = ModelClone(SergeantModel, MdlCmdSgt, 60, new Dictionary<string, WeaponSharedData>());   // [P] ROSTER 1.5: 5 x 60
                 var cp = ModelClone(PlasmaModel, MdlCmdPlasma, 60, new Dictionary<string, WeaponSharedData>());
@@ -338,7 +347,7 @@ namespace AstraMilitarum.Guard
                 ms[0].Model = cs;
                 ms[1].Model = cp;
                 p.Cloned = true;
-            }
+            });
             RemoveAll(u.UnitySystemData, i => i?.TryCast<UpgradeSlotsData>() != null);   // no wargear, no extra-model placeholders
             AddTag(u.GameplayTags, TypeRef<Tag.Set_StarterUnits>());                     // Flak +1; the Cadians have it only as a spawnlord tag
 
@@ -506,7 +515,8 @@ namespace AstraMilitarum.Guard
 
         /// <summary>
         /// A text print of the vanilla objects the squads copy from or read; compared before and after each squad part, so an
-        /// edit that reached shared data (a graph Instantiate did not copy) leaves the part out.
+        /// edit that reached shared data (a graph Instantiate did not copy) leaves the part out. The squads share it, so a donor
+        /// only one of them copies prints "-" when this build lacks it: that squad fails in its own Get or Copy, not all three.
         /// </summary>
         private static string VanillaInfantryPrint()
         {
@@ -516,32 +526,37 @@ namespace AstraMilitarum.Guard
             foreach (var o in EquipmentOptions(shock)) sb.Append(o?._identifier).Append(',');
             var shockSlots = HeroSlots(shock);
             for (int i = 0; i < shockSlots.Count; i++) sb.Append('|').Append(shockSlots[i]?.SlotTag).Append(shockSlots[i]?.AvailableUpgradeOptions?._list?.Count ?? -1);
-            var melta = Get<UnitData>(MeltaSquadSource);
+            var melta = TryGet<UnitData>(MeltaSquadSource);
             int holders = 0;
-            foreach (var item in Items(melta.UnitySystemData)) if (item?.TryCast<UpgradeSlotsData>() != null) holders++;
-            sb.Append("\nmelta:").Append(ModelsOf(melta)).Append('/').Append(holders);
+            if (melta != null) foreach (var item in Items(melta.UnitySystemData)) if (item?.TryCast<UpgradeSlotsData>() != null) holders++;
+            sb.Append("\nmelta:").Append(melta != null ? ModelsOf(melta) : "-").Append('/').Append(holders);
             var cadians = Get<UnitData>(CadiansSource);
             sb.Append("\ncadians:").Append(ModelsOf(cadians)).Append('/');
             foreach (var s in HeroSlots(cadians)) sb.Append(s?.SlotTag).Append(',');
             foreach (var id in new[] { Trooper, SergeantModel, MeltaModel, PlasmaModel })
             {
-                var m = Get<ModelData>(id);
+                var m = TryGet<ModelData>(id);
+                if (m == null) { sb.Append('\n').Append(id).Append(":-"); continue; }
                 sb.Append('\n').Append(id).Append(':').Append(m.SimulationData._maxHealth).Append('/').Append(string.Join(",", ModelWeapons(m)));
             }
             foreach (var id in new[] { "wpn_imp_guardsman_lasgun", "wpn_imp_guardsman_lasgun_moving", "wpn_imp_guardsman_meltagun" })
             {
-                var w = Get<WeaponSharedData>(id);
+                var w = TryGet<WeaponSharedData>(id);
+                if (w == null) { sb.Append('\n').Append(id).Append(":-"); continue; }
                 sb.Append('\n').Append(id).Append(':').Append(w.Damage).Append('/').Append(w.ArmorPenetration).Append('/').Append(w.MaxRange);
             }
-            var regen = Get<AbstractAbilityData>("abi_ork_general_regenerate_hp").TryCast<AidAbilityData>();
+            // the medic's donors: only the Command Squad's, and only with CommandSquadMedic on
+            var regen = TryGet<AbstractAbilityData>("abi_ork_general_regenerate_hp")?.TryCast<AidAbilityData>();
             sb.Append("\nregen:").Append(regen?.SimulationData?.AidAmount).Append('/').Append(regen?.LimitAidToModelsHealth).Append('/')
               .Append(regen?.ShoutIdentifiers?.Count);
             sb.Append("\nsquig:");
-            foreach (var item in Items(Get<UnitData>("unit_ork_bombsquig_standard_default").UnitySystemData))
-            {
-                var l = item?.TryCast<AbilityLinkData>();
-                if (l != null) sb.Append(l.Ability?._identifier).Append(',');
-            }
+            var squig = TryGet<UnitData>("unit_ork_bombsquig_standard_default");
+            if (squig != null)
+                foreach (var item in Items(squig.UnitySystemData))
+                {
+                    var l = item?.TryCast<AbilityLinkData>();
+                    if (l != null) sb.Append(l.Ability?._identifier).Append(',');
+                }
             return sb.ToString();
         }
 

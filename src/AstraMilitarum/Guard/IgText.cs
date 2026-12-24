@@ -124,9 +124,7 @@ namespace AstraMilitarum.Guard
                 "• <indent=3%>Три мельта-ружья.</indent>\n• <indent=3%>Очень эффективно против техники и тяжелой брони.</indent>\n• <indent=3%>Малый запас здоровья.</indent>"),
             (IgContent.Kasrkin + "_name", "Kasrkin", "Касркины"),
             (IgContent.Kasrkin + "_role", "Elite Infantry", "Элитная пехота"),
-            (IgContent.Kasrkin + "_description",
-                "• <indent=3%>Elite storm troopers armed with hellguns</indent>\n• <indent=3%>Good versus heavy infantry</indent>\n• <indent=3%>Can take plasma guns and meltaguns</indent>",
-                "• <indent=3%>Элитные штурмовики с хеллганами.</indent>\n• <indent=3%>Эффективны против тяжелой пехоты.</indent>\n• <indent=3%>Могут взять плазмомёты и мельта-ружья.</indent>"),
+            // the Kasrkin's description depends on whether they got their equipment slots: AllEntries
             (IgContent.CommandSquad + "_name", "Command Squad", "Командное отделение"),
             (IgContent.CommandSquad + "_role", "Utility Infantry", "Вспомогательная пехота"),
             (IgContent.CommandSquad + "_description",
@@ -160,6 +158,26 @@ namespace AstraMilitarum.Guard
                 "Ваши боевые единицы в указанной области 20 секунд наносят на 30% больше урона и быстрее получают опыт."),
         };
 
+        /// <summary>The Kasrkin's description: the plasma gun and meltagun line only when they have their equipment slots (the M2.3
+        /// wargear can fail; then they come without).</summary>
+        private static string KasrkinDescription(bool ru)
+        {
+            string s = ru ? "• <indent=3%>Элитные штурмовики с хеллганами.</indent>\n• <indent=3%>Эффективны против тяжелой пехоты.</indent>"
+                          : "• <indent=3%>Elite storm troopers armed with hellguns</indent>\n• <indent=3%>Good versus heavy infantry</indent>";
+            if (IgContent.KasrkinSlots)
+                s += ru ? "\n• <indent=3%>Могут взять плазмомёты и мельта-ружья.</indent>" : "\n• <indent=3%>Can take plasma guns and meltaguns</indent>";
+            return s;
+        }
+
+        /// <summary>The static Entries plus the state-dependent ones, built when they are read (the lobby or a match start, after
+        /// Inject has settled what loaded).</summary>
+        private static List<(string Key, string En, string Ru)> AllEntries()
+        {
+            var l = new List<(string Key, string En, string Ru)>(Entries);
+            l.Add((IgContent.Kasrkin + "_description", KasrkinDescription(false), KasrkinDescription(true)));
+            return l;
+        }
+
         private static string Tip(string id, string part) => "tooltip_" + id + "_" + part;
 
         /// <summary>Adds the keys in the current text language. Never throws.</summary>
@@ -175,10 +193,11 @@ namespace AstraMilitarum.Guard
                     return;
                 }
                 bool ru = Notice.Russian;
-                foreach (var e in Entries) table[e.Key] = new LocalizedTextData(ru ? e.Ru : e.En);  // a class: generic set_Item is safe
+                var all = AllEntries();
+                foreach (var e in all) table[e.Key] = new LocalizedTextData(ru ? e.Ru : e.En);  // a class: generic set_Item is safe
                 int missing = MissingKeys(tm).Count;
-                if (missing == 0) Plugin.Logger.LogInfo($"Imperial Guard texts: {Entries.Length} keys ({(ru ? "ru" : "en")})");
-                else Plugin.Logger.LogError($"Imperial Guard texts: only {Entries.Length - missing} of {Entries.Length} keys readable");
+                if (missing == 0) Plugin.Logger.LogInfo($"Imperial Guard texts: {all.Count} keys ({(ru ? "ru" : "en")})");
+                else Plugin.Logger.LogError($"Imperial Guard texts: only {all.Count - missing} of {all.Count} keys readable");
             }
             catch (Exception e) { Plugin.Logger.LogError("Imperial Guard texts: " + e); }
         }
@@ -205,7 +224,7 @@ namespace AstraMilitarum.Guard
         private static List<string> MissingKeys(LocalizationTextManager tm)
         {
             var missing = new List<string>();
-            foreach (var e in Entries)
+            foreach (var e in AllEntries())
                 if (!tm.HasKey(e.Key, false)) missing.Add(e.Key);  // 03A2C060
             return missing;
         }

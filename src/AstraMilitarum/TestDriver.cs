@@ -209,6 +209,7 @@ namespace AstraMilitarum
         {
             if (Plan == "m22") Testing.M22Test.Abort(why);
             if (Plan == "m23") Testing.M23Test.Abort(why);
+            if (Plan == "m24") Testing.M24Test.Abort(why);
         }
 
         private static void Step(float now)

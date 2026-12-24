@@ -56,7 +56,7 @@ namespace AstraMilitarum.Guard
             var c = new CommissarContent();
             var u = c.Unit = Hero("unit_imp_commander_default", Commissar);   // hero flags, HeroData, vet_imp_commander, Hero_Any
             Check(u.Models.Count == 1 && u.Models[0].Model?._identifier == CommanderModel, "unit_imp_commander_default: expected one imp_commander_base");
-            if (CommissarModelClone)
+            if (CommissarModelClone) TryModels("Lord Commissar", () =>   // a failure keeps imp_commander_base
             {
                 // Cassius's own melee weapon (EnablingState -1 as every hero melee weapon: the SPM sergeant sword's 3 would
                 // deal no damage while charging) with the SPM power sword's numbers
@@ -72,7 +72,7 @@ namespace AstraMilitarum.Guard
                 });   // "Plasma Gun Ability" (wpn_imp_commander_plasmagun_abi) stays: only abi_imp_commander_plasma_overcharge fires it
                 u.Models[0].Model = c.Model;   // ModelAmount is a class
                 c.Cloned = true;
-            }
+            });
 
             // Summary Execution: the Gorkanaut "buff + self-damage" shell with the Chaplain's +40 % damage buff
             c.Execution = Copy<AbstractAbilityData>("abi_ork_gorkanaut_fire_rate_buff", AbiExecution);
