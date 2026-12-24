@@ -158,6 +158,22 @@ namespace AstraMilitarum.Guard
         /// write barrier.</summary>
         private static AiContent _ai;
 
+        // ---- ability hints (used by the M2.6 parts while they are prepared) ---------------------------------------------
+
+        /// <summary>Fallback switch: false leaves the orders, Armoured Fist and Aimed Shot without a hint, as in M2.6: no computer player
+        /// uses them, and human players get no auto-cast toggle for them.</summary>
+        internal static bool AiHints = true;
+
+        /// <summary>The vanilla hint that tells the auto-ability system when to use an ability; null: never. Auto-cast is off for a human
+        /// slot until the player switches it on (IsAbilityAbleToAutoExecuteForBattleSlot 00913040). Never throws.</summary>
+        private static Code.Data.Abilities.AutoAbilityInfoData AiHint(string id)
+        {
+            if (!AiHints || id == null) return null;
+            var h = TryGet<Code.Data.Abilities.AutoAbilityInfoData>(id);
+            if (h == null) Plugin.Logger.LogError($"AI hint {id} is not in this build: computer players will not use the abilities that ask for it");
+            return h;
+        }
+
         // ---- entry ------------------------------------------------------------------------------------------------
 
         /// <summary>The last step of Inject. Prepares and validates everything, then registers it; never throws.</summary>
