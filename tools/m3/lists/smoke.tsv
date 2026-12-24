@@ -1,0 +1,3 @@
+# harness check without the Guard; Mode = Vanilla
+S1	H	101	60	1=ORK:2 2=ADM:2	end=screen
+S2	H	102	60	1=NEC:2 2=SPM:2	
