@@ -732,6 +732,7 @@ namespace AstraMilitarum.Testing
             if (IgContent.SwsReady) ids.Add(IgContent.SpecialWeapons);
             if (IgContent.KasrkinReady) ids.Add(IgContent.Kasrkin);
             if (IgContent.CommandSquadReady) ids.Add(IgContent.CommandSquad);
+            if (IgContent.SharpshootersReady) ids.Add(IgContent.Sharpshooters);   // M2.6: card 6 (second row)
             return ids;
         }
 
@@ -764,7 +765,7 @@ namespace AstraMilitarum.Testing
             var cards = Cards(out int padding);
             if (cards.Count == 0) return false;
             var ids = BarracksIds();
-            ExpectCards("Infantry Command panel", cards, ids, padding, Math.Max(0, 5 - ids.Count));
+            ExpectCards("Infantry Command panel", cards, ids, padding, (5 - ids.Count % 5) % 5);   // M2.6: rows of 5
             // which view-model flag reflects the option conditions is not proven [I]
             foreach (var (id, locked) in new[] { (IgContent.SpecialWeapons, false), (IgContent.Kasrkin, true), (IgContent.CommandSquad, true) })
             {
@@ -883,7 +884,8 @@ namespace AstraMilitarum.Testing
                 var want = new List<string>(Array.ConvertAll(IgContent.KasrkinWeapons, IgContent.WeaponUpgrade));
                 want.Sort(StringComparer.Ordinal);
                 var equipment = slots.FindAll(s => s.SlotTag == "equipment");
-                bool ok = slots.Count == 2 && equipment.Count == 2;
+                // M2.6: plus the pre-installed Krak slot when Krak Grenades loaded
+                bool ok = slots.Count == (IgContent.KrakReady ? 3 : 2) && equipment.Count == 2 && (!IgContent.KrakReady || KrakSlot(slots));
                 foreach (var s in equipment)
                 {
                     var opts = new List<string>(OptionNames(s).Split(','));
@@ -892,9 +894,14 @@ namespace AstraMilitarum.Testing
                 }
                 Expect(ok, $"Kasrkin #{_kasrkin}: {equipment.Count} equipment slots of {slots.Count}, each offering [{string.Join(", ", want)}]");
             }
-            else Expect(slots.Count == 0, $"Kasrkin #{_kasrkin}: {slots.Count} upgrade slots (expected none: no wargear)");
+            else Expect(slots.Count == (IgContent.KrakReady ? 1 : 0) && (!IgContent.KrakReady || KrakSlot(slots)),
+                $"Kasrkin #{_kasrkin}: {slots.Count} upgrade slots (expected {(IgContent.KrakReady ? "the Krak slot only" : "none")}: no wargear)");
             ShotAt(Pos(_kasrkin), 0.3f, "Kasrkin");
         }
+
+        /// <summary>M2.6: one "ability" slot holding Krak Grenades.</summary>
+        private static bool KrakSlot(List<EntityUpgradeSlot> slots) =>
+            slots.FindAll(s => s.SlotTag == "ability" && s.SlottedUpgrade != UpgradeOptionId.Invalid && OptionName(s.SlottedUpgrade) == IgContent.UpgKrak).Count == 1;
 
         private static bool KasrkinBuy()
         {
@@ -922,7 +929,12 @@ namespace AstraMilitarum.Testing
             bool known = Stats(_cmd, out float armour, out float health);
             float hp = IgContent.CommandSquadCloned ? SquadHp(5, 60f, 300f) : SquadHp(5, 45f, 225f);
             Expect(known && Math.Abs(health - hp) <= 1f && Near(armour, 2f), $"Command Squad #{_cmd}: max health {health}, armour {armour} (expected {hp}, 2)");
-            Expect(Slots(_cmd).Count == 0, $"Command Squad #{_cmd}: {Slots(_cmd).Count} upgrade slots (expected none)");
+            // M2.6: the ready orders and the Auspex skull, pre-installed (none without them)
+            var want = new List<string>();
+            if (IgContent.OrdersReady) foreach (var k in IgContent.OrderKeys) want.Add(IgContent.OrderUpgrade(k));
+            if (IgContent.AuspexReady) want.Add(IgContent.UpgAuspex);
+            var got = Slots(_cmd).ConvertAll(s => OptionName(s.SlottedUpgrade));
+            Expect(SameSet(got, want), $"Command Squad #{_cmd}: slots [{string.Join(", ", got)}] (expected [{string.Join(", ", want)}])");
             if (IgContent.CommandSquadMedic)
             {
                 Expect(HasAbilityAny(_cmd, IgContent.AbiMedic), $"Command Squad #{_cmd} has {IgContent.AbiMedic}");

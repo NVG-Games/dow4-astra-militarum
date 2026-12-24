@@ -19,8 +19,11 @@ It is built as a BepInEx plugin and installed with [DoW4 Mod Manager](https://gi
 > three Field Ordnance Batteries (M2.4). The Enginseer also builds defences: a Bunker that one squad garrisons, an Aegis
 > Defence Line for cover, a Forward Command (a second HQ from tier 2) and a Valkyrie Landing Pad that flies up to three
 > squads to any point you have scouted; bought once per Enginseer, Lay Mines plants persistent mines. The HQ, Infantry Command,
-> Tarantula, Plasma Generator and Vox Relay now carry Guard names (M2.5). More units, research and the Guard's own look
-> come with the rest of M2.
+> Tarantula, Plasma Generator and Vox Relay now carry Guard names (M2.5). The Infantry Command trains Cadian Sharpshooters
+> with an aimed shot; the Armoured Command fields one Tank Commander, whose order gives nearby vehicles more armour, and a
+> Rogal Dorn can trade its main gun for the Castigator gatling; the Command Squad gives orders (First Rank Fire, Second Rank
+> Fire!, Take Cover!, Forward!) and sends out an Auspex servo-skull; Kasrkin can buy krak grenades; and eight more research
+> items are spread over the Guard's buildings (M2.6). The Guard's own look comes with the rest of M2.
 
 ## Why this is possible
 
@@ -36,7 +39,7 @@ already has, plus our own where nothing exists.
 |---|---|---|
 | M0 | Loader for DoW4, plugin skeleton, game-build check, data enumeration | done, verified in game builds 6968.118629 and 6984.118777 |
 | M1 | Imperial Guard selectable in skirmish; starts with an HQ and units; playable against the stock AI | done, verified in game builds 7037.119288, 7087.119646 and 7153.120364 |
-| M2 | Full build tree with an Enginseer builder, economy, research, stratagems, interface | in progress: builder, Infantry Command, Tarantula, power and requisition points, tiers with research, Scout Sentinel and Rogal Dorn, stratagems and wargear, Kasrkin, Special Weapons and Command Squads, Lord Commissar, Field Ordnance Battery, Bunker, Aegis line, mines, Forward Command, Valkyrie Landing Pad done |
+| M2 | Full build tree with an Enginseer builder, economy, research, stratagems, interface | in progress: builder, Infantry Command, Tarantula, power and requisition points, tiers with research, Scout Sentinel and Rogal Dorn, stratagems and wargear, Kasrkin, Special Weapons and Command Squads, Lord Commissar, Field Ordnance Battery, Bunker, Aegis line, mines, Forward Command, Valkyrie Landing Pad, Cadian Sharpshooters, Tank Commander, Castigator, squad orders, Auspex skull, krak grenades, eight more research items done; the Guard's own look and more game modes to come |
 | M3 | An AI that plays the Imperial Guard | planned |
 | M4 | Balance | planned |
 | M5 | Multiplayer in private lobbies where every player has the same mod version | experimental, separate decision |
@@ -117,7 +120,11 @@ Dawn of War IV is developed by KING Art. This project is not affiliated with or 
 > со второго уровня) и посадочную площадку «Валькирий», с которой до трёх отделений перебрасываются по воздуху в любую
 > разведанную точку; купленное один раз на инженера умение «Заложить мины» ставит постоянные мины. Штаб, пехотное
 > командование, «Тарантул», плазменный генератор и вокс-ретранслятор теперь называются по-гвардейски (M2.5).
-> Новые юниты, исследования и собственный облик Гвардии появятся в остальной части M2.
+> Пехотное командование обучает кадианских снайперов с «Прицельным выстрелом»; бронетанковое командование выпускает одного
+> танкового командира, чей приказ усиливает броню техники рядом, а «Рогал Дорн» может сменить главное орудие на гатлинг-пушку
+> «Кастигатор»; командное отделение отдаёт приказы («Первая шеренга — огонь, вторая шеренга — огонь!», «В укрытие!»,
+> «Вперёд!») и запускает сервочереп «Ауспекс»; касркины могут купить крак-гранаты; в зданиях Гвардии появилось ещё восемь
+> исследований (M2.6). Собственный облик Гвардии появится в остальной части M2.
 
 ## Почему это возможно
 
@@ -132,7 +139,7 @@ Dawn of War IV is developed by KING Art. This project is not affiliated with or 
 |---|---|---|
 | M0 | Загрузчик для DoW4, каркас плагина, проверка версии игры, список данных | готово, проверено на сборках 6968.118629 и 6984.118777 |
 | M1 | Гвардию можно выбрать в скирмише; старт со штабом и войсками; игра против обычного ИИ | готово, проверено на сборках 7037.119288, 7087.119646 и 7153.120364 |
-| M2 | Полное дерево построек со строителем-техножрецом, экономика, исследования, стратагемы, интерфейс | в работе: строитель, пехотное командование, «Тарантул», энергоузлы и точки реквизиции, уровни с исследованиями, «Часовой» и «Рогал Дорн», стратагемы и снаряжение, касркины, отделения спецоружия и командное, лорд-комиссар, батарея полевой артиллерии, бункер, «Эгида», мины, передовой КП, посадочная площадка готовы |
+| M2 | Полное дерево построек со строителем-техножрецом, экономика, исследования, стратагемы, интерфейс | в работе: строитель, пехотное командование, «Тарантул», энергоузлы и точки реквизиции, уровни с исследованиями, «Часовой» и «Рогал Дорн», стратагемы и снаряжение, касркины, отделения спецоружия и командное, лорд-комиссар, батарея полевой артиллерии, бункер, «Эгида», мины, передовой КП, посадочная площадка, кадианские снайперы, танковый командир, «Кастигатор», приказы, сервочереп «Ауспекс», крак-гранаты и ещё восемь исследований готовы; впереди собственный облик и другие режимы игры |
 | M3 | ИИ, который играет за Гвардию | в планах |
 | M4 | Баланс | в планах |
 | M5 | Мультиплеер в приватных лобби, где у всех одна версия мода | эксперимент, отдельное решение |

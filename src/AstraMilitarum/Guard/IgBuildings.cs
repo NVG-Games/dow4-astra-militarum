@@ -601,6 +601,7 @@ namespace AstraMilitarum.Guard
             if (ForwardReady) Part("Forward Command", SelfTestForward);
             if (PadReady) Part("Valkyrie Landing Pad", SelfTestPad);
             if (MinesReady) Part("Mine Field", SelfTestMines);
+            Part("M2.6", SelfTestM26);   // each check in its own part; problems are listed, nothing is dropped
             if (problems.Count == 0) Plugin.Logger.LogInfo("Imperial Guard content self-test OK");
             else Plugin.Logger.LogError("Imperial Guard content self-test: " + string.Join("; ", problems));
         }

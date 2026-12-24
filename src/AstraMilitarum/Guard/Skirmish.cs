@@ -233,9 +233,31 @@ namespace AstraMilitarum.Guard
                         Plugin.Logger.LogError($"Guard stratagem whitelist (slot {(int)s.BattleSlotId}) could not be edited; no Guard stratagems this match: " + e);
                     }
                     edited++;
+                    // M2.6 (D17), on its own like the stratagems: a throw costs only the Tank Commander as a second hero
+                    try { SecondHero(s); }
+                    catch (Exception e) { Plugin.Logger.LogError($"Tank Commander (M2.6, slot {(int)s.BattleSlotId}): hero list not edited: " + e); }
                 }
             }
             return edited;
+        }
+
+        /// <summary>
+        /// M2.6 H2: the Tank Commander becomes the slot's second registered hero (HeroSystem.RegisterFactionHeroes registers every id
+        /// of this list, limit 1 each [V 008465A0, 00846B10], with no unit lookup), in the StartLocal prefix, before the Battle
+        /// constructor. Never replaces or nulls the list (a null list throws in RegisterFactionHeroes); "Heroes: None" keeps the
+        /// lobby hero in it, so the id is appended and the hidden IsHeroUnspawned card stays hidden. Restarts reach here too:
+        /// Contains dedupes. Under H3 an id left over from an H2 session is removed [I].
+        /// </summary>
+        private static void SecondHero(BattleSetup.Slot s)
+        {
+            var chosen = s.ChosenHeroIdentifiers;
+            if (chosen == null) return;
+            bool listed = chosen.Contains(IgContent.TankCommander);
+            if (IgContent.TankCommanderReady && IgContent.TankCommanderIsHero) { if (chosen.Count > 0 && !listed) chosen.Add(IgContent.TankCommander); }
+            else if (listed) chosen.Remove(IgContent.TankCommander);
+            var ids = new System.Collections.Generic.List<string>();
+            for (int i = 0; i < chosen.Count; i++) ids.Add(chosen[i]);
+            Plugin.Logger.LogInfo($"Slot {(int)s.BattleSlotId}: heroes [{string.Join(", ", ids)}]");
         }
 
         /// <summary>

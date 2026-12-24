@@ -77,6 +77,11 @@ namespace AstraMilitarum.Guard
             internal bool Cloned;
             internal bool NoSlots;                                          // Kasrkin without equipment slots
             internal Action<SquadContent> SimCheck;                         // part-specific post-Register check (throws)
+            // M2.6: the Sharpshooters' weapons live on their model clone (no vanilla-model fallback); extra abilities and their
+            // pre-installed upgrades register after the medic, before the unit
+            internal bool NoModelFallback;
+            internal readonly List<AbstractAbilityData> Extra = new List<AbstractAbilityData>();
+            internal readonly List<UpgradeData> ExtraUpgrades = new List<UpgradeData>();
 
             internal void AddModel(ModelData m, int hp)
             {
@@ -417,7 +422,7 @@ namespace AstraMilitarum.Guard
 
         private static string SourceModel(string clone) =>
             clone == MdlSwsMelta ? MeltaModel : clone == MdlKasrkin ? Trooper : clone == MdlKasrkinSgt || clone == MdlCmdSgt ? SergeantModel
-            : clone == MdlCmdPlasma ? PlasmaModel : throw new InvalidOperationException("no source model for " + clone);
+            : clone == MdlCmdPlasma ? PlasmaModel : clone == MdlSharpshooter ? Trooper : throw new InvalidOperationException("no source model for " + clone);
 
         /// <summary>The shared ids of a model's WeaponData, in order.</summary>
         private static List<string> ModelWeapons(ModelData m)
@@ -574,6 +579,7 @@ namespace AstraMilitarum.Guard
                     try { foreach (var m in p.Models) Register(m); }
                     catch (Exception e)
                     {
+                        if (p.NoModelFallback) throw;   // M2.6: the Sharpshooters' weapons are on the model clone
                         Plugin.Logger.LogError($"Imperial Guard {p.Part}: model clone failed; using the vanilla models: " + e);
                         foreach (var (entry, vanillaModel) in p.Fallback) entry.Model = vanillaModel;
                         if (p.FallbackArmour >= 0) p.Unit.SimulationData._armor = p.Armour = p.FallbackArmour;
@@ -581,6 +587,8 @@ namespace AstraMilitarum.Guard
                     }
                 }
                 if (p.Medic != null) Register(p.Medic);
+                foreach (var a in p.Extra) Register(a);          // M2.6: weapons -> models -> medic -> abilities -> upgrades -> unit
+                foreach (var x in p.ExtraUpgrades) Register(x);
                 Register(p.Unit);   // UnitData.ModifySimulationData 0117D680 copies the model ids, no lookup
                 CheckSquadSim(p);
                 p.SimCheck?.Invoke(p);
@@ -607,6 +615,9 @@ namespace AstraMilitarum.Guard
             if (p.Id == SpecialWeapons) { SwsCloned = p.Cloned; SwsReady = true; }
             else if (p.Id == Kasrkin) { KasrkinCloned = p.Cloned; KasrkinSlots = !p.NoSlots; KasrkinReady = true; }
             else if (p.Id == CommandSquad) { CommandSquadCloned = p.Cloned; CommandSquadReady = true; }
+            else if (p.Id == Sharpshooters) SharpshootersReady = true;
+            // M2.6: a pre-installed upgrade needs its whitelist entry (0335FCF0)
+            foreach (var x in p.ExtraUpgrades) if (!Upgrades.Contains(x.Identifier)) Upgrades.Add(x.Identifier);
         }
 
         // ---- post-Register checks (throw: the part is dropped) -------------------------------------------------
@@ -650,7 +661,14 @@ namespace AstraMilitarum.Guard
         private static void CheckKasrkinSim(SquadContent p)
         {
             var holder = Find<UpgradeSlotsData>(p.Unit.UnitySystemData);
-            if (p.NoSlots) { Check(holder == null, p.Id + " has upgrade slots"); return; }
+            if (p.NoSlots)
+            {
+                // M2.6 (K18): without equipment slots only the Krak holder [ability: Krak] may be there
+                if (KrakLinked) Check(SimSlots(p.Unit) == $"ability: {UpgKrak}" && (holder?.SimulationData?.UpgradeSlots?[0]?.AvailableUpgradeOptions?.Count ?? 0) == 0,
+                    $"{p.Id} sim slots: {SimSlots(p.Unit)} (expected ability: {UpgKrak})");
+                else Check(holder == null, p.Id + " has upgrade slots");
+                return;
+            }
             var slots = holder?.SimulationData?.UpgradeSlots;   // an array
             Check(slots != null, p.Id + " has no simulation upgrade slots");
             var want = new List<string>(Array.ConvertAll(KasrkinWeapons, WeaponUpgrade));
@@ -659,13 +677,20 @@ namespace AstraMilitarum.Guard
             for (int i = 0; i < slots.Length; i++)
             {
                 tags.Add(slots[i]?.SlotTag);
+                if (slots[i]?.SlotTag == "ability")
+                {
+                    // M2.6 (K18): the pre-installed Krak slot, no options
+                    Check(KrakLinked && slots[i].PreInstalledUpgradeIdentifier == UpgKrak && (slots[i].AvailableUpgradeOptions?.Count ?? 0) == 0,
+                        $"{p.Id}: sim slot {i} ability {slots[i].PreInstalledUpgradeIdentifier}");
+                    continue;
+                }
                 var opts = new List<string>();
                 var l = slots[i]?.AvailableUpgradeOptions;
                 for (int k = 0; l != null && k < l.Count; k++) opts.Add(l[k]?.UpgradeDataIdentifier);
                 opts.Sort(StringComparer.Ordinal);
                 Check(string.Join(",", opts) == string.Join(",", want), $"{p.Id}: sim slot {i} offers [{string.Join(", ", opts)}]");
             }
-            Check(string.Join(",", tags) == "equipment,equipment", $"{p.Id}: sim slots [{string.Join(", ", tags)}]");
+            Check(string.Join(",", tags) == (KrakLinked ? "equipment,equipment,ability" : "equipment,equipment"), $"{p.Id}: sim slots [{string.Join(", ", tags)}]");
         }
 
         private static void CheckCommandSquadSim(SquadContent p)
@@ -703,7 +728,7 @@ namespace AstraMilitarum.Guard
             }
             // the barracks panel order: Cadians, Shock Troops, then the ready M2.4 squads (hotkeys F G H J K)
             var expected = new List<string> { Cadians, ShockTroops };
-            foreach (var (id, ready) in new[] { (SpecialWeapons, SwsReady), (Kasrkin, KasrkinReady), (CommandSquad, CommandSquadReady) })
+            foreach (var (id, ready) in new[] { (SpecialWeapons, SwsReady), (Kasrkin, KasrkinReady), (CommandSquad, CommandSquadReady), (Sharpshooters, SharpshootersReady) })
                 if (ready) expected.Add(id);
             var listed = new List<string>();
             foreach (var item in Items(Get<StructureData>(Barracks).UnitySystemData))

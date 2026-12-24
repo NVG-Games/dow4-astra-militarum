@@ -21,7 +21,7 @@ namespace AstraMilitarum
         public const string Guid = "nvg.dow4.astramilitarum";
         public const string Name = "Astra Militarum";
         public const string Version = "0.1.0";
-        /// <summary>The scenario test plans m21 to m25's build and target positions are for.</summary>
+        /// <summary>The scenario test plans m21 to m26's build and target positions are for.</summary>
         internal const string M21Scenario = "HiveCity_Manufactorum_HiveCity_Skirmish_2P_02_reduced10";
 
         /// <summary>
@@ -108,6 +108,10 @@ namespace AstraMilitarum
                 Guard.IgContent.EmplacementOn = Config.Bind("General", "Emplacement", false,
                     "Heavy Weapons Emplacement in the Aegis's panel cell (needs AegisLook = Off). " +
                     "Restart the game after changing it.").Value;
+                // M2.6: read here, before the content is injected
+                Guard.IgContent.TankCommanderHero = Config.Bind("General", "TankCommanderHero", true,
+                    "The Tank Commander is a second Guard hero (revivable, hidden while he lives). Off: a limit-1 elite tank. " +
+                    "Changing it invalidates saves that hold a Tank Commander. Restart the game after changing it.").Value;
                 // online guards and match hooks first; the content is added only when all of them are in place
                 bool hooked = false;
                 try
@@ -191,20 +195,25 @@ namespace AstraMilitarum
                 "screenshots. m24: the same start with the Lord Commissar picked (see Hero), then the M2.4 checks (new squads, " +
                 "the Commissar, the buildable Field Ordnance Battery); it takes its own screenshots. m25: the same start with the lobby " +
                 "default hero, then the M2.5 checks (the Enginseer's panel and names, Bunker, Aegis Defence Line, mines, Forward Command, " +
-                "Valkyrie Landing Pad and its reserve; KillEnemyAtSeconds is ignored); it takes its own screenshots. m21 to m25 use " +
+                "Valkyrie Landing Pad and its reserve; KillEnemyAtSeconds is ignored); it takes its own screenshots. m26: the same start with the lobby " +
+                "default hero, then the M2.6 checks (research, Sharpshooters, Tank Commander, Castigator, orders, Krak, Auspex skull; " +
+                "KillEnemyAtSeconds is ignored; with [General] TankCommanderHero = false only the tank rows); it takes its own screenshots. m21 to m26 use " +
                 "positions for AutoStartScenario = " + M21Scenario + ". A plan stops when its battle ends.");
             var hero = Config.Bind("Test", "Hero", "",
                 "Guard hero picked in the lobby (unit_imp_commander_skm, unit_imp_veteran_skm or unit_imp_commissar_skm); empty = the " +
                 "lobby default (Commander), except plan m24, which picks unit_imp_commissar_skm when he loaded.");
-            var probeEvery = Config.Bind("Test", "ProbeEverySeconds", 15f, "Plans m1 and m21 to m25: log the battle state this often.");
+            var probeEvery = Config.Bind("Test", "ProbeEverySeconds", 15f, "Plans m1 and m21 to m26: log the battle state this often.");
             var killAt = Config.Bind("Test", "KillEnemyAtSeconds", -1f, "Plans m1 and m21 to m24: destroy slot 2's structures this many seconds after loading (-1 = never). " +
-                "Ignored by m25 (it would end the match).");
+                "Ignored by m25 and m26 (it would end the match).");
             var mineCap = Config.Bind("Test", "M25MineCap", 0,
                 "Plan m25 only: the mine cap for this session (0 = the mod's 8). 2 runs the m25 cap row (a third plant is refused).");
+            var researchSeconds = Config.Bind("Test", "M26ResearchSeconds", 0,
+                "Plan m26 only: every M2.6 research item takes this many seconds in this session (0 = their own durations). 10 for the m26 run.");
             if (string.IsNullOrWhiteSpace(scenario.Value) && string.IsNullOrWhiteSpace(shots.Value) && waitShots.Value <= 0) return;
             TestDriver.Plan = plan.Value.Trim().ToLowerInvariant();
             TestDriver.Hero = hero.Value.Trim();
-            bool builds = TestDriver.Plan == "m21" || TestDriver.Plan == "m22" || TestDriver.Plan == "m23" || TestDriver.Plan == "m24" || TestDriver.Plan == "m25";
+            bool builds = TestDriver.Plan == "m21" || TestDriver.Plan == "m22" || TestDriver.Plan == "m23" || TestDriver.Plan == "m24" || TestDriver.Plan == "m25"
+                          || TestDriver.Plan == "m26";
             if ((TestDriver.Plan == "m1" || builds) && (string.IsNullOrWhiteSpace(scenario.Value) || ModeSetting.Value != Mode.AstraMilitarum))
             {
                 // the plan grants resources and queues units: never in a battle it did not start itself, or in Vanilla mode
@@ -218,6 +227,7 @@ namespace AstraMilitarum
                                 : TestDriver.Plan == "m22" ? "the tier checks will fail"
                                 : TestDriver.Plan == "m24" ? "the m24 build positions are for " + M21Scenario
                                 : TestDriver.Plan == "m25" ? "the m25 build positions are for " + M21Scenario
+                                : TestDriver.Plan == "m26" ? "the m26 build positions are for " + M21Scenario
                                 : "the drop, fortification and Knight positions may be blocked"));
             }
             if (TestDriver.Plan == "m23" && TestDriver.Hero == Guard.IgContent.Commissar)
@@ -228,10 +238,10 @@ namespace AstraMilitarum
             }
             TestDriver.ProbeEvery = probeEvery.Value;
             TestDriver.KillAt = killAt.Value;
-            if (TestDriver.Plan == "m25" && killAt.Value >= 0)
+            if ((TestDriver.Plan == "m25" || TestDriver.Plan == "m26") && killAt.Value >= 0)
             {
                 // KillAllStructures(2) destroys the Ork HQ and ends the match
-                Log.LogWarning("[Test] KillEnemyAtSeconds ignored for m25 (it would end the match)");
+                Log.LogWarning($"[Test] KillEnemyAtSeconds ignored for {TestDriver.Plan} (it would end the match)");
                 TestDriver.KillAt = -1f;
             }
             // Load runs before the content injection, so the content line already logs this cap
@@ -239,6 +249,12 @@ namespace AstraMilitarum
             {
                 Guard.IgContent.MineCap = mineCap.Value;
                 Log.LogInfo($"[Test] M25MineCap: mine cap {mineCap.Value} for this session");
+            }
+            // the same for the M2.6 research durations (only the 8 M2.6 clones)
+            if (TestDriver.Plan == "m26" && researchSeconds.Value > 0)
+            {
+                Guard.IgContent.M26ResearchSeconds = researchSeconds.Value;
+                Log.LogInfo($"[Test] M26ResearchSeconds: every M2.6 research item takes {researchSeconds.Value} s in this session");
             }
 
             TestDriver.Scenario = scenario.Value.Trim();

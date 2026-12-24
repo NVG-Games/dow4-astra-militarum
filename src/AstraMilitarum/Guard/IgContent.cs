@@ -94,12 +94,14 @@ namespace AstraMilitarum.Guard
             var sws = TryPart("Special Weapons Squad", PrepareSws);
             var kasrkin = tiers != null ? TryPart("Kasrkin", () => PrepareKasrkin(tiers, wargear)) : null;
             var cmd = tiers != null ? TryPart("Command Squad", () => PrepareCommandSquad(tiers)) : null;
+            // M2.6 part B: before the M2.5 block, whose Dome bunker and landing pad edit the prepared squad clones (D-E7)
+            var snipers = tiers != null ? TryPart("Cadian Sharpshooters", () => PrepareSharpshooters(tiers), "M2.6") : null;
             var commissar = TryPart("Lord Commissar", PrepareCommissar);
             var battery = tiers != null ? TryPart("Field Ordnance Battery", () => PrepareBattery(tiers)) : null;
 
             // M2.5, each part in its own try (null = left out, logged). After M2.4: the Dome bunker adds the datasmith's
             // garrison points to the prepared unit clones, the T2 gates name the unregistered Tactica Control.
-            var bunker = TryPart("Bunker", () => PrepareBunker(GuardInfantry(wargear, sws, kasrkin, cmd, commissar, commander, veteran)), "M2.5");
+            var bunker = TryPart("Bunker", () => PrepareBunker(GuardInfantry(wargear, sws, kasrkin, cmd, snipers, commissar, commander, veteran)), "M2.5");
             if (bunker != null && BunkerLook == BunkerLooks.Dome && wargear == null) LogDomeVanillaSquads();
             var aegis = AegisLook != AegisLooks.Off ? TryPart("Aegis Defence Line", PrepareAegis, "M2.5") : null;
             FortContent empl = null;
@@ -114,7 +116,7 @@ namespace AstraMilitarum.Guard
             // failure takes the pad out before the Enginseer lists it.
             if (pad != null)
             {
-                try { GivePadEnterers(wargear?.Cadians, wargear?.Shock, sws?.Unit, kasrkin?.Unit, cmd?.Unit, tiers?.Sentinel, tiers?.Swap?.Missile, tiers?.Swap?.Plasma); }
+                try { GivePadEnterers(wargear?.Cadians, wargear?.Shock, sws?.Unit, kasrkin?.Unit, cmd?.Unit, snipers?.Unit, tiers?.Sentinel, tiers?.Swap?.Missile, tiers?.Swap?.Plasma); }
                 catch (Exception e)
                 {
                     Plugin.Logger.LogError("Valkyrie Landing Pad (M2.5): no Guard unit could be made able to enter it; left out: " + e);
@@ -122,11 +124,21 @@ namespace AstraMilitarum.Guard
                 }
             }
             if (pad != null && wargear == null) LogPadVanillaSquads();
+            // M2.6, after the M2.5 block, each part in its own try (null = left out, logged). The Tank Commander adds his option to
+            // the (unregistered) Armoured Command last; the orders, the Auspex skull and Krak build only their own objects and
+            // slots: the squads are linked at Register time, after the wargear result.
+            var tank = tiers != null ? TryPart("Tank Commander", () => PrepareTankCommanderPart(tiers), "M2.6") : null;
+            var orders = cmd != null ? TryPart("Regimental orders", PrepareOrders, "M2.6") : null;
+            var auspex = cmd != null ? TryPart("Auspex Servo-skull", PrepareAuspex, "M2.6") : null;
+            var krak = kasrkin != null ? TryPart("Krak Grenades", PrepareKrak, "M2.6") : null;
 
             var tarantula = BuildTarantula();
             var barracks = BuildBarracks(tiers?.Flak, tiers?.Drill, wargear);
             // T1 cards first, so a failed T2 part never shifts the T1 hotkeys (F G H J K by displayed index)
-            foreach (var p in new[] { sws, kasrkin, cmd }) if (p != null) barracks.UnitySystemData.Add(p.Option);
+            foreach (var p in new[] { sws, kasrkin, cmd, snipers }) if (p != null) barracks.UnitySystemData.Add(p.Option);   // M2.6: Sharpshooters = card 6
+            // M2.6 part A: the research items go into the barracks and the tier buildings, all still unregistered
+            var research = tiers != null
+                ? TryPart("M2.6 research", () => PrepareResearch26(tiers, barracks, wargear, sws, kasrkin, cmd, snipers, battery), "M2.6") : null;
             var conBarracks = ConstructionOption("con_spm_production1_s1", ConBarracks, barracks,
                 Costs((ResourceType.Requisition, 175f)), "UnitCardSpriteAtlas$$Icon_con_spm_production1_s1");
             var conTarantula = ConstructionOption("con_spm_turretsmall_base_s1", ConTarantula, tarantula,
@@ -202,12 +214,19 @@ namespace AstraMilitarum.Guard
             // options) refer to it, and they are not registered yet: if M2.2 fails they lose those references and come out
             // exactly as in M2.1. M2.2 objects registered before the failure stay unused (research Hidden for every slot,
             // units and buildings in no whitelist or spawn pool, construction options in no build panel).
+            // M2.6: the Tank Commander before RegisterTiers (the Armoured Command names him; a missing unit id throws in battle);
+            // the research before all its hosts (the barracks; Tactica, Mechanized and Armoured Command inside RegisterTiers). A
+            // failure takes its options out of the still unregistered hosts.
+            if (tank != null && !RegisterTankCommander(tank)) { DropTankCommander(tank, tiers); tank = null; }
+            if (research != null && !RegisterResearch26(research)) research = null;
             if (tiers != null && !RegisterTiers(tiers))
             {
                 // the parts gated on Tactica Control go with them; every one leaves the Enginseer before DropTiers, which
                 // checks what is left (the T1 options in panel order)
-                foreach (var p in new[] { kasrkin, cmd }) if (p != null) DropSquad(p, barracks);
-                kasrkin = cmd = null;
+                foreach (var p in new[] { kasrkin, cmd, snipers }) if (p != null) DropSquad(p, barracks);
+                kasrkin = cmd = snipers = null;
+                research = null;   // M2.6: registered leftovers are inert (no whitelist; DropTiers takes the barracks options)
+                tank = null; krak = null; orders = null; auspex = null;   // never linked, or inert: no whitelist, no registered panel
                 if (battery != null) { DropConstruction(battery.Con, enginseer, "the battery"); battery = null; }
                 if (forward != null) { DropForward(forward, enginseer); forward = null; }
                 if (pad != null) { DropPad(pad, enginseer); pad = null; }
@@ -217,9 +236,34 @@ namespace AstraMilitarum.Guard
             }
             // M2.4 after the parts it depends on and before the M2.1 objects that refer to it (barracks, Enginseer, HQ), so
             // a failed part can still be taken out of them; links between registered objects are identifier strings only
+            // M2.6: Krak, the orders and the Auspex register before the squads that hold their slots, after the wargear result
+            // (StripKasrkinSlots removes every slot holder of the Kasrkin). Every Drop takes out only what was added.
+            if (krak != null && kasrkin != null)
+            {
+                bool ok = false;
+                try { ok = LinkKrak(kasrkin, krak) && RegisterKrak(krak); }   // LinkKrak undoes its own adds before returning false
+                catch (Exception e) { Plugin.Logger.LogError("Krak Grenades (M2.6): link/register failed; left out: " + e); }
+                if (!ok) { DropKrak(kasrkin, krak); krak = null; }
+            }
+            if (cmd != null && (orders != null || auspex != null))
+            {
+                try { LinkCommandSquadSlots(cmd, orders, auspex); }
+                catch (Exception e)
+                {
+                    Plugin.Logger.LogError("Command Squad orders/Auspex (M2.6): link failed; left out: " + e);
+                    DropCmdSlots(cmd, AllM26Slots(orders, auspex));
+                    orders = null;
+                    auspex = null;
+                }
+                if (orders != null && !RegisterOrders(orders)) { DropCmdSlots(cmd, orders.Slots); orders = null; }
+                if (auspex != null && !RegisterAuspex(auspex)) { DropCmdSlots(cmd, new[] { auspex.Slot }); auspex = null; }
+            }
             sws = RegisterOrDrop(sws, barracks);
             kasrkin = RegisterOrDrop(kasrkin, barracks);
+            if (kasrkin == null) krak = null;              // the Krak objects stay registered, inert
             cmd = RegisterOrDrop(cmd, barracks);
+            if (cmd == null) { orders = null; auspex = null; }
+            snipers = RegisterOrDrop(snipers, barracks);   // M2.6
             if (commissar != null && !RegisterCommissar(commissar)) { DropCommissar(commissar, hq); commissar = null; }
             if (battery != null && !RegisterBattery(battery)) { DropConstruction(battery.Con, enginseer, "the battery"); battery = null; }
             // M2.5's T2 parts and the mines before the Enginseer that lists them (Register copies ids only, so the Forward
@@ -238,7 +282,7 @@ namespace AstraMilitarum.Guard
             Register(hq);
             if (wargear != null) PublishWargear(wargear);
             if (tiers != null) PublishTiers(tiers);
-            foreach (var p in new[] { sws, kasrkin, cmd }) if (p != null) PublishSquad(p);
+            foreach (var p in new[] { sws, kasrkin, cmd, snipers }) if (p != null) PublishSquad(p);
             if (commissar != null) PublishCommissar(commissar);
             if (battery != null) PublishBattery(battery);
             if (bunker != null) PublishBunker(bunker);
@@ -247,6 +291,11 @@ namespace AstraMilitarum.Guard
             if (forward != null) PublishForward(forward);
             if (pad != null) PublishPad(pad);
             if (mines != null) PublishMines(mines);
+            if (research != null) PublishResearch26(research);   // M2.6: registered groups only
+            if (tank != null) PublishTankCommander(tank);
+            if (krak != null) PublishKrak(krak);
+            if (orders != null) PublishOrders(orders);
+            if (auspex != null) PublishAuspex(auspex);
             ReadBackPanel(enginseer);   // EnginseerPanel; never throws
             // registers, checks and disarms in its own try
             if (strats != null) AddStratagems(strats, tiersIn: tiers != null, commissarIn: commissar != null);
@@ -257,7 +306,7 @@ namespace AstraMilitarum.Guard
                                    $"barracks research {(BarracksHostsResearch ? $"{ResFlak}, {ResDrill}" : "none")}") +
                                   $"; squads {Cadians}, {ShockTroops} (wargear {(WargearReady ? "in" : "none")}, Commander equipment {(CommanderWargearReady ? "in" : "none")})" +
                                   (tiers == null ? "" : SentinelSwapReady ? ", Sentinel weapon swap (missile, plasma cannon)" : ", no Sentinel weapon swap") +
-                                  $"; stratagems: {Stratagems.Count} [{string.Join(", ", Stratagems)}]" + SafeM24Summary() + SafeM25Summary());
+                                  $"; stratagems: {Stratagems.Count} [{string.Join(", ", Stratagems)}]" + SafeM24Summary() + SafeM25Summary() + SafeM26Summary());
             // everything is registered by now: a throwing check must not take the faction away
             try { SelfTest(); }
             catch (Exception e) { Plugin.Logger.LogError("Imperial Guard content self-test failed: " + e); }
