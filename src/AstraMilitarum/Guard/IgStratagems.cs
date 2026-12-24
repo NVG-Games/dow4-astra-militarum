@@ -221,7 +221,7 @@ namespace AstraMilitarum.Guard
         private static StratMember Artillery()
         {
             var m = new StratMember { Id = StratArtillery };
-            var s = StratClone("strat_adm_attack_radbombard", StratArtillery, null, "Icon_upg_imp_ordnance_bombast");
+            var s = StratClone("strat_adm_attack_radbombard", StratArtillery, null, "Icon_abi_imp_rogaldorntank_cannon_attack");   // M2.7: an Imperial shell
             AreaEffectData aoe = null;
             if (ArtilleryBombastLook)
             {
@@ -294,7 +294,7 @@ namespace AstraMilitarum.Guard
         private static StratMember DropTroops()
         {
             var m = new StratMember { Id = StratDrop };
-            var s = StratClone("strat_spm_reinforce_terminator", StratDrop, null, "Icon_Ability_UnitReinforcement");
+            var s = StratClone("strat_spm_reinforce_terminator", StratDrop, null, "Icon_tls_item_chaplainuniq_equipment_spawn_imperialguard");   // M2.7: the Guardsmen of a Last Stand item
             var steps = StepsOf(s, 2);
             Only<PlayVfxEffectActionConfigData>(steps[0], "terminator step 0").NoTargetOverrideEffect = Get<VisualEffectData>("vfx_dust_crate_spawn");
             steps[0].OnStartSfxCollection = null;  // the teleport sound; vanilla steps without one exist (terminator step 1)
@@ -334,7 +334,7 @@ namespace AstraMilitarum.Guard
             var battery = GuardStructure("bdg_imp_ordnance_bombast_s1", Battery, null);  // faction 5 (already), source texts, no spawn tags
             Check(battery.StructurePhases._list.Count == 1 && Phase<FinishedStructurePhaseData>(battery, 0) != null,
                 "bdg_imp_ordnance_bombast_s1: expected one finished phase");  // spawns finished (031B8450)
-            var s = StratClone("strat_adm_reinforce_fortification", StratFortification, null, "Icon_tls_item_chaplainuniq_equipment_spawn_turretlarge");
+            var s = StratClone("strat_adm_reinforce_fortification", StratFortification, null, "Icon_upg_imp_ordnance_bombast");   // M2.7: the battery it places
             StepsOf(s, 1).Clear();               // the Kataphron delivery (bdg_adm_katadelivery_s1); 0 steps is valid (vanilla castellan)
             s.ConnectedStructureData = battery;  // the HUD opens placement for it; the command spawns it (031A85F9)
             // M2.4: the range-70 Bombast clone of the buildable battery, once it registered (RegisterBattery runs first). Late
@@ -441,6 +441,10 @@ namespace AstraMilitarum.Guard
             knight.SpawnlordTags.Clear();
             ShowTextOf(Find<UIEntityData>(knight.UnitySystemData), Find<UIEntityData>(Get<UnitData>(knightSrc).UnitySystemData), knightSrc);
             var keep = GuardStructure("bdg_adm_production4_s1", KnightDrop, null);  // faction 5 -> Guard faction tag (031B7CF6); keeps its phases
+            // M2.7: own name (the source reads "Drop Keep"); its description fits and stays
+            var kui = OwnUi(keep, "bdg_adm_production4_s1");
+            if (kui != null) OwnNameOnly(kui, KnightDrop);
+            else Plugin.Logger.LogError(KnightDrop + ": UIEntityData shared or missing; keeps the vanilla name");
             var conversion = Phase<ConversionStructurePhaseData>(keep, 2) ?? throw new InvalidOperationException("Dropkeep: no conversion phase at 2");
             var spawn = conversion.ConversionEffects?._list;
             Check(spawn != null && spawn.Count == 1 && spawn[0]?.TryCast<SpawnUnitActionConfigData>()?.UnitData?._identifier == knightSrc, "Dropkeep conversion shape");

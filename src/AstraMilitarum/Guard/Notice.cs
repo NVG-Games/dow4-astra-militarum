@@ -105,17 +105,17 @@ namespace AstraMilitarum.Guard
         internal static readonly Text NoGuardMaelstrom = new Text
         {
             TitleEn = "Astra Militarum mod",
-            BodyEn = "The Imperial Guard cannot play the Maelstrom match type yet. Choose another match type, such as Domination.",
+            BodyEn = "The Imperial Guard's Maelstrom drops did not load in this session (see the BepInEx log). Choose another match type, such as Domination.",
             TitleRu = "Мод «Астра Милитарум»",
-            BodyRu = "Астра Милитарум пока не может играть в матче типа «Мальстрём». Выберите другой тип матча, например «Доминирование».",
+            BodyRu = "Высадки «Мальстрёма» для Астра Милитарум в этой сессии не загрузились (см. журнал BepInEx). Выберите другой тип матча, например «Доминирование».",
         };
 
         internal static readonly Text NoGuardOnThisMap = new Text
         {
             TitleEn = "Astra Militarum mod",
-            BodyEn = "The Imperial Guard can only play the standard skirmish maps for now. Choose another map or another faction.",
+            BodyEn = "The Imperial Guard cannot play this map yet. Choose another map or another faction.",
             TitleRu = "Мод «Астра Милитарум»",
-            BodyRu = "Астра Милитарум пока может играть только на обычных картах «Столкновения». Выберите другую карту или другую фракцию.",
+            BodyRu = "Астра Милитарум пока не может играть на этой карте. Выберите другую карту или другую фракцию.",
         };
     }
 }
