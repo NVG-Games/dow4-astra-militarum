@@ -129,6 +129,13 @@ namespace AstraMilitarum
                         Log.LogInfo($"Imperial Guard HUD hooks installed: construction hotkeys, B key{(hudButton.Value ? ", build button" : "")}");
                     }
                     catch (Exception e) { Log.LogError("Imperial Guard HUD hooks failed; construction hotkeys and the build button stay as in vanilla: " + e); }
+                    // the same: without it a click with the queue key held places past a build limit
+                    try
+                    {
+                        harmony.PatchAll(typeof(Guard.IgHud.PlacementLimit));
+                        Log.LogInfo("Imperial Guard placement hook installed: build limits hold with the queue key (Shift) held, too");
+                    }
+                    catch (Exception e) { Log.LogError("Imperial Guard placement hook failed; with the queue key (Shift) held a build limit can be passed, as in vanilla: " + e); }
                     // the same: without it a language change during a Guard match shows raw keys until the next match
                     try
                     {
@@ -168,7 +175,8 @@ namespace AstraMilitarum
             var shots = Config.Bind("Test", "ScreenshotDelays", "", "Seconds after loading for screenshots into BepInEx/screenshots, e.g. 8,14,20.");
             var zooms = Config.Bind("Test", "ScreenshotZooms", "", "Camera zoom before each screenshot (nan = keep), e.g. nan,0,0.5.");
             var quit = Config.Bind("Test", "QuitAfterScreenshots", false,
-                "Close the game 3 seconds after the last screenshot (or after loading, when there are none).");
+                "Close the game 3 seconds after the last screenshot (or after loading, when there are none). The plans from m22 on " +
+                "finish their checks first; a plan whose battle is gone closes the game at once.");
             var waitShots = Config.Bind("Test", "WaitScreenshotEverySeconds", 0f,
                 "While waiting for the menu or the battle, take a screenshot every N seconds (0 = off), to see where a test stalls.");
             var grace = Config.Bind("Test", "StartupGraceSeconds", 60f,
@@ -210,9 +218,12 @@ namespace AstraMilitarum
                                 : TestDriver.Plan == "m25" ? "the m25 build positions are for " + M21Scenario
                                 : "the drop, fortification and Knight positions may be blocked"));
             }
-            // m23's hero chain knows only the Commander and the Veteran
             if (TestDriver.Plan == "m23" && TestDriver.Hero == Guard.IgContent.Commissar)
-                Log.LogWarning("[Test] Plan m23 with Hero = " + Guard.IgContent.Commissar + ": its hero chain knows only the Commander and the Veteran; the hero checks will fail");
+            {
+                // m23's hero chain knows only the Commander and the Veteran: its hero checks would fail
+                Log.LogWarning("[Test] Hero = " + Guard.IgContent.Commissar + " ignored for m23 (the lobby default plays; plan m24 tests him)");
+                TestDriver.Hero = "";
+            }
             TestDriver.ProbeEvery = probeEvery.Value;
             TestDriver.KillAt = killAt.Value;
             if (TestDriver.Plan == "m25" && killAt.Value >= 0)

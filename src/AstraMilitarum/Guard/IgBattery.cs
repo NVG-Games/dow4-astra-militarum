@@ -80,7 +80,7 @@ namespace AstraMilitarum.Guard
         }
 
         /// <summary>"Build limit: N" (the vanilla line with $amount$, 0116A450). Counts ghosts and sites too (032DC7E0); a UI
-        /// lock only, as every construction-option condition.</summary>
+        /// lock only, as every construction-option condition: the card, and the placement click (IgHud.PlacementLimit).</summary>
         private static HasStructureConditionData LimitGate(StructureData target, int limit)
         {
             var c = StructureGate(target, onlyWhenFailing: false);   // fresh donor copy, LocaOverride ""

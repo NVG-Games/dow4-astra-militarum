@@ -302,6 +302,9 @@ namespace AstraMilitarum.Testing
             return r;
         }
 
+        /// <summary>Whether the last PickHero took effect through the dropdown itself (null: no pick was sent).</summary>
+        internal static bool? HeroByDropdown;
+
         /// <summary>The hero slot 1 has chosen (ChosenHeroIdentifiers[0] of the local setup slot), "" if none.</summary>
         internal static string ChosenHero()
         {
@@ -315,7 +318,8 @@ namespace AstraMilitarum.Testing
         /// the entry index into the scenario's hero list), then GameSetupSlot.ChangeFactionHero(id) (0x6E48F0). The property
         /// change may be asynchronous, so the caller checks the chosen hero a few seconds later; false only when no pick could
         /// be sent (no dropdown, no such entry, an exception). Catches its own exceptions (a throwing UI action would end the
-        /// test plan).
+        /// test plan). HeroByDropdown keeps whether the dropdown alone did it, which is all a player has; the calls after it
+        /// only let the battle checks go on.
         /// </summary>
         internal static bool PickHero(string id)
         {
@@ -331,7 +335,8 @@ namespace AstraMilitarum.Testing
                     Log?.LogInfo($"[M1Test] slot 1 picks hero entry {i} '{e.Text}' (tooltip '{e.TooltipTitle}', initializing {vm._isInitializing}); chosen before '{ChosenHero()}'");
                     vm.FactionHeroSetting.SelectedEntry = e;
                     vm.FactionHeroSetting.OnEntryChanged();
-                    if (ChosenHero() == id) return true;
+                    HeroByDropdown = ChosenHero() == id;
+                    if (HeroByDropdown == true) return true;
                     Log?.LogInfo($"[M1Test] hero after OnEntryChanged: '{ChosenHero()}'; calling OnFactionHeroChanged");
                     vm.OnFactionHeroChanged(e);
                     if (ChosenHero() == id) return true;

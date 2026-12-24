@@ -474,7 +474,8 @@ namespace AstraMilitarum.Guard
         }
 
         /// <summary>A text print of every vanilla object the clones copy from or read; compared before and after building
-        /// the members, so an edit that reached vanilla data (a graph Instantiate did not copy) stops the batch.</summary>
+        /// the members, so an edit that reached vanilla data (a graph Instantiate did not copy) stops the batch. A donor this
+        /// build lacks prints "-": only the member that copies it is left out (PrepareStratagems' Add), not the batch.</summary>
         private static string VanillaStratagemPrint()
         {
             var sb = new StringBuilder();
@@ -482,8 +483,9 @@ namespace AstraMilitarum.Guard
                                        "strat_adm_reinforce_fortification", "strat_adm_buff_electricity", "strat_spm_util_globalreveal", "strat_adm_knight_castellan",
                                        "strat_ork_buff_moredakka" })
             {
-                var s = Get<StratagemData>(id);
-                var sim = s.SimulationData;
+                var s = TryGet<StratagemData>(id);
+                var sim = s?.SimulationData;
+                if (sim == null) { sb.Append(id).Append(":-\n"); continue; }
                 sb.Append(id).Append(':').Append((int)sim.Type).Append('/').Append(sim._commandPointsCost).Append('/').Append(sim._cooldown)
                   .Append('/').Append(sim.CampaignHeroOverride).Append('/').Append(s.ConnectedHero?._identifier).Append('/')
                   .Append(s.ConnectedStructureData?._identifier).Append('/').Append(s.Icon).Append('/').Append(s.ShoutId)
@@ -502,14 +504,15 @@ namespace AstraMilitarum.Guard
                 sb.Append("|ocp").Append(o != null && o.TryGetIntOverride("OVERRIDE_KEY_CommandPointsCost", out cp) ? cp : -1).Append('\n');
             }
             foreach (var (cid, _) in VanillaCollections) sb.Append(cid).Append(':').Append(Get<StratagemCollectionData>(cid).Stratagems.Count).Append('\n');
-            var rad = Get<AreaEffectData>("aed_adm_strata_radbomb_impact");
-            sb.Append("radimpact:").Append(rad.ImpactEffect?.Pointer.ToInt64()).Append('/').Append(rad.ImpactSFX?.Pointer.ToInt64()).Append('\n');
-            var keep = Phase<ConversionStructurePhaseData>(Get<StructureData>("bdg_adm_production4_s1"), 2)?.ConversionEffects?._list;
+            var rad = TryGet<AreaEffectData>("aed_adm_strata_radbomb_impact");
+            sb.Append("radimpact:").Append(rad?.ImpactEffect?.Pointer.ToInt64()).Append('/').Append(rad?.ImpactSFX?.Pointer.ToInt64()).Append('\n');
+            var dropkeep = TryGet<StructureData>("bdg_adm_production4_s1");
+            var keep = dropkeep != null ? Phase<ConversionStructurePhaseData>(dropkeep, 2)?.ConversionEffects?._list : null;
             for (int i = 0; keep != null && i < keep.Count; i++) sb.Append("keep:").Append(ActionPrint(keep[i]));
-            var kn = Get<UnitData>("unit_adm_knightcastellan_standard_default");
-            sb.Append("|knight:").Append(kn.SimulationData.Faction).Append('/').Append(kn.SpawnlordTags.Count).Append('/').Append(kn.SimulationData._requisitionUpkeep);
-            var bat = Get<StructureData>("bdg_imp_ordnance_bombast_s1");
-            sb.Append("|battery:").Append(bat.SimulationData.Faction).Append('/').Append(bat.SpawnlordTags?.Length ?? -1);
+            var kn = TryGet<UnitData>("unit_adm_knightcastellan_standard_default");
+            sb.Append("|knight:").Append(kn?.SimulationData?.Faction).Append('/').Append(kn?.SpawnlordTags?.Count).Append('/').Append(kn?.SimulationData?._requisitionUpkeep);
+            var bat = TryGet<StructureData>("bdg_imp_ordnance_bombast_s1");
+            sb.Append("|battery:").Append(bat?.SimulationData?.Faction).Append('/').Append(bat?.SpawnlordTags?.Length ?? -1);
             return sb.ToString();
         }
 

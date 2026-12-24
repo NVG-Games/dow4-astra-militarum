@@ -53,6 +53,9 @@ namespace AstraMilitarum.Testing
         private const float GateDelay = 1f;
         /// <summary>ProductionOptionModel.BuildTime is in simulation ticks.</summary>
         private const float TicksPerSecond = 16f;
+        /// <summary>Both batteries' range (ROSTER 1.2 row 9), written out like the prices and health checked here: read from
+        /// IgContent.BatteryRange it would agree with any value set there.</summary>
+        private const float BatteryRange = 70f;
         // placement rows near slot 1's base (m22); the simulation does not check placement (0326D720)
         private static readonly Vector2D BarracksAt = new Vector2D(-229.9f, -46.2f);       // m22
         private static readonly Vector2D TacticaAt = new Vector2D(-309.9f, -117.1f);       // m22
@@ -118,7 +121,7 @@ namespace AstraMilitarum.Testing
             }
             catch (Exception e)
             {
-                Log.LogError($"[M24] step failed: {e}");
+                Expect(false, $"the plan runs to its end (stopped at t={t:F0}s): {e}");
                 Finish();
             }
         }
@@ -143,6 +146,14 @@ namespace AstraMilitarum.Testing
             if (Done) return;
             Log.LogInfo($"[M24] done: {_passed} passed, {_failed} failed, {_unexpected} unexpected (inferred checks)");
             Done = true;
+        }
+
+        /// <summary>Ends the plan from outside (TestDriver.AbortPlan); reads nothing of the battle.</summary>
+        internal static void Abort(string why)
+        {
+            if (Done) return;
+            Expect(false, why);
+            Finish();
         }
 
         /// <summary>False (and the rest of the sequence skipped, logged) when the part under test did not load.</summary>
@@ -184,13 +195,15 @@ namespace AstraMilitarum.Testing
             catch (Exception e) { LobbyExpect(false, "the hero list check threw: " + e); }
         }
 
-        /// <summary>L2, about 4 s after the pick: slot 1 plays the wanted hero.</summary>
+        /// <summary>L2, about 4 s after the pick: slot 1 plays the wanted hero, and the dropdown alone chose him.</summary>
         internal static void LobbyChosen(string expected)
         {
             try
             {
                 string chosen = DropdownProbe.ChosenHero();
                 LobbyExpect(chosen == expected, $"slot 1 chose hero '{chosen}' (expected {expected})");
+                if (DropdownProbe.HeroByDropdown != null)
+                    LobbyExpect(DropdownProbe.HeroByDropdown == true, $"the hero dropdown itself picks {expected} (else see '[M1Test] hero after ...')");
             }
             catch (Exception e) { LobbyExpect(false, "the chosen hero check threw: " + e); }
         }
@@ -442,6 +455,15 @@ namespace AstraMilitarum.Testing
                          (IgContent.WargearReady, "the M2.3 wargear"), (IgContent.StratagemsReady, "the M2.3 stratagems"),
                      })
                 Expect(ready, $"{what} loaded");
+            // the vanilla models are a fallback (weaker units), never a pass: the later rows follow the Cloned flags
+            foreach (var (on, cloned, what) in new[]
+                     {
+                         (IgContent.SquadModelClones && IgContent.SwsReady, IgContent.SwsCloned, "the Special Weapons Squad"),
+                         (IgContent.SquadModelClones && IgContent.KasrkinReady, IgContent.KasrkinCloned, "the Kasrkin"),
+                         (IgContent.SquadModelClones && IgContent.CommandSquadReady, IgContent.CommandSquadCloned, "the Command Squad"),
+                         (IgContent.CommissarModelClone && IgContent.CommissarReady, IgContent.CommissarCloned, "the Lord Commissar"),
+                     })
+                if (on) Expect(cloned, $"{what} on the mod's model clones (else see 'model clone' in the log)");
 
             // (b) the hero
             var slot1 = Battle.BattleParticipantSystem.GetBattleSlotById((BattleSlotId)Slot);
@@ -1064,13 +1086,14 @@ namespace AstraMilitarum.Testing
         private static string _heroModel;
 
         /// <summary>An attach merges the two units: the hero's unit takes the squad's members (the HUD shows the hero card
-        /// with 11/11 for the Kasrkin), or the squad takes the hero's model. Unit.AttachedToUnit / AttachedUnit stay
+        /// with 11/11 for the Kasrkin) and leaves the squad none (run 3: 11 and 0), or the squad takes the hero's model. A squad
+        /// that still has its members is not led by him, whoever else he leads. Unit.AttachedToUnit / AttachedUnit stay
         /// empty for this merge (m24 runs 1-2, while the screenshot showed the hero leading the Kasrkin).</summary>
         private static bool Attached(int squad)
         {
             var hero = Members(_heroUnit);
             var sq = Members(squad);
-            return hero.Count > 1 || (_heroModel != null && sq.Contains(_heroModel));
+            return (hero.Count > 1 && sq.Count == 0) || (_heroModel != null && sq.Contains(_heroModel));
         }
 
         private static string AttachReading(int squad)
@@ -1159,9 +1182,9 @@ namespace AstraMilitarum.Testing
         private static void BatteryFinished()
         {
             float range = MaxRange(_battery1);
-            Expect(Math.Abs(range - IgContent.BatteryRange) <= 0.5f, $"battery #{_battery1} max weapon range {range} (expected {IgContent.BatteryRange})");
-            Expect(Near(SimRange(IgContent.BatteryWeapon), IgContent.BatteryRange) && Near(SimRange("wpn_imp_ordnance_bombast"), 50f),
-                $"sim ranges: {IgContent.BatteryWeapon} {SimRange(IgContent.BatteryWeapon)}, wpn_imp_ordnance_bombast {SimRange("wpn_imp_ordnance_bombast")} (expected {IgContent.BatteryRange}, 50)");
+            Expect(Math.Abs(range - BatteryRange) <= 0.5f, $"battery #{_battery1} max weapon range {range} (expected {BatteryRange})");
+            Expect(Near(SimRange(IgContent.BatteryWeapon), BatteryRange) && Near(SimRange("wpn_imp_ordnance_bombast"), 50f),
+                $"sim ranges: {IgContent.BatteryWeapon} {SimRange(IgContent.BatteryWeapon)}, wpn_imp_ordnance_bombast {SimRange("wpn_imp_ordnance_bombast")} (expected {BatteryRange}, 50)");
             bool known = Stats(_battery1, out float armour, out float health);
             ExpectI(known && Near(health, 3000f) && Near(armour, 4f), $"battery #{_battery1}: max health {health}, armour {armour} (expected 3000, 4)");
             var g = ConGate(IgContent.ConBattery);
@@ -1186,10 +1209,13 @@ namespace AstraMilitarum.Testing
 
         private static void LimitAfterKill()
         {
-            int n = Structures(IgContent.BatteryBuilt).Count;
-            if (n > 2) { Log.LogInfo($"[M24] skipped: structure kill ({n} batteries left)"); return; }
+            // exactly two: the gate reopens at two, and only from there can R20 tell whether the stratagem's battery counts. No
+            // longer a skip: the kill request on a structure worked in every m24 run
+            var left = Structures(IgContent.BatteryBuilt);
+            Expect(left.Count == 2 && !left.Exists(b => b.Id == _batteryKilled), $"battery #{_batteryKilled} destroyed, two left: {Describe(left, Battery1At)}");
+            if (left.Count > 2) return;
             var g = ConGate(IgContent.ConBattery);
-            Expect(g.All, $"battery limit open again with {n} batteries: {g.Text}");
+            Expect(g.All, $"battery limit open again with {left.Count} batteries: {g.Text}");
         }
 
         // ---- R20, R21: stratagems -----------------------------------------------------------------------------
@@ -1212,7 +1238,7 @@ namespace AstraMilitarum.Testing
             Expect(b.At.HasValue, $"Field Fortification battery placed finished at the target: {Describe(found, FortAt)}");
             if (b.At.HasValue)
             {
-                float want = IgContent.BatteryRangeOnStratagem && IgContent.BatteryWeaponReady ? IgContent.BatteryRange : 50f;
+                float want = IgContent.BatteryRangeOnStratagem && IgContent.BatteryWeaponReady ? BatteryRange : 50f;
                 float range = MaxRange(b.Id);
                 Expect(Math.Abs(range - want) <= 0.5f, $"Field Fortification battery #{b.Id} max weapon range {range} (expected {want})");
             }

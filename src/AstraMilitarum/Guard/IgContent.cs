@@ -322,6 +322,14 @@ namespace AstraMilitarum.Guard
             return found;
         }
 
+        /// <summary>Get, but null when this build has no such object. For the vanilla prints several members or parts share: a
+        /// missing donor must leave out only what copies it (its own Get or Copy throws), never the whole print.</summary>
+        private static T TryGet<T>(string id) where T : AbstractScriptableData<T>
+        {
+            T found = null;
+            return AbstractScriptableData<T>.TryGetData(id, out found) ? found : null;
+        }
+
         /// <summary>An unregistered deep copy of registered data (its own copies of every serialized component).</summary>
         private static T Copy<T>(string sourceId, string newId) where T : AbstractScriptableData<T>
         {
