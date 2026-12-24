@@ -138,7 +138,7 @@ namespace AstraMilitarum.Guard
             o.SimulationData._buildCost = Costs((ResourceType.Requisition, r), (ResourceType.Power, p));
             if (tactica != null)
             {
-                var gate = StructureGate(tactica, onlyWhenFailing: true);   // HUD lock only (StartProductionAction reads no conditions)
+                var gate = StructureGate(tactica, onlyWhenFailing: true);   // since 7153 the simulation refuses the request too (IgTiers)
                 gate.Id = StableId(unit.Identifier + "/tactica");
                 Conds(o.Conditions, unit.Identifier + " option").Add(gate);
             }

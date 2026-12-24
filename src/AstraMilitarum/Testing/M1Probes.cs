@@ -583,8 +583,13 @@ namespace AstraMilitarum.Testing
                     log.LogError($"[M1Test] HQ #{hq} offers no {id}");
                     continue;
                 }
+                // since build 7153 the simulation refuses a request whose option conditions fail, without a log line of its own
+                // (StartProductionAction, 7153 0320C200)
+                var m = ps.GetProductionOption(option);
+                bool open = m == null || (int)m.ConditionsModelId == -1 || Battle.ConditionSystem.IsConditionValid(m.ConditionsModelId);
                 battle.RequestStartProduction(hq, (BattleSlotId)slot, option);
-                log.LogInfo($"[M1Test] queued {id} at HQ #{hq}");
+                if (open) log.LogInfo($"[M1Test] queued {id} at HQ #{hq}");
+                else log.LogWarning($"[M1Test] requested {id} at HQ #{hq} although its conditions fail: refused since build 7153");
             }
         }
     }

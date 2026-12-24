@@ -917,12 +917,42 @@ namespace AstraMilitarum.Testing
         private static readonly string[] M25Cons =
             { IgContent.ConBunker, IgContent.ConAegis, IgContent.ConForward, IgContent.ConValkyriePad, IgContent.ConEmplacement };
 
+        /// <summary>The vanilla texts the Guard content still shows: the stems of the clones' sources with the suffixes in use.</summary>
+        private static readonly (string[] Stems, string[] Suffixes)[] BorrowedTexts =
+        {
+            (new[] { "unit_imp_commander_default", "unit_imp_veteran_default", "unit_imp_guardsman_lasgun_default", "unit_imp_sentinel_multilas_default",
+                     "unit_imp_sentinel_missile", "unit_imp_sentinel_plasmacannon", "unit_imp_rogaldorntank_oppressor_default",
+                     "unit_adm_knightcastellan_standard_default", "bdg_adm_production4_s1", "bdg_imp_ordnance_bombast_s1", "bdg_spm_listeningpost_s1",
+                     "bdg_spm_powergenerator_s1", "bdg_spm_powernode_open_s1", "bdg_spm_powernode_edge_s1", "bdg_spm_powernode_corner_s1" },
+                new[] { "_name", "_description", "_role" }),
+            (new[] { "bdg_imp_production1_s1", "bdg_spm_production1_s1" }, new[] { "_name", "_role" }),
+            (new[] { "bdg_spm_listeningpost_s2", "bdg_spm_listeningpost_s3", "bdg_spm_turretsmall_base_s1" }, new[] { "_description", "_role" }),
+            (new[] { "unit_adm_datasmith_standard_default", "bdg_spm_researchcenter_s1", "bdg_spm_production2_s1", "bdg_spm_production3_s1",
+                     "bdg_adm_shieldsmall_s1", "bdg_ork_cover_s1", "bdg_spm_redeployment_s1", "bdg_spm_turretlarge_base_s1",
+                     "bdg_spm_turretlarge_heavyflamer_s1" }, new[] { "_role" }),
+            (new[] { "upg_imp_guardsman_flamer", "upg_imp_guardsman_grenadelauncher", "upg_imp_guardsman_meltagun", "upg_imp_guardsman_plasmagun",
+                     "upg_spm_turretlarge_heavyflamer" }, new[] { "_name", "_description" }),
+            (new[] { "upg_spm_powergenerator1", "upg_spm_powergenerator2", "upg_spm_powergenerator3", "upg_spm_listeningpost",
+                     "upg_spm_listeningpost_upgrade1", "upg_spm_listeningpost_upgrade2" }, new[] { "_description" }),
+            (new[] { "faction_imperialguard" }, new[] { "_name" }),
+        };
+
         /// <summary>(b): the texts are in, the structures read their own keys, the vanilla keys differ, the donors are untouched.</summary>
         private static void SetupTexts()
         {
             var missing = IgText.MissingKeys();
             Expect(missing != null && missing.Count == 0, missing == null ? "Guard texts: no text table"
                 : $"Guard texts readable ({missing.Count} missing{(missing.Count > 0 ? ": " + string.Join(", ", missing) : "")})");
+            // a game update can drop a vanilla text (7153 changed the text files). The game reads the fallback language next, so only a
+            // key missing from both shows as a raw key
+            var borrowed = new List<string>();
+            foreach (var (stems, suffixes) in BorrowedTexts)
+                foreach (var stem in stems)
+                    foreach (var suffix in suffixes) borrowed.Add(stem + suffix);
+            var gone = borrowed.FindAll(k => !IgText.HasText(k, orFallback: true));
+            Expect(gone.Count == 0, $"the {borrowed.Count} vanilla texts the Guard shows are readable ({gone.Count} missing{(gone.Count > 0 ? ": " + string.Join(", ", gone) : "")})");
+            var fallback = borrowed.FindAll(k => !IgText.HasText(k, orFallback: false) && !gone.Contains(k));
+            if (fallback.Count > 0) Log.LogInfo($"[M25] shown in the fallback language, no text in the current one: {string.Join(", ", fallback)}");
             var own = new List<string> { IgContent.Hq, IgContent.Barracks, IgContent.Tarantula };
             if (IgContent.ForwardReady) own.Add(IgContent.ForwardCommand);
             if (IgContent.PadReady) own.Add(IgContent.ValkyriePad);

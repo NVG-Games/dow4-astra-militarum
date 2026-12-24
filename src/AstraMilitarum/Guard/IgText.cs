@@ -268,12 +268,18 @@ namespace AstraMilitarum.Guard
             return l;
         }
 
-        /// <summary>The game's text for a key now (the key itself when missing). Never throws. For the m25 plan.</summary>
+        /// <summary>The game's text for a key now: the current language, else the fallback language, as the game's own
+        /// LocalizationService.Localize reads it (7153 03A2A4D0 passes true); the key itself when both lack it. Never throws. For the
+        /// m25 plan.</summary>
         internal static string Localize(string key)
         {
-            try { return TextManager()?.LocalizeString(key, key, false) ?? key; }   // LocalizationTextManager.LocalizeString 03A2BA40
+            try { return TextManager()?.LocalizeString(key, key, true) ?? key; }   // LocalizationTextManager.LocalizeString 7153 03A2DA30
             catch { return key; }
         }
+
+        /// <summary>The game can read the key in the current language, or (orFallback) at least in the fallback one. For the m25
+        /// plan.</summary>
+        internal static bool HasText(string key, bool orFallback) => TextManager()?.HasKey(key, orFallback) == true;
 
         /// <summary>The mod's own text for a key in the current language, or null. For the m25 plan.</summary>
         internal static string Text(string key)
