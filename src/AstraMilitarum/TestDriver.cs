@@ -56,12 +56,15 @@ namespace AstraMilitarum
         /// M2.2 tier test).</summary>
         private static bool M1 => Plan == "m1" || Plan == "m21" || Plan == "m22";
 
-        /// <summary>Comma list of numbers; bad entries are logged and skipped. "nan" is kept only where it means
-        /// "leave as is" (<paramref name="allowNan"/>, e.g. a zoom); a delay must be a number.</summary>
+        /// <summary>Comma list of numbers; bad entries are logged. "nan" is kept only where it means "leave as is"
+        /// (<paramref name="allowNan"/>: zooms and camera targets). Those lists are read by position, so a bad or empty entry
+        /// counts as nan there and the later ones stay with their screenshots. A delay must be a number; a bad one is skipped.</summary>
         internal static float[] ParseList(string s, string setting, bool allowNan = true)
         {
             var r = new List<float>();
-            foreach (string raw in (s ?? "").Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries))
+            s = (s ?? "").TrimEnd(' ', ',');
+            if (s == "") return r.ToArray();
+            foreach (string raw in s.Split(','))
             {
                 string part = raw.Trim();
                 if (part.Equals("nan", StringComparison.OrdinalIgnoreCase))
@@ -70,7 +73,11 @@ namespace AstraMilitarum
                     else Plugin.Logger.LogWarning($"[Test] {setting}: 'nan' is not allowed here, ignored");
                 }
                 else if (float.TryParse(part, NumberStyles.Float, CultureInfo.InvariantCulture, out float v)) r.Add(v);
-                else Plugin.Logger.LogWarning($"[Test] {setting}: '{part}' is not a number, ignored");
+                else
+                {
+                    Plugin.Logger.LogWarning($"[Test] {setting}: '{part}' is not a number, {(allowNan ? "read as nan" : "ignored")}");
+                    if (allowNan) r.Add(float.NaN);
+                }
             }
             return r.ToArray();
         }
@@ -136,6 +143,7 @@ namespace AstraMilitarum
             {
                 Plugin.Logger.LogError($"Test driver ({_phase}) stopped: {e}");
                 _phase = Phase.Done;
+                AbortPlan("the test driver runs until the plan ends: " + e.Message);
             }
         }
 
@@ -172,6 +180,13 @@ namespace AstraMilitarum
             if (s == _lastStatus) return;
             _lastStatus = s;
             Plugin.Logger.LogInfo($"Test driver: {s} (t={Time.realtimeSinceStartup:F0}s)");
+        }
+
+        /// <summary>Ends the plan's checks early with a FAILED line and the summary, so a run that was cut off cannot pass for a
+        /// clean one. Reads nothing of the battle.</summary>
+        private static void AbortPlan(string why)
+        {
+            if (Plan == "m22") Testing.M22Test.Abort(why);
         }
 
         private static void Step(float now)
@@ -267,6 +282,14 @@ namespace AstraMilitarum
                     _battle = KingArt.BattleLib.Battle.Instance.Pointer;
                     Testing.StartTrace.Armed = false;
                     Plugin.Logger.LogInfo($"Test driver: battle loaded ({lm.CurrentScenarioIdentifier}), UI state {ui.CurrentStateId}");
+                    if (M1 && lm.CurrentScenarioIdentifier != Scenario)
+                    {
+                        // started by hand while the plan waited for its own battle: no cheats, orders or screenshots in it
+                        Plugin.Logger.LogError($"Test driver: FAILED: not the battle the plan started ({Scenario}); plan stopped");
+                        _phase = Phase.Done;
+                        AbortPlan("the battle that loads is the plan's own");
+                        return;
+                    }
                     _phase = Phase.InBattle;
                     return;
                 }
@@ -276,9 +299,16 @@ namespace AstraMilitarum
                     var battle = KingArt.BattleLib.Battle.Instance;
                     if (battle == null || battle.Pointer != _battle)
                     {
-                        // left to the menu or into another battle: no cheats, orders or screenshots outside the test battle
+                        // left to the menu or into another battle, or dropped by a simulation crash (the game stays open then):
+                        // no cheats, orders or screenshots outside the test battle
                         Plugin.Logger.LogInfo($"Test driver: the test battle ended at {t:F0}s; plan stopped");
                         _phase = Phase.Done;
+                        AbortPlan($"the test battle runs until the plan ends (it was gone at t={t:F0}s)");
+                        if (M1 && QuitAfterShots && battle == null)   // never in another battle
+                        {
+                            Plugin.Logger.LogInfo("Test driver: quitting after the stop");
+                            Application.Quit();
+                        }
                         return;
                     }
                     var cam = Service<KingArt.RTSCamera.Public.ICameraManager>();
@@ -316,7 +346,7 @@ namespace AstraMilitarum
                     }
                     // focus shortly before the first screenshot: scenario intro timelines own the camera until then
                     float focusAt = Math.Max(1f, (ShotDelays.Length > 0 ? ShotDelays[0] : 4f) - 3f);
-                    if (!_focused && t > focusAt && !float.IsNaN(FocusX) && cam != null)
+                    if (!_focused && t > focusAt && !float.IsNaN(FocusX) && !float.IsNaN(FocusY) && cam != null)
                     {
                         _focused = true;
                         // simulation (X, Y) is Unity (x = X, z = -Y), as the game's own Vector2DUtil.ToVector3 converts it
@@ -359,6 +389,7 @@ namespace AstraMilitarum
                     // 3 s after the last screenshot was requested (it is written at the end of that frame), or after loading
                     else if (QuitAfterShots && now - (_lastShotAt >= 0 ? _lastShotAt : _loadedAt) > 3f)
                     {
+                        if (Plan == "m22" && !Testing.M22Test.Done) return;   // its checks and its summary first
                         Plugin.Logger.LogInfo("Test driver: quitting after the screenshots");
                         _phase = Phase.Done;
                         Application.Quit();
@@ -368,13 +399,18 @@ namespace AstraMilitarum
             }
         }
 
+        /// <summary>A screenshot that cannot be taken is logged and left out: an exception here would end the plan (Tick).</summary>
         private static void Shot(int i)
         {
-            string dir = Path.Combine(Paths.BepInExRootPath, "screenshots");
-            Directory.CreateDirectory(dir);
-            string file = Path.Combine(dir, $"shot_{DateTime.Now:yyyyMMdd_HHmmss}_{i:D3}.png");
-            ScreenCapture.CaptureScreenshot(file);  // written at the end of the frame
-            Plugin.Logger.LogInfo("Test driver: screenshot " + file);
+            try
+            {
+                string dir = Path.Combine(Paths.BepInExRootPath, "screenshots");
+                Directory.CreateDirectory(dir);
+                string file = Path.Combine(dir, $"shot_{DateTime.Now:yyyyMMdd_HHmmss}_{i:D3}.png");
+                ScreenCapture.CaptureScreenshot(file);  // written at the end of the frame
+                Plugin.Logger.LogInfo("Test driver: screenshot " + file);
+            }
+            catch (Exception e) { Plugin.Logger.LogError($"Test driver: FAILED: screenshot {i:D3}: {e.Message}"); }
         }
     }
 }
