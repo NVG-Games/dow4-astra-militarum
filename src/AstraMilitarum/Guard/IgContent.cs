@@ -584,7 +584,7 @@ namespace AstraMilitarum.Guard
             for (int i = 0; i < phases.Count; i++) finished ??= phases[i]?.TryCast<FinishedStructurePhaseData>();
             if (finished == null) throw new InvalidOperationException("bdg_imp_production1_s1 has no finished phase");
             var sim = finished._simulationData;
-            sim._maxHealth = 7000;
+            sim._maxHealth = 12000;   // M4 [P]: Orks, Necrons and AdMech have 12000 in skirmish, the Space Marines 15000 since 7087
             sim._armor = 9;
             var tags = new Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppReferenceArray<TypeReference>(4);
             tags[0] = TypeRef<KingArt.BattleLib.Public.Tag.TypeStructure_HQ>();

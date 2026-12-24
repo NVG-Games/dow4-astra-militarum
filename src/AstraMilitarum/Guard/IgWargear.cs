@@ -36,7 +36,7 @@ namespace AstraMilitarum.Guard
         /// <summary>Special weapons for both squads: requisition, power, seconds [P] (DESIGN 3.2).</summary>
         internal static readonly (string Weapon, float Req, float Pow, float Seconds)[] GuardsmanWeapons =
         {
-            ("flamer", 35f, 0f, 15f), ("grenadelauncher", 45f, 0f, 15f), ("meltagun", 50f, 5f, 18f), ("plasmagun", 60f, 10f, 20f),
+            ("flamer", 35f, 0f, 15f), ("grenadelauncher", 45f, 0f, 15f), ("meltagun", 50f, 5f, 18f), ("plasmagun", 40f, 5f, 18f),   // M4 [P]: was 60/10 for about 350 damage a minute; the meltagun does 1570 for 50/5
         };
         /// <summary>Vanilla requisition of the weapon upgrades (all 5 s, no power), checked to stay as it is.</summary>
         private static readonly Dictionary<string, float> VanillaWeaponReq =
