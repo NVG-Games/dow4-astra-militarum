@@ -65,8 +65,8 @@ namespace AstraMilitarum.Guard
 
         private static T Phase<T>(StructureData s, int index) where T : StructurePhaseData
         {
-            var phases = s.StructurePhases._list;
-            return index < phases.Count ? phases[index]?.TryCast<T>() : null;
+            var phases = s?.StructurePhases?._list;   // s null: a donor this build lacks, in a vanilla print
+            return phases != null && index < phases.Count ? phases[index]?.TryCast<T>() : null;
         }
 
         /// <summary>A Guard copy of a vanilla structure: faction 5, the source's texts, and no spawnlord tags (it must
@@ -413,8 +413,9 @@ namespace AstraMilitarum.Guard
 
         /// <summary>Layout B, rows by role: keys I O P [ ] = barracks, Tactica Control, Mechanized and Armoured Command, Forward
         /// Command; L ; ' , . = Tarantula, Bunker, Aegis (or the emplacement), battery, landing pad. The one source of truth for
-        /// the Enginseer, the self-test and the test plans; a missing part is skipped and later cards shift left. A property,
-        /// not a static initializer: it reads the config values set in Plugin.Load.</summary>
+        /// the Enginseer, the self-test and plans m22 and m24; plan m25 checks it against its own list (LayoutB). A missing part
+        /// is skipped and later cards shift left. A property, not a static initializer: it reads the config values set in
+        /// Plugin.Load.</summary>
         private static string[] PanelOrder => new[] { ConBarracks, ConTacticaControl, ConMechCommand, ConArmCommand, ConForward,
                                                       ConTarantula, ConBunker, AegisLook != AegisLooks.Off ? ConAegis : ConEmplacement,
                                                       ConBattery, ConValkyriePad };
@@ -427,7 +428,7 @@ namespace AstraMilitarum.Guard
             return l.ToArray();
         }
 
-        /// <summary>What the panel should show after Publish (SelfTestPanel and the m22, m24 and m25 plans read it).</summary>
+        /// <summary>What the panel should show after Publish (SelfTestPanel and the m22 and m24 plans read it).</summary>
         internal static List<string> ExpectedPanel()
         {
             var ready = new Dictionary<string, bool>

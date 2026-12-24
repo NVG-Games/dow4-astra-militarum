@@ -570,31 +570,33 @@ namespace AstraMilitarum.Guard
 
         // ---- vanilla print --------------------------------------------------------------------------------------
 
-        /// <summary>The vanilla objects the three fortifications copy from, compared before and after each Prepare.</summary>
+        /// <summary>The vanilla objects the three fortifications copy from, compared before and after each Prepare. They share it, so
+        /// a donor this build lacks prints an empty field: only the part that copies it is left out (its own Get or Copy
+        /// throws), not the Bunker for want of the Ork barricade or of the emplacement's turret.</summary>
         private static string VanillaFortPrint()
         {
             var sb = new StringBuilder();
             string Ov(StructurePhaseSimulationData p) => p?._skirmishOverrides?._serializedOverrideEntries == null ? "-"
                 : string.Join(";", p._skirmishOverrides._serializedOverrideEntries);
-            var sh = Get<StructureData>("bdg_adm_shieldsmall_s1");
+            var sh = TryGet<StructureData>("bdg_adm_shieldsmall_s1");
             int noo = 0;
-            foreach (var i in Items(sh.UnitySystemData))
+            if (sh != null) foreach (var i in Items(sh.UnitySystemData))
                 if (i?.TryCast<NoosphereNetworkPointProviderData>() != null || i?.TryCast<NoosphereNetworkRangeProviderData>() != null) noo++;
-            sb.Append("shield:").Append(sh.StructurePhases._list.Count).Append('/').Append(Phase<FinishedStructurePhaseData>(sh, 2)?.StructurePrefab?.AssetGUID)
+            sb.Append("shield:").Append(sh?.StructurePhases?._list?.Count).Append('/').Append(Phase<FinishedStructurePhaseData>(sh, 2)?.StructurePrefab?.AssetGUID)
               .Append('/').Append(Phase<FinishedStructurePhaseData>(sh, 2)?._simulationData?.GameplayTags?.Length).Append('/').Append(noo)
               .Append('/').Append(Phase<GhostPreviewPhaseData>(sh, 0)?._simulationData?.DistanceToConstructorToTriggerConstruction)
               .Append('/').Append(Ov(Phase<ConstructionSitePhaseData>(sh, 1)?._simulationData)).Append('/').Append(Ov(Phase<FinishedStructurePhaseData>(sh, 2)?._simulationData))
-              .Append('/').Append(sh.ColliderShapes?.Pointer)
-              .Append('/').Append(Phase<GhostPreviewPhaseData>(sh, 0)?.StructurePrefab?.AssetGUID).Append('/').Append(sh.GhostPreviewPrefab?.AssetGUID);   // fix2: the Tower's ghost edit
-            var oc = Get<StructureData>("bdg_ork_cover_s1");
+              .Append('/').Append(sh?.ColliderShapes?.Pointer)
+              .Append('/').Append(Phase<GhostPreviewPhaseData>(sh, 0)?.StructurePrefab?.AssetGUID).Append('/').Append(sh?.GhostPreviewPrefab?.AssetGUID);   // fix2: the Tower's ghost edit
+            var oc = TryGet<StructureData>("bdg_ork_cover_s1");
             var ocs = Phase<ConstructionSitePhaseData>(oc, 1);
-            sb.Append("\ncover:").Append(oc.StructureMembers?._list?.Count).Append('/').Append(ocs?.TimedEffects?._list?.Count)
+            sb.Append("\ncover:").Append(oc?.StructureMembers?._list?.Count).Append('/').Append(ocs?.TimedEffects?._list?.Count)
               .Append('/').Append(ocs?.ConstructionStartedEffects?._list?.Count).Append('/').Append(ocs?.StructurePrefab?.AssetGUID)
-              .Append('/').Append(Phase<FinishedStructurePhaseData>(oc, 2)?.StructurePrefab?.AssetGUID).Append('/').Append(oc.GhostPreviewPrefab?.AssetGUID)
+              .Append('/').Append(Phase<FinishedStructurePhaseData>(oc, 2)?.StructurePrefab?.AssetGUID).Append('/').Append(oc?.GhostPreviewPrefab?.AssetGUID)
               .Append('/').Append(Ov(Phase<FinishedStructurePhaseData>(oc, 2)?._simulationData));
-            var tl = Get<StructureData>("bdg_spm_turretlarge_base_s1");
-            var tf = Get<StructureData>("bdg_spm_turretlarge_heavyflamer_s1");
-            sb.Append("\nturretlarge:").Append(tl.StructurePhases._list.Count).Append('/').Append(tf.StructurePhases._list.Count)
+            var tl = TryGet<StructureData>("bdg_spm_turretlarge_base_s1");
+            var tf = TryGet<StructureData>("bdg_spm_turretlarge_heavyflamer_s1");
+            sb.Append("\nturretlarge:").Append(tl?.StructurePhases?._list?.Count).Append('/').Append(tf?.StructurePhases?._list?.Count)
               .Append('/').Append(SlotUpgradeIds(tl)).Append('/').Append(SlotUpgradeIds(tf))
               .Append('/').Append(Phase<FinishedStructurePhaseData>(tl, 2)?._simulationData?.GameplayTags?.Length)
               .Append('/').Append(Phase<FinishedStructurePhaseData>(tf, 1)?._simulationData?.GameplayTags?.Length);
@@ -607,10 +609,10 @@ namespace AstraMilitarum.Guard
               .Append('/').Append(ts?.TimedEffects?._list?.Count);
             var ag = Phase<GhostPreviewPhaseData>(Get<StructureData>("bdg_adm_production1_s1"), 0);   // BuilderPhases' ghost donor
             sb.Append("\nadm ghost:").Append(ag?.Id).Append('/').Append(ag?.StructurePrefab?.AssetGUID).Append('/').Append(ag?._simulationData?.DistanceToConstructorToTriggerConstruction);
-            sb.Append("\ncon outlines:").Append(Get<ConstructionOptionData>("con_adm_shieldsmall_s1").SimulationData.Vertices?.Length)
-              .Append('/').Append(Get<ConstructionOptionData>("con_ork_cover_s1").SimulationData.Vertices?.Length);
-            var up = Get<UpgradeData>("upg_spm_turretlarge_heavyflamer");
-            sb.Append("\nflamer upgrade:").Append(up.SimulationData.Faction).Append('/').Append(FirstEffect<ConvertStructureActionConfigData>(up)?.StructureData?._identifier);
+            sb.Append("\ncon outlines:").Append(TryGet<ConstructionOptionData>("con_adm_shieldsmall_s1")?.SimulationData?.Vertices?.Length)
+              .Append('/').Append(TryGet<ConstructionOptionData>("con_ork_cover_s1")?.SimulationData?.Vertices?.Length);
+            var up = TryGet<UpgradeData>("upg_spm_turretlarge_heavyflamer");
+            if (up != null) sb.Append("\nflamer upgrade:").Append(up.SimulationData.Faction).Append('/').Append(FirstEffect<ConvertStructureActionConfigData>(up)?.StructureData?._identifier);
             sb.Append("\ncover configs:").Append(Get<UnitData>("unit_adm_datasmith_standard_default").CoverConfigurations?.Count)
               .Append('/').Append(Get<UnitData>(CadiansSource).CoverConfigurations?.Count).Append('/').Append(Get<UnitData>(ShockSource).CoverConfigurations?.Count)
               .Append('/').Append(Get<UnitData>("unit_imp_commander_default").CoverConfigurations?.Count);
@@ -620,6 +622,7 @@ namespace AstraMilitarum.Guard
         /// <summary>"pre:opt,opt|..." over every upgrade slot of the structure and of its site phases.</summary>
         private static string SlotUpgradeIds(StructureData s)
         {
+            if (s == null) return "-";
             var sb = new StringBuilder();
             void Walk(KingArt.ListWrapper.SystemDataList list)
             {

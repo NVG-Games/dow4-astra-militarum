@@ -17,9 +17,11 @@ namespace AstraMilitarum.Guard
     /// Milestone M2.5 part M (build 7087, research notes m25, final recipe section 7): the Enginseer buys "Mine Field" once
     /// (a purchasable ability slot, the Necron Spyder's precedent) and gets "Lay Mines": a copy of the Phobos captain's
     /// planter that plants a persistent copy of his haywire mine. Charges limit the rate; the cap of MineCap mines on the
-    /// field (all players: the count is global) is enforced by the simulation through inverse "count == N" conditions, an
-    /// equality test, so MineCapGuards of them cover planters that pass the check in the same tick. Prepared, validated,
-    /// registered and published in its own isolation; a failure leaves the Enginseer with its Repair only.
+    /// field (all players: the count is global) is enforced by the simulation when a plant starts, through inverse "count == N"
+    /// conditions (an equality test). The mine appears 1 s later, so k planters that start within that second at MineCap - 1
+    /// end at MineCap + k - 1: accepted, the cap is soft. The MineCapGuards conditions keep it closed up there, for k up to
+    /// MineCapGuards. Prepared, validated, registered and published in its own isolation; a failure leaves the Enginseer with
+    /// its Repair only.
     /// </summary>
     internal static partial class IgContent
     {

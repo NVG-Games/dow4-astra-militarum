@@ -121,6 +121,7 @@ namespace AstraMilitarum.Guard
                     pad = null;
                 }
             }
+            if (pad != null && wargear == null) LogPadVanillaSquads();
 
             var tarantula = BuildTarantula();
             var barracks = BuildBarracks(tiers?.Flak, tiers?.Drill, wargear);
@@ -194,6 +195,7 @@ namespace AstraMilitarum.Guard
                 if (forward != null) forward.CadianOption.Unit = Get<UnitData>(CadiansSource);   // the Forward Command holds the clone too
                 if (kasrkin != null && !kasrkin.NoSlots) StripKasrkinSlots(kasrkin);   // still unregistered: they stay, without slots
                 if (bunker != null && BunkerLook == BunkerLooks.Dome) LogDomeVanillaSquads();
+                if (pad != null) LogPadVanillaSquads();
                 wargear = null;
             }
             // M2.2 next, isolated. Of the M2.1 objects only the barracks (research options) and the Enginseer (construction
@@ -303,7 +305,7 @@ namespace AstraMilitarum.Guard
             try
             {
                 return $"; M2.5: Forward Command {(ForwardReady ? (ForwardCommandIsHq ? "in (HQ)" : "in (not an HQ)") : "none")}" +
-                       $", pad {(PadReady ? $"in (capacity {PadCapacity}, reserve {PadReserveSlots}, {PadEntererIds.Count} enterers)" : "none")}, bunker {(BunkerReady ? $"in ({BunkerLook})" : "none")}" +
+                       $", pad {(PadReady ? $"in (capacity {PadCapacity}, reserve {PadReserveSlots}, {PadEntererIds.FindAll(Buildable.Contains).Count} enterers)" : "none")}, bunker {(BunkerReady ? $"in ({BunkerLook})" : "none")}" +
                        $", Aegis {(AegisReady ? $"in ({AegisLook})" : AegisLook == AegisLooks.Off ? "off" : "none")}" +
                        $", emplacement {(EmplacementReady ? "in" : EmplacementOn ? "none" : "off")}" +
                        $", mines {(MinesReady ? $"in (cap {MineCap}, guards {MineCapGuards}, charges {MineCharges}/{MineRefill:0} s, {(MineLifetime <= 0f ? "persistent" : MineLifetime + " s")})" : "none")}" +

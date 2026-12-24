@@ -165,7 +165,7 @@ namespace AstraMilitarum.Testing
             }
             catch (Exception e)
             {
-                Log.LogError($"[M25] step failed: {e}");
+                Expect(false, $"the plan runs to its end (stopped at t={t:F0}s): {e}");
                 Finish();
             }
         }
@@ -188,6 +188,14 @@ namespace AstraMilitarum.Testing
             if (Done) return;
             Log.LogInfo($"[M25] done: {_passed} passed, {_failed} failed, {_unexpected} unexpected (inferred checks)");
             Done = true;
+        }
+
+        /// <summary>Ends the plan from outside (TestDriver.AbortPlan); reads nothing of the battle.</summary>
+        internal static void Abort(string why)
+        {
+            if (Done) return;
+            Expect(false, why);
+            Finish();
         }
 
         /// <summary>False (and the rest of the sequence skipped, logged) when the part under test did not load.</summary>
@@ -559,8 +567,14 @@ namespace AstraMilitarum.Testing
                 On("R12 Forward Command site", When(() => !IgContent.ForwardReady || _fc < 0 || Phase(_fc) == StructurePhase.ConstructionSite || Finished(_fc)),
                     Happened(() => IgContent.ForwardReady && _fc >= 0, "the placed Forward Command", () => Phase(_fc) == StructurePhase.ConstructionSite,
                         "the Forward Command site"),
-                    Retry(0f, () => BuiltBy(_fc, _a, "A", "Forward Command"), every: 1f, tries: 15),
-                    Do(() => Expect(!SkirmishScriptingOutcome.IsHeadquarter(_fc), $"the Forward Command site #{_fc} is no headquarters for the defeat rule (current phase)"))),
+                    Retry(0f, () =>
+                    {
+                        if (!BuiltBy(_fc, _a, "A", "Forward Command")) return false;
+                        // in the same step as the site was seen: it may be finished, and an HQ, before the next one runs
+                        if (Phase(_fc) == StructurePhase.ConstructionSite)
+                            Expect(!SkirmishScriptingOutcome.IsHeadquarter(_fc), $"the Forward Command site #{_fc} is no headquarters for the defeat rule (current phase)");
+                        return true;
+                    }, every: 1f, tries: 15)),
                 r13,
                 On("R14 Valkyrie Landing Pad", () => padBuild.Done,
                     Do(PadFinished),
@@ -821,7 +835,7 @@ namespace AstraMilitarum.Testing
             Part("(c)", () =>
             {
                 var listed = EnginseerConstructions(_a);
-                var want = IgContent.ExpectedPanel();
+                var want = LayoutB();
                 Expect(string.Join(",", listed) == string.Join(",", want) && string.Join(",", want) == string.Join(",", IgContent.EnginseerPanel) && listed.Count <= 10,
                     $"Enginseer A's options [{string.Join(", ", listed)}] (expected {string.Join(", ", want)}; registered {string.Join(", ", IgContent.EnginseerPanel)}; at most 10)");
             });
@@ -1045,6 +1059,22 @@ namespace AstraMilitarum.Testing
             [IgContent.ConEmplacement] = "bdg_imp_emplacement_s1_name", [IgContent.ConBattery] = "bdg_imp_ordnance_bombast_s1_name",
             [IgContent.ConValkyriePad] = "bdg_imp_valkyriepad_s1_name",
         };
+        /// <summary>The panel as decided (recipe D2, keys I O P [ ] and L ; ' , .), written out here: IgContent.ExpectedPanel comes
+        /// from the array the Enginseer is built from, so it agrees with any order. A part that is not in is skipped and the
+        /// later cards shift left; the Aegis and the emplacement share a cell (never both).</summary>
+        private static List<string> LayoutB()
+        {
+            bool tiers = IgContent.TiersReady;
+            var cells = new[]
+            {
+                (IgContent.ConBarracks, true), (IgContent.ConTacticaControl, tiers), (IgContent.ConMechCommand, tiers), (IgContent.ConArmCommand, tiers),
+                (IgContent.ConForward, IgContent.ForwardReady),
+                (IgContent.ConTarantula, true), (IgContent.ConBunker, IgContent.BunkerReady), (IgContent.ConAegis, IgContent.AegisReady),
+                (IgContent.ConEmplacement, IgContent.EmplacementReady), (IgContent.ConBattery, IgContent.BatteryReady), (IgContent.ConValkyriePad, IgContent.PadReady),
+            };
+            return new List<string>(Array.ConvertAll(Array.FindAll(cells, c => c.Item2), c => c.Item1));
+        }
+
         /// <summary>Options gated on Tactica Control or its research, locked at t 8.</summary>
         private static readonly HashSet<string> Gated = new HashSet<string>
         {
@@ -1065,7 +1095,7 @@ namespace AstraMilitarum.Testing
             }
             if (cards.Count == 0) return false;   // the panel may fill a moment after the selection [I]
             Log.LogInfo(sb.ToString());
-            var want = IgContent.ExpectedPanel();
+            var want = LayoutB();
             var ids = cards.ConvertAll(c => c.Identifier);
             Expect(string.Join(",", ids) == string.Join(",", want), $"build panel cards [{string.Join(", ", ids)}] (expected {string.Join(", ", want)})");
             bool keys = true, titles = true, keyStems = true, images = true;

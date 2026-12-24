@@ -273,6 +273,12 @@ namespace AstraMilitarum.Guard
             Plugin.Logger.LogInfo($"Valkyrie Landing Pad: enterers [{string.Join(", ", PadEntererIds)}]");
         }
 
+        /// <summary>Without the M2.3 wargear the Guard trains the vanilla Cadians and Shock Troops, which can never enter the pad (no
+        /// EntererData, and vanilla units are never written). The pad stays in for the M2.4 squads and the Sentinels, as the
+        /// Dome bunker does (LogDomeVanillaSquads).</summary>
+        private static void LogPadVanillaSquads() =>
+            Plugin.Logger.LogError("Valkyrie Landing Pad (M2.5): the wargear is out, so the Guard builds the vanilla Cadians and Shock Troops; they cannot enter the pad (the M2.4 squads and the Sentinels can)");
+
         /// <summary>What the simulation made of the reserve, the pad and its option (throws).</summary>
         private static void CheckPadSim(PadContent p)
         {

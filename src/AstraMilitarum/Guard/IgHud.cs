@@ -190,12 +190,12 @@ namespace AstraMilitarum.Guard
         }
 
         /// <summary>
-        /// R3, build limits at the placement click (M2.4: 3 batteries). The game asks an option's conditions only at its card,
-        /// when the card is clicked (0xB726E0). While the order queue key (Shift) is held the placement mode stays open after a
-        /// placement (0xE01F20), and neither its clicks (resources, range, legality) nor the simulation (0x326ACA0, 0x326D720)
-        /// read the conditions, so a fourth battery could be placed. Here a click on a Guard option whose conditions fail by now
-        /// cancels the placement, as a right click does. Scripts and the AI do not pass here: for them the limits stay UI locks.
-        /// Patched on its own, as BuildButtonVisibility.
+        /// R3, build limits at the placement click (M2.4: 3 batteries; M2.5: 1 Forward Command, 1 landing pad). The game asks an
+        /// option's conditions only at its card, when the card is clicked (0xB726E0). While the order queue key (Shift) is held
+        /// the placement mode stays open after a placement (0xE01F20), and neither its clicks (resources, range, legality) nor
+        /// the simulation (0x326ACA0, 0x326D720) read the conditions, so a fourth battery could be placed. Here a click on a
+        /// Guard option whose conditions fail by now cancels the placement, as a right click does. Scripts and the AI do not
+        /// pass here: for them the limits stay UI locks. Patched on its own, as BuildButtonVisibility.
         /// </summary>
         internal static class PlacementLimit
         {
