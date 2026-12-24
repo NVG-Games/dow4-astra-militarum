@@ -129,7 +129,7 @@ namespace AstraMilitarum.Guard
                 "• <indent=3%>Три мельта-ружья.</indent>\n• <indent=3%>Очень эффективно против техники и тяжелой брони.</indent>\n• <indent=3%>Малый запас здоровья.</indent>"),
             (IgContent.Kasrkin + "_name", "Kasrkin", "Касркины"),
             (IgContent.Kasrkin + "_role", "Elite Infantry", "Элитная пехота"),
-            // the Kasrkin's description depends on whether they got their equipment slots: AllEntries
+            // the Kasrkin's description depends on whether they got their hellguns and their equipment slots: AllEntries
             (IgContent.CommandSquad + "_name", "Command Squad", "Командное отделение"),
             (IgContent.CommandSquad + "_role", "Utility Infantry", "Вспомогательная пехота"),
             (IgContent.CommandSquad + "_description",
@@ -238,14 +238,16 @@ namespace AstraMilitarum.Guard
             return Lines(l.ToArray());
         }
 
-        /// <summary>The Kasrkin's description: the plasma gun and meltagun line only when they have their equipment slots (the M2.3
-        /// wargear can fail; then they come without).</summary>
+        /// <summary>The Kasrkin's description: hellguns, and what their armour penetration is good for, only when they run on their own models (a
+        /// failed weapon or model clone leaves them the vanilla lasguns); the plasma gun and meltagun line only when they have their
+        /// equipment slots (the M2.3 wargear can fail; then they come without).</summary>
         private static string KasrkinDescription(bool ru)
         {
+            bool hellguns = IgContent.KasrkinCloned;
             var l = new List<string>
             {
-                ru ? "Элитные штурмовики с хеллганами." : "Elite storm troopers armed with hellguns",
-                ru ? "Эффективны против тяжелой пехоты." : "Good versus heavy infantry",
+                ru ? $"Элитные штурмовики с {(hellguns ? "хеллганами" : "лазганами")}." : $"Elite storm troopers armed with {(hellguns ? "hellguns" : "lasguns")}",
+                ru ? $"Эффективны против {(hellguns ? "тяжелой пехоты" : "пехоты")}." : $"Good versus {(hellguns ? "heavy infantry" : "infantry")}",
             };
             if (IgContent.KasrkinSlots) l.Add(ru ? "Могут взять плазмомёты и мельта-ружья." : "Can take plasma guns and meltaguns");
             return Lines(l.ToArray());
@@ -253,7 +255,7 @@ namespace AstraMilitarum.Guard
 
         /// <summary>The static Entries plus the state-dependent ones (the Forward Command's, the barracks' and the Kasrkin's
         /// descriptions, the mine limit line), built when they are read: after Plugin.Load has set the switches, and at a
-        /// match start after Inject has settled BarracksHostsResearch and KasrkinSlots.</summary>
+        /// match start after Inject has settled BarracksHostsResearch, KasrkinCloned and KasrkinSlots.</summary>
         private static List<(string Key, string En, string Ru)> AllEntries()
         {
             var l = new List<(string Key, string En, string Ru)>(Entries);

@@ -1172,8 +1172,9 @@ namespace AstraMilitarum.Testing
             catch (Exception x) { return $"#{unit} (stats #{e}): reader failed: {First(x)}"; }
         }
 
-        /// <summary>Diagnostics only: BuffSystem.PopulateAffectingBuffs on the entity (M23/M24's BuffsOn: only Count is read, the
-        /// struct items are never touched). Which buffs it lists is [I]; -1 if unreadable.</summary>
+        /// <summary>Diagnostics only: BuffSystem.PopulateAffectingBuffs on the entity (M23's BuffsOn: only Count is read, the struct
+        /// items are never touched). Area buffs show in it (1 -> 2 under Armoured Fist), a buff on one unit does not (M24Probes, at
+        /// IronWillDamage); -1 if unreadable.</summary>
         private static int BuffsOn(int entity)
         {
             if (entity < 0) return -1;
