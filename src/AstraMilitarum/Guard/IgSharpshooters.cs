@@ -101,7 +101,7 @@ namespace AstraMilitarum.Guard
                 abi.OnFinishExecutionActions._list.Clear();               // SyncBurstIntervalBreak between the Phobos weapons
                 abi.SimulationData._cooldown = AimedShotCooldown;
                 abi.ShoutIdentifiers.Clear();
-                abi.AutoAbilityInfo = null;                               // AI is M3; null is vanilla-normal
+                abi.AutoAbilityInfo = AiHint("ranged_damage_armor_prio");  // M3: armoured targets first (the donor's own)
                 abi.ToolTipLocaKeyNameOverride = "";                      // -> tooltip_<id>_title/_content
                 abi.ToolTipLocaKeyDescriptionOverride = "";               // the icon stays Icon_abi_spm_phoboscptuniq_snipershot
                 upg = AbilityUpgrade(UpgAimedShot, abi, abi.Icon);
@@ -201,7 +201,7 @@ namespace AstraMilitarum.Guard
                 var upg = p.ExtraUpgrades[0];
                 Check(abi.Weapon?.Pointer == aimed.Pointer && abi.WeaponsToDisable?.Count == 1 && abi.WeaponsToDisable[0]?.Pointer == fusil.Pointer
                       && (abi.OnStartExecutionActions?._list?.Count ?? 0) == 0 && (abi.OnFinishExecutionActions?._list?.Count ?? 0) == 0
-                      && (abi.ShoutIdentifiers?.Count ?? 0) == 0 && abi.SimulationData._cooldown == AimedShotCooldown && abi.AutoAbilityInfo == null
+                      && (abi.ShoutIdentifiers?.Count ?? 0) == 0 && abi.SimulationData._cooldown == AimedShotCooldown && abi.AutoAbilityInfo?.Pointer == AiHint("ranged_damage_armor_prio")?.Pointer
                       && abi.ToolTipLocaKeyNameOverride == "" && abi.ToolTipLocaKeyDescriptionOverride == "" && !string.IsNullOrEmpty(abi.Icon),
                     AbiAimedShot + ": weapon, weapons to disable, actions, shouts, cooldown, AI hint, tooltip keys or icon");
                 CheckAbilityUpgrade(upg, abi, abi.Icon);

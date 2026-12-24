@@ -1,0 +1,11 @@
+# stock against stock: the baseline of the relative rows (Very Easy against Medium)
+C00	H	200	60	1=ORK:0 2=ADM:2	
+C01	H	201	60	1=NEC:0 2=SPM:2	
+C10	H	210	60	1=ADM:1 2=ORK:1	
+C11	H	211	60	1=SPM:1 2=NEC:1	
+C20	H	220	60	1=ORK:2 2=ADM:2	
+C21	H	221	60	1=NEC:2 2=SPM:2	
+C30	H	230	60	1=ADM:3 2=ORK:3	
+C31	H	231	60	1=SPM:3 2=NEC:3	
+C40	H	240	60	1=ORK:4 2=ADM:4	
+C41	H	241	60	1=NEC:4 2=SPM:4	

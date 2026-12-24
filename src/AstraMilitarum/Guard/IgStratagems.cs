@@ -657,9 +657,8 @@ namespace AstraMilitarum.Guard
         /// <summary>
         /// Fills (a Guard skirmish is starting) or empties the member list of strat_col_imp's sim entry, the list
         /// InitializeStratagems (0346D900) reads in Battle..ctor for every slot whose faction is 5. Called from the existing
-        /// Game.StartLocal / ServiceGame.StartClient prefixes, no hook of its own. Known gap: Game.StartReplay passes neither,
-        /// so a replay started right after a Guard match sees the list armed; a replay with a faction-5 slot would then
-        /// register the Guard stratagems Hidden (with the game's whitelist warnings). Accepted. Never throws.
+        /// Game.StartLocal / ServiceGame.StartClient prefixes, no hook of its own; since M3 also from Game.StartReplay
+        /// (Skirmish.Replays). Never throws.
         /// </summary>
         internal static void ArmStratagems(bool on)
         {

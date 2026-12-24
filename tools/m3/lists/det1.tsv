@@ -1,0 +1,6 @@
+# determinism, one match per process: M3SessionMatches = 1
+D1a	H	501	15	1=IG:3 2=ORK:3	sum=1
+D1b	H	501	15	1=IG:3 2=ORK:3	sum=1
+D4	H	501	15	1=IG:3 2=ORK:3	sum=1 speed=1.25
+D4x	H	501	15	1=IG:3 2=ORK:3	sum=1 extra=2
+D5	H	501	15	1=IG:3 2=ORK:3	sum=1 sample=0
