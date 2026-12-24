@@ -219,7 +219,7 @@ namespace AstraMilitarum.Guard
         private static readonly (string Id, string Source, float Prep)[] PadEnterers =
         {
             (CadiansSkm, CadiansSource, 25f), (ShockSkm, ShockSource, 25f), (SpecialWeapons, MeltaSquadSource, 25f),
-            (Kasrkin, ShockSource, 25f), (CommandSquad, CadiansSource, 25f),
+            (Kasrkin, ShockSource, 25f), (CommandSquad, CadiansSource, 25f), (Sharpshooters, CadiansSource, 25f),   // M2.6: the Sharpshooters (D-E5)
             (Sentinel, "unit_imp_sentinel_multilas_default", 35f), (SentinelMissile, "unit_imp_sentinel_missile", 35f),
             (SentinelPlasma, "unit_imp_sentinel_plasmacannon", 35f),
         };
@@ -274,10 +274,10 @@ namespace AstraMilitarum.Guard
         }
 
         /// <summary>Without the M2.3 wargear the Guard trains the vanilla Cadians and Shock Troops, which can never enter the pad (no
-        /// EntererData, and vanilla units are never written). The pad stays in for the M2.4 squads and the Sentinels, as the
+        /// EntererData, and vanilla units are never written). The pad stays in for the other squads and the Sentinels, as the
         /// Dome bunker does (LogDomeVanillaSquads).</summary>
         private static void LogPadVanillaSquads() =>
-            Plugin.Logger.LogError("Valkyrie Landing Pad (M2.5): the wargear is out, so the Guard builds the vanilla Cadians and Shock Troops; they cannot enter the pad (the M2.4 squads and the Sentinels can)");
+            Plugin.Logger.LogError("Valkyrie Landing Pad (M2.5): the wargear is out, so the Guard builds the vanilla Cadians and Shock Troops; they cannot enter the pad (the other squads and the Sentinels can)");
 
         /// <summary>What the simulation made of the reserve, the pad and its option (throws).</summary>
         private static void CheckPadSim(PadContent p)

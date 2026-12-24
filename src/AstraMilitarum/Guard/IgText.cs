@@ -56,12 +56,9 @@ namespace AstraMilitarum.Guard
             (IgContent.TacticaControl + "_description", "Researches regimental doctrines. Unlocks the second tier.",
                 "Исследует полковые доктрины. Открывает второй уровень."),
             (IgContent.MechCommand + "_name", "Mechanized Command", "Механизированное командование"),
-            (IgContent.MechCommand + "_description", "Builds Scout Sentinels.", "Производит разведывательных «Часовых»."),
+            // M2.6: the Mechanized and Armoured Command descriptions and the T3 research's depend on the M2.6 parts: AllEntries
             (IgContent.ArmCommand + "_name", "Armoured Command", "Бронетанковое командование"),
-            (IgContent.ArmCommand + "_description", "Builds Rogal Dorn Battle Tanks.", "Производит боевые танки «Рогал Дорн»."),
             (IgContent.ResArmoured + "_name", "Armoured Regiment Mobilisation", "Мобилизация бронетанкового полка"),
-            (IgContent.ResArmoured + "_description", "Unlocks the Armoured Command and the Rogal Dorn Battle Tank.",
-                "Открывает Бронетанковое командование и боевой танк «Рогал Дорн»."),
             (IgContent.ResDrill + "_name", "Drill Sergeants", "Сержанты-инструкторы"),
             (IgContent.ResDrill + "_description", "Reduces the training time of units at the Infantry Command.",
                 "Сокращает время подготовки боевых единиц в Пехотном командовании."),
@@ -132,7 +129,7 @@ namespace AstraMilitarum.Guard
                 "• <indent=3%>Три мельта-ружья.</indent>\n• <indent=3%>Очень эффективно против техники и тяжелой брони.</indent>\n• <indent=3%>Малый запас здоровья.</indent>"),
             (IgContent.Kasrkin + "_name", "Kasrkin", "Касркины"),
             (IgContent.Kasrkin + "_role", "Elite Infantry", "Элитная пехота"),
-            // the Kasrkin's description depends on whether they got their equipment slots: AllEntries
+            // the Kasrkin's description depends on whether they got their hellguns and their equipment slots: AllEntries
             (IgContent.CommandSquad + "_name", "Command Squad", "Командное отделение"),
             (IgContent.CommandSquad + "_role", "Utility Infantry", "Вспомогательная пехота"),
             (IgContent.CommandSquad + "_description",
@@ -241,14 +238,16 @@ namespace AstraMilitarum.Guard
             return Lines(l.ToArray());
         }
 
-        /// <summary>The Kasrkin's description: the plasma gun and meltagun line only when they have their equipment slots (the M2.3
-        /// wargear can fail; then they come without).</summary>
+        /// <summary>The Kasrkin's description: hellguns, and what their armour penetration is good for, only when they run on their own models (a
+        /// failed weapon or model clone leaves them the vanilla lasguns); the plasma gun and meltagun line only when they have their
+        /// equipment slots (the M2.3 wargear can fail; then they come without).</summary>
         private static string KasrkinDescription(bool ru)
         {
+            bool hellguns = IgContent.KasrkinCloned;
             var l = new List<string>
             {
-                ru ? "Элитные штурмовики с хеллганами." : "Elite storm troopers armed with hellguns",
-                ru ? "Эффективны против тяжелой пехоты." : "Good versus heavy infantry",
+                ru ? $"Элитные штурмовики с {(hellguns ? "хеллганами" : "лазганами")}." : $"Elite storm troopers armed with {(hellguns ? "hellguns" : "lasguns")}",
+                ru ? $"Эффективны против {(hellguns ? "тяжелой пехоты" : "пехоты")}." : $"Good versus {(hellguns ? "heavy infantry" : "infantry")}",
             };
             if (IgContent.KasrkinSlots) l.Add(ru ? "Могут взять плазмомёты и мельта-ружья." : "Can take plasma guns and meltaguns");
             return Lines(l.ToArray());
@@ -256,7 +255,7 @@ namespace AstraMilitarum.Guard
 
         /// <summary>The static Entries plus the state-dependent ones (the Forward Command's, the barracks' and the Kasrkin's
         /// descriptions, the mine limit line), built when they are read: after Plugin.Load has set the switches, and at a
-        /// match start after Inject has settled BarracksHostsResearch and KasrkinSlots.</summary>
+        /// match start after Inject has settled BarracksHostsResearch, KasrkinCloned and KasrkinSlots.</summary>
         private static List<(string Key, string En, string Ru)> AllEntries()
         {
             var l = new List<(string Key, string En, string Ru)>(Entries);
@@ -265,7 +264,140 @@ namespace AstraMilitarum.Guard
             l.Add((IgContent.Kasrkin + "_description", KasrkinDescription(false), KasrkinDescription(true)));
             l.Add((IgContent.MinesLimitKey, $"Mine limit: {IgContent.MineCap} on the battlefield (all players)",
                                             $"Лимит мин: {IgContent.MineCap} на поле боя (у всех игроков)"));
+            l.AddRange(M26Entries());
             return l;
+        }
+
+        private static string Pct(float f) => Math.Abs(f * 100f).ToString("0", System.Globalization.CultureInfo.InvariantCulture);
+        private static string Num(float f) => f.ToString("0", System.Globalization.CultureInfo.InvariantCulture);
+        private static string Join(List<string> items, string and) =>
+            items.Count <= 1 ? string.Join("", items) : string.Join(", ", items.GetRange(0, items.Count - 1)) + and + items[items.Count - 1];
+
+        /// <summary>M2.6 (final recipe §11.2): numbers from the consts; the Ablative Plating, Entrenchment, Tank Commander, Auspex,
+        /// Mechanized and Armoured Command and T3 research texts follow the final part flags (built when read). Added whether or not
+        /// a part loaded: an unused key costs nothing.</summary>
+        private static List<(string Key, string En, string Ru)> M26Entries()
+        {
+            bool tc = IgContent.TankCommanderReady;
+            var l = new List<(string Key, string En, string Ru)>
+            {
+                (IgContent.ResChassis + "_name", "Reinforced Chassis", "Усиленное шасси"),
+                (IgContent.ResChassis + "_description", $"Increases the maximum health of Scout Sentinels by {Pct(IgContent.ChassisRel)}%.",
+                    $"Увеличивает максимальное здоровье разведывательных «Часовых» на {Pct(IgContent.ChassisRel)}%."),
+                (IgContent.ResAblative + "_name", "Ablative Plating", "Абляционная броня"),
+                (IgContent.ResAblative + "_description",
+                    $"Rogal Dorn Battle Tanks{(tc ? " and the Tank Commander" : "")} gain a {Pct(IgContent.AblativeAbs)}% Invulnerable Save.",
+                    $"Боевые танки «Рогал Дорн»{(tc ? " и танковый командир" : "")} получают {Pct(IgContent.AblativeAbs)}% «Спасительной неуязвимости»."),
+                (IgContent.ResSupply1 + "_name", "Munitorum Supply Lines I", "Линии снабжения Муниторума I"),
+                (IgContent.ResSupply2 + "_name", "Munitorum Supply Lines II", "Линии снабжения Муниторума II"),
+                (IgContent.ResSupply1 + "_description", $"Your power nodes and generators produce {Pct(IgContent.SupplyRel)}% more Power.",
+                    $"Ваши энергоузлы и генераторы вырабатывают на {Pct(IgContent.SupplyRel)}% больше энергии."),
+                (IgContent.ResSupply2 + "_description", $"Your power nodes and generators produce a further {Pct(IgContent.SupplyRel)}% more Power.",
+                    $"Ваши энергоузлы и генераторы вырабатывают ещё на {Pct(IgContent.SupplyRel)}% больше энергии."),
+                (IgContent.ResObservers + "_name", "Forward Observers", "Передовые наблюдатели"),
+                (IgContent.ResObservers + "_description", $"Infantry captures points {Pct(IgContent.ObserversRel)}% faster.",
+                    $"Пехота захватывает точки на {Pct(IgContent.ObserversRel)}% быстрее."),
+                (IgContent.ResEntrench1 + "_name", "Entrenchment I", "Окапывание I"),
+                (IgContent.ResEntrench2 + "_name", "Entrenchment II", "Окапывание II"),
+                (IgContent.ResStandard + "_name", "Regimental Standard", "Полковое знамя"),
+                (IgContent.ResStandard + "_description", "Infantry squads trained afterwards start at Veterancy Level 1.",
+                    "Пехотные отделения, обученные после исследования, начинают с 1-м уровнем боевого мастерства."),
+                (IgContent.Sharpshooters + "_name", "Cadian Sharpshooters", "Кадианские снайперы"),
+                (IgContent.Sharpshooters + "_role", "Sniper Infantry", "Снайперская пехота"),
+                (IgContent.Sharpshooters + "_description",
+                    Lines("Three marksmen with las-fusils", "Excel at long range versus heroes and elite infantry", "Cannot fire while moving", "Low durability"),
+                    Lines("Три стрелка с лазерными фузеями.", "Очень эффективны на большой дистанции против героев и элитной пехоты.", "Не могут стрелять на ходу.",
+                          "Малый запас здоровья.")),
+                (IgContent.UpgAimedShot + "_name", "Aimed Shot", "Прицельный выстрел"),
+                (IgContent.UpgAimedShot + "_description", Line("Grants ability: Aimed Shot"), Line("Дает способность «Прицельный выстрел».")),
+                (Tip(IgContent.AbiAimedShot, "title"), "Aimed Shot", "Прицельный выстрел"),
+                (Tip(IgContent.AbiAimedShot, "content"), "Each marksman fires one carefully aimed shot at target enemy for heavy armour-piercing damage.",
+                    "Каждый стрелок делает один тщательно прицеленный выстрел по указанному врагу, нанося большой бронебойный урон."),
+                (IgContent.TankCommander + "_name", "Tank Commander", "Танковый командир"),
+                (IgContent.TankCommander + "_role", "Command Tank", "Командирский танк"),
+                (IgContent.TankCommander + "_description", TankDescription(false), TankDescription(true)),
+                (IgContent.UpgTankOrder + "_name", "Armoured Fist", "Бронированный кулак"),
+                (IgContent.UpgTankOrder + "_description", Line("Grants ability: Armoured Fist"), Line("Дает способность «Бронированный кулак».")),
+                (Tip(IgContent.AbiTankOrder, "title"), "Armoured Fist", "Бронированный кулак"),
+                (Tip(IgContent.AbiTankOrder, "content"),
+                    $"Your vehicles within {Num(IgContent.TankOrderRadius)} m gain +{Num(IgContent.TankOrderArmour)} Armour ({Num(IgContent.ArmourCap)} at most) for {Num(IgContent.TankOrderDuration)} seconds.",
+                    $"Ваша техника в радиусе {Num(IgContent.TankOrderRadius)} м получает +{Num(IgContent.TankOrderArmour)} к броне (не выше {Num(IgContent.ArmourCap)}) на {Num(IgContent.TankOrderDuration)} секунд."),
+                (IgContent.UpgOppressor + "_name", "Oppressor Pattern", "Модель «Угнетатель»"),
+                (IgContent.UpgOppressor + "_description", Lines("Oppressor cannon and co-axial autocannon", "Good versus armour"),
+                    Lines("Пушка «Угнетатель» и спаренная автопушка.", "Эффективна против брони.")),
+                (IgContent.UpgCastigator + "_name", "Castigator Pattern", "Модель «Кастигатор»"),
+                (IgContent.UpgCastigator + "_description", Lines("Overdriven Castigator gatling cannon", "Excels versus infantry", "No co-axial autocannon"),
+                    Lines("Форсированная гатлинг-пушка «Кастигатор».", "Очень эффективна против пехоты.", "Без спаренной автопушки.")),
+                (IgContent.UpgKrak + "_name", "Krak Grenades", "Крак-гранаты"),
+                (IgContent.UpgKrak + "_description", Line("Grants ability: Krak Grenades"), Line("Дает способность «Крак-гранаты».")),
+                (Tip(IgContent.AbiKrak, "title"), "Krak Grenades", "Крак-гранаты"),
+                (Tip(IgContent.AbiKrak, "content"), "A Kasrkin throws a krak grenade at target enemy, dealing armour-piercing damage. Good versus vehicles.",
+                    "Касркин бросает в указанного врага крак-гранату, наносящую бронебойный урон. Эффективна против техники."),
+                (IgContent.UpgAuspex + "_name", "Auspex Servo-skull", "Сервочереп «Ауспекс»"),
+                (IgContent.UpgAuspex + "_description", Line("Grants ability: Auspex Servo-skull"), Line("Дает способность «Сервочереп «Ауспекс»».")),
+                (Tip(IgContent.AbiAuspex, "title"), "Auspex Servo-skull", "Сервочереп «Ауспекс»"),
+                (Tip(IgContent.AbiAuspex, "content"),
+                    $"Send a servo-skull to target location. For {Num(IgContent.AuspexLife)} seconds it reveals the area" +
+                    (IgContent.AuspexReveal ? $" and exposes hidden enemies within {Num(IgContent.AuspexRevealRadius)} m." : "."),
+                    $"Отправляет сервочереп в указанное место. {Num(IgContent.AuspexLife)} секунд он разведывает местность" +
+                    (IgContent.AuspexReveal ? $" и раскрывает скрытых врагов в радиусе {Num(IgContent.AuspexRevealRadius)} м." : ".")),
+                (IgContent.Beacon + "_name", "Auspex Servo-skull", "Сервочереп «Ауспекс»"),
+                (IgContent.Beacon + "_role", "Recon Drone", "Разведывательный дрон"),
+                (IgContent.Beacon + "_description", Line("Reveals the area around it"), Line("Разведывает местность вокруг себя.")),
+                (IgContent.MechCommand + "_description",
+                    Lines(IgContent.ChassisReady ? new[] { "Builds Scout Sentinels", "Provides research" } : new[] { "Builds Scout Sentinels" }),
+                    Lines(IgContent.ChassisReady ? new[] { "Производит разведывательных «Часовых».", "Позволяет проводить исследования." }
+                                                 : new[] { "Производит разведывательных «Часовых»." })),
+                (IgContent.ResArmoured + "_description",
+                    tc ? "Unlocks the Armoured Command, the Rogal Dorn Battle Tank and the Tank Commander."
+                       : "Unlocks the Armoured Command and the Rogal Dorn Battle Tank.",   // M2.2's text when the Tank Commander is out
+                    tc ? "Открывает Бронетанковое командование, боевой танк «Рогал Дорн» и танкового командира."
+                       : "Открывает Бронетанковое командование и боевой танк «Рогал Дорн»."),
+            };
+            var arm = new List<string> { $"Builds Rogal Dorn Battle Tanks{(tc ? " and the Tank Commander" : "")}" };
+            var armRu = new List<string> { $"Производит боевые танки «Рогал Дорн»{(tc ? " и танкового командира" : "")}." };
+            if (IgContent.AblativeReady) { arm.Add("Provides research"); armRu.Add("Позволяет проводить исследования."); }
+            l.Add((IgContent.ArmCommand + "_description", Lines(arm.ToArray()), Lines(armRu.ToArray())));
+            foreach (var (key, order, enWhat, ruWhat) in new[]
+                     {
+                         ("frfsrf", "First Rank Fire, Second Rank Fire!", $"fire {Pct(IgContent.FrfsrfRel)}% faster", $"стреляет на {Pct(IgContent.FrfsrfRel)}% быстрее"),
+                         ("takecover", "Take Cover!", $"take {Pct(IgContent.TakeCoverRel)}% less damage", $"получает на {Pct(IgContent.TakeCoverRel)}% меньше урона"),
+                         ("forward", "Forward!", $"move {Pct(IgContent.ForwardRel)}% faster", $"передвигается на {Pct(IgContent.ForwardRel)}% быстрее"),
+                     })
+            {
+                string ruName = key == "frfsrf" ? "Первая шеренга — огонь, вторая шеренга — огонь!" : key == "takecover" ? "В укрытие!" : "Вперёд!";
+                string sec = Num(IgContent.OrderTimes[key].Duration);
+                l.Add((IgContent.OrderUpgrade(key) + "_name", order, ruName));
+                l.Add((IgContent.OrderUpgrade(key) + "_description", Line("Grants ability: " + order), Line($"Дает способность «{ruName}».")));
+                l.Add((Tip(IgContent.OrderAbility(key), "title"), order, ruName));
+                l.Add((Tip(IgContent.OrderAbility(key), "content"), $"Your infantry within {Num(IgContent.OrderRadius)} m {enWhat} for {sec} seconds.",
+                    $"{sec} секунд ваша пехота в радиусе {Num(IgContent.OrderRadius)} м {ruWhat}."));
+            }
+            // Entrenchment: what it reaches (D-E10); Aegis and the emplacement share one panel cell
+            var en = new List<string> { "Tarantula Turrets" };
+            var ru = new List<string> { "турелей «Тарантул»" };
+            if (IgContent.BunkerReady) { en.Add("Bunkers"); ru.Add("бункеров"); }
+            if (IgContent.AegisReady) { en.Add("Aegis Defence Lines"); ru.Add("линий обороны «Эгида»"); }
+            if (IgContent.EmplacementReady) { en.Add("Heavy Weapons Emplacements"); ru.Add("тяжёлых огневых точек"); }
+            if (IgContent.EntrenchBattery && IgContent.BatteryReady) { en.Add("Field Ordnance Batteries"); ru.Add("батарей полевой артиллерии"); }
+            string by = Num(IgContent.EntrenchAbs);
+            l.Add((IgContent.ResEntrench1 + "_description", $"Increases the maximum health of {Join(en, " and ")} by {by}.",
+                $"Увеличивает максимальное здоровье {Join(ru, " и ")} на {by}."));
+            l.Add((IgContent.ResEntrench2 + "_description", $"Increases the maximum health of {Join(en, " and ")} by a further {by}.",
+                $"Увеличивает максимальное здоровье {Join(ru, " и ")} ещё на {by}."));
+            return l;
+        }
+
+        private static string TankDescription(bool ru)
+        {
+            var l = new List<string>
+            {
+                ru ? "«Рогал Дорн» под командованием ветерана-танкиста." : "Rogal Dorn led by a veteran tank ace",
+                ru ? "«Бронированный кулак»: техника поблизости получает броню." : "Armoured Fist: nearby vehicles gain Armour",
+                ru ? "Только один на поле боя." : "Only one in the field",
+            };
+            if (IgContent.TankCommanderIsHero) l.Add(ru ? "Может быть восстановлен после уничтожения." : "Can be revived when destroyed");
+            return Lines(l.ToArray());
         }
 
         /// <summary>The game's text for a key now: the current language, else the fallback language, as the game's own
