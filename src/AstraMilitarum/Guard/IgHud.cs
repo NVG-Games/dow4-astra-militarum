@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using HarmonyLib;
 using KingArt.BattleLib.Entities;
 using KingArt.BattleLib.Entities.Control;
+using KingArt.Input.InputModes;
 using KingArt.UI.DataBindingItems.InGameHud;
 using KingArt.UI.DataBindingItems.InGameHud.Construction;
 using KingArt.UI.ViewModels;
@@ -14,9 +15,10 @@ namespace AstraMilitarum.Guard
     /// HUD fixes for the Guard (M2.2, research notes m22/4-hud.md, build 7087). The HUD hard-codes the construction
     /// behaviour per faction: construction hotkeys only work for factions 2 and 4 (builder units) and 1 and 3 (global
     /// bar), and the build button / OpenBuildMenu key (B) does nothing for faction 5. Every patch returns at once unless a
-    /// Guard skirmish runs and the local slot plays the Guard, and it only does what vanilla does for AdMech (faction 4).
-    /// All targets are void() instance methods with one alias. Patch methods never use Harmony's special names
-    /// (Prepare, Cleanup, TargetMethod, Prefix, Postfix, Finalizer).
+    /// Guard skirmish runs and the local slot plays the Guard, and it only does what vanilla does for AdMech (faction 4);
+    /// R3 (M2.4) instead closes a gap every faction has. All targets are instance methods with one alias: void(), or
+    /// bool(bool, bool) for R3. Patch methods never use Harmony's special names (Prepare, Cleanup, TargetMethod, Prefix,
+    /// Postfix, Finalizer).
     /// </summary>
     internal static class IgHud
     {
@@ -37,9 +39,9 @@ namespace AstraMilitarum.Guard
         private static bool LocalIsGuard(Assets.Code.Entities.BattleParticipantService bps) =>
             bps?.GetLocalPlayerBattleSlotActor()?.SelectedFaction == F.ImperialGuard;
 
-        /// <summary>The context menu of the running Guard match, for test plan m23 only (its stratagem bar); stored by R1
-        /// only when Plan = m23 (else it would keep the last match's HUD alive until the next start), reset at every match
-        /// start (Skirmish), read by nothing else.</summary>
+        /// <summary>The context menu of the running Guard match, for test plans m23 and m24 only (the stratagem bar, the
+        /// production cards); stored by R1 only for those plans (else it would keep the last match's HUD alive until the
+        /// next start), reset at every match start (Skirmish), read by nothing else.</summary>
         internal static SelectedEntityContextMenuViewModel ContextMenu;
 
         /// <summary>
@@ -55,7 +57,7 @@ namespace AstraMilitarum.Guard
             if (!Skirmish.IgMatchRunning) return;  // vanilla matches: no reads at all
             try
             {
-                if (TestDriver.Plan == "m23") ContextMenu = __instance;  // test plan m23 only: no HUD kept alive otherwise
+                if (TestDriver.Plan == "m23" || TestDriver.Plan == "m24") ContextMenu = __instance;  // test plans only: no HUD kept alive otherwise
                 if (!LocalIsGuard(__instance.BattleParticipantService)) return;
                 var grid = __instance.UnitActionGridModule;  // vanilla returns early without it
                 if (grid == null || __instance._isReserveProductionModuleVisible) return;
@@ -182,6 +184,49 @@ namespace AstraMilitarum.Guard
                 catch (Exception e)
                 {
                     LogOnce("GlobalBar", e);
+                    return true;
+                }
+            }
+        }
+
+        /// <summary>
+        /// R3, build limits at the placement click (M2.4: 3 batteries). The game asks an option's conditions only at its card,
+        /// when the card is clicked (0xB726E0). While the order queue key (Shift) is held the placement mode stays open after a
+        /// placement (0xE01F20), and neither its clicks (resources, range, legality) nor the simulation (0x326ACA0, 0x326D720)
+        /// read the conditions, so a fourth battery could be placed. Here a click on a Guard option whose conditions fail by now
+        /// cancels the placement, as a right click does. Scripts and the AI do not pass here: for them the limits stay UI locks.
+        /// Patched on its own, as BuildButtonVisibility.
+        /// </summary>
+        internal static class PlacementLimit
+        {
+            /// <summary>Clicks refused so far; plan m24 reads it.</summary>
+            internal static int Cancelled;
+
+            /// <summary>__0: the button is down. The mode notes the press and places on the release.</summary>
+            [HarmonyPatch(typeof(ConstructionPlacementInputMode), nameof(ConstructionPlacementInputMode.LeftMouseButton))]
+            [HarmonyPrefix]
+            private static bool PlacementClick(ConstructionPlacementInputMode __instance, bool __0, ref bool __result)
+            {
+                if (__0 || !Skirmish.IgMatchRunning) return true;
+                try
+                {
+                    if (!__instance._placementButtonPressed) return true;
+                    var option = __instance._optionActor;  // null while an ability or a stratagem places
+                    var conditions = option?.ConditionsActor;  // what the card's lock reads (0xB71590)
+                    if (conditions == null || conditions.AllValid || !(option.Identifier ?? "").StartsWith("con_imp_")) return true;
+                    // vanilla ignores these clicks. The reset below comes at the end of the frame (ResetInputModeAsync): on a click
+                    // on another build card it would end the placement that card has just started
+                    if (__instance.IsOverMiniMap() || __instance.PickingSystem?.OverUI != false) return true;
+                    __instance._placementButtonPressed = false;
+                    __instance.CancelBuildingPlacement(false, false);  // the right button's release: resets the mode, plays its sound
+                    Cancelled++;
+                    __result = false;  // as vanilla always
+                    NoteOnce("placement-limit", $"placement of {option.Identifier} cancelled: its conditions no longer hold (build limit or tier)");
+                    return false;
+                }
+                catch (Exception e)
+                {
+                    LogOnce("PlacementLimit", e);
                     return true;
                 }
             }
