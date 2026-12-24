@@ -31,6 +31,8 @@ namespace AstraMilitarum.Testing
     internal static class M22Test
     {
         internal static ManualLogSource Log;
+        /// <summary>The plan has ended and logged its summary (TestDriver's QuitAfterScreenshots waits for it).</summary>
+        internal static bool Done;
         private const int Slot = 1;
         // Space Marine placement rows near slot 1's base (base template HC_MF_2P_01_BP_Template_01). Direction 0 is passed,
         // as in m21: Tactica Control (row rotation 90) and the Mechanized Command (180) face otherwise than in vanilla; the
@@ -72,9 +74,10 @@ namespace AstraMilitarum.Testing
         internal static void Step(float t)
         {
             _t = t;
+            if (Done) return;
             try
             {
-                if (_step >= 2 && _step < 99)
+                if (_step >= 2)
                 {
                     if (BattleEnded(t)) return;
                     // the Ork AI's units would attack the base and the test units
@@ -84,7 +87,8 @@ namespace AstraMilitarum.Testing
                 {
                     case 0:
                         if (t < 3f) return;
-                        _step = Setup() ? 1 : 99;
+                        if (Setup()) _step = 1;
+                        else Finish();
                         return;
                     case 1:
                         if (t < 8f) return;
@@ -98,7 +102,7 @@ namespace AstraMilitarum.Testing
                         return;
                     case 2:
                         if (t < 10f) return;
-                        if (!SelectEnginseer()) { _step = 99; return; }
+                        if (!SelectEnginseer()) { Finish(); return; }
                         _step = 3;
                         return;
                     case 3:
@@ -122,8 +126,8 @@ namespace AstraMilitarum.Testing
             }
             catch (Exception e)
             {
-                Log.LogError($"[M22] step {_step} failed: {e}");
-                _step = 99;
+                Expect(false, $"step {_step} threw: {e}");
+                Finish();
             }
         }
 
@@ -131,6 +135,22 @@ namespace AstraMilitarum.Testing
         {
             if (ok) { _passed++; Log.LogInfo("[M22] PASS: " + what); }
             else { _failed++; Log.LogError("[M22] FAILED: " + what); }
+        }
+
+        /// <summary>Logs the summary, once; from then on the plan does nothing (no kills, no second summary).</summary>
+        private static void Finish()
+        {
+            if (Done) return;
+            Log.LogInfo($"[M22] done: {_passed} passed, {_failed} failed");
+            Done = true;
+        }
+
+        /// <summary>Ends the plan from outside (TestDriver.AbortPlan); reads nothing of the battle.</summary>
+        internal static void Abort(string why)
+        {
+            if (Done) return;
+            Expect(false, why);
+            Finish();
         }
 
         // ---- the events -------------------------------------------------------------------------------------
@@ -229,10 +249,11 @@ namespace AstraMilitarum.Testing
                     After(1f, () => ProductionProbe.LogAndQueueAt(Log, Slot, _arm, IgContent.RogalDorn)),
                     After(2f, () => ExpectLimit("2 Rogal Dorns queued", open: false))),
                 dorns,
-                new Chain("end", () => dorns.Done || _t >= GiveUpAt,
+                new Chain(EndChain, () => StillOpen().Count == 0 || _t >= GiveUpAt,
                     After(1f, () =>
                     {
-                        Expect(dorns.Done && sentinel.Done, $"every event came before the end (t={_t:F0}s)");
+                        var open = StillOpen();
+                        Expect(open.Count == 0, $"every event came before the end (t={_t:F0}s){(open.Count > 0 ? "; still open: " + string.Join(", ", open) : "")}");
                         if (_tactica < 0) return;
                         Log.LogInfo($"[M22] destroying Tactica Control #{_tactica}");
                         Battle.Instance.RequestKillEntity(EntityType.Structure, _tactica);
@@ -246,16 +267,27 @@ namespace AstraMilitarum.Testing
                         Expect(rs.IsResearched(slot, IgContent.ResArmoured), $"{IgContent.ResArmoured} stays researched");
                         var arm = ConGate(IgContent.ConArmCommand);
                         Expect(arm.Has && arm.All, $"T3 gate on {IgContent.ConArmCommand} stays open: {arm.Text}");
-                        Log.LogInfo($"[M22] done: {_passed} passed, {_failed} failed");
+                        Finish();
                     })),
             };
+        }
+
+        private const string EndChain = "end";
+
+        /// <summary>What the end still waits for: every other chain, and the Cadian squad being timed. A research that starts
+        /// but never finishes would otherwise only leave its checks, and those of the chains after it, out of the summary.</summary>
+        private static List<string> StillOpen()
+        {
+            var open = _chains.FindAll(c => !c.Done && c.Name != EndChain).ConvertAll(c => c.Name);
+            if (_cadianSince >= 0) open.Add($"Cadians (round {_cadianRound})");
+            return open;
         }
 
         /// <summary>A one-shot sequence: starts when its trigger holds, then runs each step the given seconds after the
         /// previous one (one step per poll).</summary>
         private sealed class Chain
         {
-            private readonly string _name;
+            internal readonly string Name;
             private readonly Func<bool> _trigger;
             private readonly (float Delay, Action Act)[] _steps;
             private int _next = -1;
@@ -263,7 +295,7 @@ namespace AstraMilitarum.Testing
 
             internal Chain(string name, Func<bool> trigger, params (float, Action)[] steps)
             {
-                _name = name;
+                Name = name;
                 _trigger = trigger;
                 _steps = steps;
             }
@@ -276,7 +308,7 @@ namespace AstraMilitarum.Testing
                 if (_next < 0)
                 {
                     if (!_trigger()) return;
-                    Log.LogInfo($"[M22] t={t:F0}s {_name}");
+                    Log.LogInfo($"[M22] t={t:F0}s {Name}");
                     _next = 0;
                     _at = t + _steps[0].Delay;
                 }
@@ -573,8 +605,7 @@ namespace AstraMilitarum.Testing
             var os = Battle.OutcomeSystem;
             if (os == null || !os.GameIsEnding) return false;
             Expect(false, $"the match goes on until the plan ends (it ended at t={t:F0}s, state {os.CurrentState}, Ork HQs {hqs})");
-            Log.LogInfo($"[M22] done: {_passed} passed, {_failed} failed");
-            _step = 99;
+            Finish();
             return true;
         }
 

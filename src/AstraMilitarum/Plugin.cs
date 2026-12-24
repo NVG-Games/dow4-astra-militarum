@@ -141,7 +141,8 @@ namespace AstraMilitarum
             var shots = Config.Bind("Test", "ScreenshotDelays", "", "Seconds after loading for screenshots into BepInEx/screenshots, e.g. 8,14,20.");
             var zooms = Config.Bind("Test", "ScreenshotZooms", "", "Camera zoom before each screenshot (nan = keep), e.g. nan,0,0.5.");
             var quit = Config.Bind("Test", "QuitAfterScreenshots", false,
-                "Close the game 3 seconds after the last screenshot (or after loading, when there are none).");
+                "Close the game 3 seconds after the last screenshot (or after loading, when there are none). The plans from m22 on " +
+                "finish their checks first; a plan whose battle is gone closes the game at once.");
             var waitShots = Config.Bind("Test", "WaitScreenshotEverySeconds", 0f,
                 "While waiting for the menu or the battle, take a screenshot every N seconds (0 = off), to see where a test stalls.");
             var grace = Config.Bind("Test", "StartupGraceSeconds", 60f,
