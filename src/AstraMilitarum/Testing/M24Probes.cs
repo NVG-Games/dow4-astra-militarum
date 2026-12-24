@@ -203,7 +203,7 @@ namespace AstraMilitarum.Testing
                 string chosen = DropdownProbe.ChosenHero();
                 LobbyExpect(chosen == expected, $"slot 1 chose hero '{chosen}' (expected {expected})");
                 if (DropdownProbe.HeroByDropdown != null)
-                    LobbyExpect(DropdownProbe.HeroByDropdown == true, $"the hero dropdown itself picks {expected} (else see '[M1Test] hero after ...')");
+                    LobbyExpect(DropdownProbe.HeroByDropdown == true, $"the hero dropdown itself picks {expected} (else see '[M1Test] hero ...' in the log)");
             }
             catch (Exception e) { LobbyExpect(false, "the chosen hero check threw: " + e); }
         }

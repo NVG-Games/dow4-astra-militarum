@@ -60,17 +60,19 @@ namespace AstraMilitarum.Guard
             {
                 // Cassius's own melee weapon (EnablingState -1 as every hero melee weapon: the SPM sergeant sword's 3 would
                 // deal no damage while charging) with the SPM power sword's numbers
-                c.Sword = WeaponClone("wpn_imp_commander_melee", WpnCommissarSword, 1150f, 3);   // [P] 1150 dpm, AP 3
+                var sword = WeaponClone("wpn_imp_commander_melee", WpnCommissarSword, 1150f, 3);   // [P] 1150 dpm, AP 3
                 // the vanilla "Float|OVERRIDE_KEY_Damage|300.0" would win over 1150 in skirmish; CopyFrom (032CA160) copies
                 // this collection to the sim at Register and clears first
-                ClearOverride(c.Sword._skirmishOverrides, "OVERRIDE_KEY_Damage", isFloat: true);
+                ClearOverride(sword._skirmishOverrides, "OVERRIDE_KEY_Damage", isFloat: true);
                 // Cassius's prefab, portrait and archetype; own HP, the SPM heavy bolt pistol (never edited) and the sword clone
-                c.Model = ModelClone(CommanderModel, CommissarModel, 1600, new Dictionary<string, WeaponSharedData>
+                var model = ModelClone(CommanderModel, CommissarModel, 1600, new Dictionary<string, WeaponSharedData>
                 {
                     ["wpn_imp_commander_plasmagun"] = Get<WeaponSharedData>("wpn_spm_bladeguard_hvyboltpistol"),   // 350 dpm, AP 3
-                    ["wpn_imp_commander_melee"] = c.Sword,
+                    ["wpn_imp_commander_melee"] = sword,
                 });   // "Plasma Gun Ability" (wpn_imp_commander_plasmagun_abi) stays: only abi_imp_commander_plasma_overcharge fires it
-                u.Models[0].Model = c.Model;   // ModelAmount is a class
+                c.Sword = sword;
+                c.Model = model;
+                u.Models[0].Model = model;   // ModelAmount is a class
                 c.Cloned = true;
             });
 

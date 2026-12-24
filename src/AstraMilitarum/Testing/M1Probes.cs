@@ -302,7 +302,8 @@ namespace AstraMilitarum.Testing
             return r;
         }
 
-        /// <summary>Whether the last PickHero took effect through the dropdown itself (null: no pick was sent).</summary>
+        /// <summary>Whether the last PickHero took effect through the dropdown itself. null: no pick was sent, or the hero was
+        /// chosen already (the lobby default), when a dropdown that does nothing would look the same.</summary>
         internal static bool? HeroByDropdown;
 
         /// <summary>The hero slot 1 has chosen (ChosenHeroIdentifiers[0] of the local setup slot), "" if none.</summary>
@@ -333,10 +334,16 @@ namespace AstraMilitarum.Testing
                     var e = entries[i];
                     if (e?.Text != id) continue;
                     Log?.LogInfo($"[M1Test] slot 1 picks hero entry {i} '{e.Text}' (tooltip '{e.TooltipTitle}', initializing {vm._isInitializing}); chosen before '{ChosenHero()}'");
+                    bool already = ChosenHero() == id;
+                    HeroByDropdown = false;   // also when the dropdown throws
                     vm.FactionHeroSetting.SelectedEntry = e;
                     vm.FactionHeroSetting.OnEntryChanged();
-                    HeroByDropdown = ChosenHero() == id;
-                    if (HeroByDropdown == true) return true;
+                    if (ChosenHero() == id)
+                    {
+                        HeroByDropdown = already ? null : true;
+                        if (already) Log?.LogInfo("[M1Test] hero chosen already: this pick does not show whether the dropdown works");
+                        return true;
+                    }
                     Log?.LogInfo($"[M1Test] hero after OnEntryChanged: '{ChosenHero()}'; calling OnFactionHeroChanged");
                     vm.OnFactionHeroChanged(e);
                     if (ChosenHero() == id) return true;
