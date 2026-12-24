@@ -224,7 +224,7 @@ namespace AstraMilitarum.Testing
             Row(10f, "queue the hero", Do(() => ProductionProbe.LogAndQueue(Log, Slot, _hero))),
             Row(11f, "spawn a Scout Sentinel", Do(SpawnSentinel)),
             Row(12f, "Cadians: flamer", Retry(0f, () => SquadBuy(true, "flamer")), After(1.5f, () => ExpectPaid("Cadians: flamer", 35f, 0f))),
-            Row(14f, "Cadians: plasma gun", Retry(0f, () => SquadBuy(true, "plasmagun")), After(1.5f, () => ExpectPaid("Cadians: plasma gun", 60f, 10f))),
+            Row(14f, "Cadians: plasma gun", Retry(0f, () => SquadBuy(true, "plasmagun")), After(1.5f, () => ExpectPaid("Cadians: plasma gun", 40f, 5f))),
             Row(16f, "Shock Troops: grenade launcher", Retry(0f, () => SquadBuy(false, "grenadelauncher")),
                 After(1.5f, () => ExpectPaid("Shock Troops: grenade launcher", 45f, 0f))),
             Row(18f, "Scout Sentinel: missile launcher", Do(SentinelSlot), Retry(0f, SentinelBuy),

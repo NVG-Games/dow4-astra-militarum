@@ -49,6 +49,11 @@ namespace AstraMilitarum.Guard
 
         /// <summary>Fallback switch (recipe risk 1): false gives the Sentinel the vanilla vehicle (700 HP) instead of a clone.</summary>
         internal static bool CloneSentinelVehicle = true;
+        internal const string SentinelLaser = "wpn_imp_sentinel_multilaser_skm";
+        /// <summary>[P] M4: the multi-laser's damage per minute; 0 keeps the vanilla weapon. Build 7153 raised it from 1820 to 4500 in skirmish,
+        /// so the free weapon beat the plasma cannon (2840 to 3860) and the krak missile (4110 against vehicles) a player pays for. 2600 is the
+        /// Ironstrider's 3500 scaled by the prices (280 to 370).</summary>
+        internal static float SentinelLaserDamage = 2600f;
 
         internal static bool TiersReady { get; private set; }
         /// <summary>The Scout Sentinel runs on the 1300 HP vehicle clone (false: the vanilla vehicle).</summary>
@@ -60,6 +65,7 @@ namespace AstraMilitarum.Guard
         {
             internal ResearchData Flak, Drill, ResArmoured;
             internal VehicleData SentinelVehicle;
+            internal WeaponSharedData SentinelLaser;   // M4; null: the vanilla weapon
             internal UnitData Sentinel, Dorn;
             internal StructureData Tactica, Mech, Arm;
             internal ConstructionOptionData ConTactica, ConMech, ConArm;
@@ -87,9 +93,11 @@ namespace AstraMilitarum.Guard
             t.ResArmoured.Icon = "UpgradeIconsAtlas$$Icon_res_adm_tank_damage";
             Check((t.ResArmoured.ResearchEffects?._list?.Count ?? 0) == 0, "res_com_debug_heroplacement has effects");
 
-            // vehicles: skirmish clones, so the c00m01 prologue keeps the vanilla units. The Sentinel's multi-laser stays vanilla:
-            // since build 7153 it does 4500 damage per minute in skirmish (1820 before), left to the M4 balance pass
+            // vehicles: skirmish clones, so the c00m01 prologue keeps the vanilla units
             t.SentinelVehicle = CloneSentinelVehicle ? VehicleClone(SentinelVehicleSource, SentinelVehicle, 1300) : null;
+            if (t.SentinelVehicle != null && SentinelLaserDamage > 0f)
+                try { PinLaser(t); }
+                catch (Exception e) { Plugin.Logger.LogError("Scout Sentinel (M4): its multi-laser could not be copied; it keeps the vanilla weapon: " + e); }
             t.Sentinel = VehicleUnit("unit_imp_sentinel_multilas_default", Sentinel, t.SentinelVehicle, 28f, 16, TypeRef<Tag.Type_Vehicle>());
             if (SentinelSwap)
             {
@@ -202,7 +210,11 @@ namespace AstraMilitarum.Guard
             Register(t.ResArmoured);
             if (t.SentinelVehicle != null)
             {
-                try { Register(t.SentinelVehicle); }
+                try
+                {
+                    if (t.SentinelLaser != null) Register(t.SentinelLaser);   // before the vehicle that names it
+                    Register(t.SentinelVehicle);
+                }
                 catch (Exception e)
                 {
                     // keep M2.2 with the vanilla vehicle (700 HP); the unit is not registered yet, so it can still switch
@@ -451,6 +463,29 @@ namespace AstraMilitarum.Guard
             c.OnlyDisplayTooltipWhenConditionFail = onlyWhenFailing;
             c.LocaOverride = "";
             return c;
+        }
+
+        /// <summary>M4: the Sentinel clone's multi-laser with damage of our own. The mount is written last, so a failure leaves the vanilla
+        /// weapon on it.</summary>
+        private static void PinLaser(TierContent t)
+        {
+            const string laser = "wpn_imp_sentinel_multilaser";
+            var clone = WeaponClone(laser, SentinelLaser, SentinelLaserDamage, Get<WeaponSharedData>(laser).ArmorPenetration);
+            ClearOverride(clone._skirmishOverrides, "OVERRIDE_KEY_Damage", isFloat: true);   // else the 4500 would win in skirmish
+            var mounts = new List<WeaponData>();
+            foreach (var item in Items(t.SentinelVehicle.UnitySystemData))
+            {
+                var m = item?.TryCast<WeaponData>();
+                if (m?.WeaponSharedData?._identifier == laser) mounts.Add(m);
+            }
+            Check(mounts.Count == 1, $"{SentinelVehicle}: {mounts.Count} multi-laser mounts, expected 1");
+            foreach (var item in Items(Get<VehicleData>(SentinelVehicleSource).UnitySystemData))
+            {
+                var v = item?.TryCast<WeaponData>();
+                if (v != null) CheckOwn(SentinelVehicle, (mounts[0], v, "weapon mount"));
+            }
+            mounts[0].WeaponSharedData = clone;
+            t.SentinelLaser = clone;
         }
 
         /// <summary>
