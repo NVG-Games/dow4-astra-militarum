@@ -73,7 +73,7 @@ namespace AstraMilitarum.Testing
         }
 
         /// <summary>What a unit costs where it is built; the cheapest offer. Skirmish overrides count.</summary>
-        private static Dictionary<string, (float Req, float Pow, float Seconds)> Prices()
+        internal static Dictionary<string, (float Req, float Pow, float Seconds)> Prices()
         {
             var r = new Dictionary<string, (float, float, float)>(StringComparer.Ordinal);
             foreach (var pair in AbstractScriptableData<StructureData>.DataByName)

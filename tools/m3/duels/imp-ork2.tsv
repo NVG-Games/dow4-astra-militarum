@@ -1,0 +1,27 @@
+# Guard squads whose numbers were changed, and Cadians who buy their weapons. id, side a, side b
+cad.choppa	imp_guardsman_lasgun*8	ork_choppaboy_choppa*5
+kasr.choppa	imp_kasrkin*4	ork_choppaboy_choppa*5
+kasr.shoota	imp_kasrkin*4	ork_shootaboy_shoota*5
+kasr.dread	imp_kasrkin*5	ork_deffdread_bigshoota*2
+kasr.mega	imp_kasrkin*4	ork_meganob_kustomshoota*2
+sws.choppa	imp_specialweapons*5	ork_choppaboy_choppa*5
+sws.dread	imp_specialweapons*7	ork_deffdread_bigshoota*2
+sws.mega	imp_specialweapons*6	ork_meganob_kustomshoota*2
+shock.choppa	imp_guardsman_shocktroop*10	ork_choppaboy_choppa*4
+shock.shoota	imp_guardsman_shocktroop*10	ork_shootaboy_shoota*4
+sent.choppa	imp_sentinel*3	ork_choppaboy_choppa*5
+sent.dread	imp_sentinel*4	ork_deffdread_bigshoota*2
+dorn.choppa	imp_rogaldorn*1	ork_choppaboy_choppa*4
+dorn.dread	imp_rogaldorn*1	ork_deffdread_bigshoota*1
+tcom.choppa	imp_tankcommander*1	ork_choppaboy_choppa*5
+tcom.dread	imp_tankcommander*1	ork_deffdread_bigshoota*2
+cadG.choppa	imp_guardsman_lasgun[grenadelauncher]@145*6	ork_choppaboy_choppa*5
+cadG.shoota	imp_guardsman_lasgun[grenadelauncher]@145*6	ork_shootaboy_shoota*5
+cadG.dread	imp_guardsman_lasgun[grenadelauncher]@145*7	ork_deffdread_bigshoota*2
+cadP.choppa	imp_guardsman_lasgun[plasmagun]@155*5	ork_choppaboy_choppa*5
+cadP.dread	imp_guardsman_lasgun[plasmagun]@155*6	ork_deffdread_bigshoota*2
+cadM.choppa	imp_guardsman_lasgun[meltagun]@165*5	ork_choppaboy_choppa*5
+cadM.dread	imp_guardsman_lasgun[meltagun]@165*6	ork_deffdread_bigshoota*2
+cadF.choppa	imp_guardsman_lasgun[flamer]@135*6	ork_choppaboy_choppa*5
+cadF.shoota	imp_guardsman_lasgun[flamer]@135*6	ork_shootaboy_shoota*5
+army.army	imp_guardsman_lasgun*4+imp_kasrkin*2+imp_sentinel*1+imp_chimera*1	ork_choppaboy_choppa*3+ork_shootaboy_shoota*3+ork_squighogboy_standard*2

@@ -49,7 +49,7 @@ session() {
   for kv in "Plan = m3" "M3List = matches.tsv" "M3SessionMatches = $PER" "QuitAfterScreenshots = true" "AutoStartScenario = " "ScreenshotDelays = " "${EXTRA[@]}"; do
     setkey Test "${kv%% = *}" "${kv#* = }"
   done
-  rm -rf "$B/m3" && cp -r "$OUT/m3" "$B/m3" && cp "$TSV" "$B/m3/matches.tsv" && : > "$B/m3/go" || return 1   # go: the runner plays only when this script started the game
+  rm -rf "$B/m3" && cp -r "$OUT/m3" "$B/m3" && cp "$TSV" "$B/m3/matches.tsv" && cp -r "$HERE/duels" "$B/m3/duels" && : > "$B/m3/go" || return 1   # go: the runner plays only when this script started the game
   [ -f "$B/LogOutput.log" ] && mv "$B/LogOutput.log" "$B/LogOutput.pre-m3.log"
   limit=$(( ((n < PER ? n : PER) * MATCHMIN + 10) * 60 ))
   say "session $no: $n left, at most $((limit / 60)) min"
@@ -75,7 +75,7 @@ session() {
   done
   sleep "$POLL"
   cp "$B/LogOutput.log" "$OUT/logs/$LIST.$MODE.$no.LogOutput.log" 2>/dev/null; cp "$PL" "$OUT/logs/$LIST.$MODE.$no.Player.log" 2>/dev/null
-  cp -r "$B/m3/." "$OUT/m3/" && rm -f "$OUT/m3/matches.tsv" "$OUT/m3/go"
+  cp -r "$B/m3/." "$OUT/m3/" && rm -rf "$OUT/m3/matches.tsv" "$OUT/m3/go" "$OUT/m3/duels"
   grep -h "\[M3\] FAILED\|\[Error *: *Astra" "$OUT/logs/$LIST.$MODE.$no.LogOutput.log" 2>/dev/null | cut -c1-220 | head -5
 }
 

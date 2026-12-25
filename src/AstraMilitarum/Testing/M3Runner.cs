@@ -80,6 +80,7 @@ namespace AstraMilitarum.Testing
             internal int Seed, Sum, Sample, Dump = -1, Extra;
             internal float Minutes, Speed;
             internal bool Screen, Replay, Fresh;
+            internal string Duels = "";            // fights from BepInEx/m3/duels/<name>.tsv instead of a match; the slots are human ones
             internal readonly List<int> Shots = new List<int>();   // ticks
             internal readonly List<Player> Players = new List<Player>();
             internal string Factions => string.Join("+", Players.Select(p => Short(p.Faction)).OrderBy(x => x, StringComparer.Ordinal));
@@ -161,7 +162,7 @@ namespace AstraMilitarum.Testing
             Log.LogInfo($"[M3] {Todo.Count} matches to play, {done.Count} in results.csv, build id {_buildId}, mode {(Plugin.ModeSetting.Value)}");
         }
 
-        /// <summary>id TAB map TAB seed TAB minutes TAB "1=IG:3 2=ORK:3[:hero[:team]]" TAB "sum=1 speed=5 extra=0 sample=160 dump=-1 end=screen shot=4,10 replay=1 fresh=1"</summary>
+        /// <summary>id TAB map TAB seed TAB minutes TAB "1=IG:3 2=ORK:3[:hero[:team]]" TAB "sum=1 speed=5 extra=0 sample=160 dump=-1 end=screen shot=4,10 replay=1 fresh=1 duels=ork"</summary>
         private static Match Parse(string line)
         {
             var m = new Match { Speed = Speed, Extra = ExtraTicks, Sample = SampleTicks };
@@ -200,6 +201,7 @@ namespace AstraMilitarum.Testing
                             case "end": m.Screen = kv[1] == "screen"; break;
                             case "shot": foreach (var x in kv[1].Split(',')) m.Shots.Add(int.Parse(x) * TicksPerMinute); break;   // game minutes; only when slot 1 plays the Guard
                             case "replay": m.Replay = kv[1] == "1"; break;
+                            case "duels": m.Duels = kv[1]; break;
                             case "fresh": m.Fresh = kv[1] == "1"; break;   // over the main menu, never straight from the last battle
                             default: m.Error = "unknown option " + kv[0]; break;
                         }
@@ -508,6 +510,7 @@ namespace AstraMilitarum.Testing
                 File.WriteAllText(Path.Combine(_dir, $"{r.M.Id}.t{tick}.state.txt"), Svc.Get<KingArt.GameLib.Game>().GameStateToString());
             if (r.M.Sample > 0 && tick > 0 && tick % r.M.Sample == 0) Sample(view, tick);   // tick 0 is before the grant and, on some maps, the first builder
             if (r.Reference == null && r.M.Shots.Contains(tick)) AimPicture(tick);
+            if (r.M.Duels != "" && Duels.Step(r.M.Id, _dir, r.M.Duels, r.M.Players.ConvertAll(p => (p.Slot, p.Faction)), tick)) { r.End = "limit"; return; }
             var os = Battle.OutcomeSystem;
             if (os != null && os.CurrentState == OutcomeSystemState.GameFinished)
             {
@@ -724,7 +727,7 @@ namespace AstraMilitarum.Testing
                             KingArt.BattleLib.Abilities.AbstractAbilityState s = null;
                             if (!Battle.AbilitySystem.TryGetAbility(KingArt.BattleLib.Abilities.AbilityType.Aid, found[k], out s) || s == null || !s.Identifier.Contains("reinforcement")) continue;
                             var a = s.TryCast<KingArt.BattleLib.Abilities.AidAbilityState>();
-                            text = $"{s.State}, enabled {s.Enabled}, valid {s.ExecutionConditionsValid}, auto {Battle.AbilitySystem.IsAbilityAutoExecuting(KingArt.BattleLib.Abilities.AbilityType.Aid, found[k])}, "
+                            text = $"{s.Identifier} {s.State}, enabled {s.Enabled}, valid {s.ExecutionConditionsValid}, auto {Battle.AbilitySystem.IsAbilityAutoExecuting(KingArt.BattleLib.Abilities.AbilityType.Aid, found[k])}, "
                                  + $"allowed {Battle.AbilitySystem.IsAbilityAbleToAutoExecuteForBattleSlot(slot, s.Identifier)}, cost {Price(a?.AidCost)} of {Price(a?.BuildCost)}, stacks {a?.ReinforceStacks?.Count}";
                         }
                     parts.Add($"{u.Identifier.Replace("unit_", "")} {men.Last}/{men.Most}: {text}");
