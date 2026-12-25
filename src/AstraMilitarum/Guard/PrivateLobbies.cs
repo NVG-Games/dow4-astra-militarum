@@ -39,7 +39,7 @@ namespace AstraMilitarum.Guard
         private static bool _hooked;
         private static volatile bool _folded;
         private static AuthClient _auth;
-        private static bool _loggedIn, _rulesShown;
+        private static bool _loggedIn, _markerGone, _markerHeld, _rulesShown;
         private static int _frame;
         private static float _nextPrivate;
 
@@ -121,6 +121,21 @@ namespace AstraMilitarum.Guard
             private static void Prefix(AuthClient __instance) => _auth ??= __instance;
         }
 
+        /// <summary>After a login that succeeded. A file that somebody holds at the moment is tried again; the watch below goes on meanwhile.</summary>
+        private static void DropMarker()
+        {
+            try
+            {
+                File.Delete(Pending);
+                _markerGone = true;
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+            {
+                if (!_markerHeld) Plugin.Logger.LogWarning($"Private lobbies: {Pending} cannot be deleted yet; if it stays, the next start switches PrivateLobbies off: {e.Message}");
+                _markerHeld = true;
+            }
+        }
+
         /// <summary>Every frame on the main thread, looking twice a second: has the login succeeded, and is the lobby still private?</summary>
         internal static void Tick()
         {
@@ -131,9 +146,9 @@ namespace AstraMilitarum.Guard
                 {
                     if (_auth == null || _auth._status != AuthStatus.Success) return;
                     _loggedIn = true;
-                    File.Delete(Pending);
                     Plugin.Logger.LogInfo("Private lobbies: logged in");
                 }
+                if (!_markerGone) DropMarker();
                 var gss = Skirmish.Setups;
                 if (!Allowed || gss == null || Time.realtimeSinceStartup < _nextPrivate) return;
                 var setup = gss.CurrentSetup;
