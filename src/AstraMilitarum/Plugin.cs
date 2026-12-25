@@ -258,6 +258,7 @@ namespace AstraMilitarum
                 "Guard hero picked in the lobby (unit_imp_commander_skm, unit_imp_veteran_skm or unit_imp_commissar_skm); empty = the " +
                 "lobby default (Commander), except plan m24, which picks unit_imp_commissar_skm when he loaded.");
             var maxFps = Config.Bind("Test", "MaxFps", 0, "All plans but m3: frames a second at most (0 = your own setting; at least 20).");
+            var windowed = Config.Bind("Test", "Windowed", false, "All plans but m3: a window of 1600 x 900 for the session.");
             var probeEvery = Config.Bind("Test", "ProbeEverySeconds", 15f, "Plans m1 and m21 to m28: log the battle state this often.");
             var killAt = Config.Bind("Test", "KillEnemyAtSeconds", -1f, "Plans m1 and m21 to m24: destroy slot 2's structures this many seconds after loading (-1 = never). " +
                 "Ignored by m25 to m28 (it would end the match).");
@@ -365,6 +366,7 @@ namespace AstraMilitarum
             TestDriver.ShotDelays = TestDriver.ParseList(shots.Value, "ScreenshotDelays", allowNan: false);
             TestDriver.ShotZooms = TestDriver.ParseList(zooms.Value, "ScreenshotZooms");
             TestDriver.MaxFps = maxFps.Value > 0 ? Math.Max(20, maxFps.Value) : 0;
+            TestDriver.Windowed = windowed.Value;
             TestDriver.QuitAfterShots = quit.Value;
             TestDriver.WaitShotEvery = waitShots.Value;
             TestDriver.StartupGrace = grace.Value;
