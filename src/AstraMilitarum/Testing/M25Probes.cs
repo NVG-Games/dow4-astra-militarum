@@ -597,7 +597,8 @@ namespace AstraMilitarum.Testing
                     }, every: 1f, tries: 80),   // run 3: 16 s from the Aegis to the stop; + two 8 s stalls and the walk back
                     Do(PadReservist),
                     Retry(0f, PadDeploy, every: 1f, tries: PadDeployTries + 2),   // PadDeploy itself deploys at its PadDeployTries-th call
-                    Do(() => { _flights = Models.ModelSwap.Flights; ShotAt(_deployAt, float.NaN, "the craft on its way"); }),
+                    Do(() => { _flights = Models.ModelSwap.Flights; ShotAt(PadAt, 0.45f, "the pick-up at the pad"); ShotAt(_deployAt, 0.45f, "the craft arrives"); }),
+                    After(3f, () => ShotAt(_deployAt, 0.45f, "the craft unloads")),
                     Retry(1f, () =>
                     {
                         if (Battle.ReserveSystem.IsUnitInReserve(_shock)) return false;
@@ -613,7 +614,7 @@ namespace AstraMilitarum.Testing
                         // fix3: read after the delivery, not when the reserve lets go (the deployed message may come later [I])
                         ExpectI(!PadOccupant(_shock), $"the pad frees Shock Troops #{_shock}'s place on deployment (007CF7E0): occupants [{Occupants(PadState())}]");
                         if (Models.ModelSwap.Loaded.Contains("valkyrie")) ExpectI(Models.ModelSwap.Flights > _flights, $"a Valkyrie brings Shock Troops #{_shock} ({Models.ModelSwap.Flights - _flights} flights seen)");
-                        ShotAt(_deployAt, float.NaN, "delivered by air");
+                        ShotAt(_deployAt, 0.45f, "delivered by air");
                     })),
                 On("R14b pad capacity", () => true,
                     Do(() => { if (Needs(IgContent.PadReady && _pad >= 0 && Finished(_pad), "the finished pad")) { _emptyTries = 0; _shockAwayAt = -1f; } }),

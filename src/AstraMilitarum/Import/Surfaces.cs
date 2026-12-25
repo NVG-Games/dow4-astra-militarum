@@ -23,8 +23,9 @@ namespace AstraMilitarum.Import
 
         /// <summary>Brightness of the game's own buildings under army colours (sRGB), measured on their textures.</summary>
         public const float PaintedLight = 80f;
-        /// <summary>Average brightness of bare concrete and metal on the game's own Guard building.</summary>
-        private const float BareLight = 95f;
+        /// <summary>Average brightness of bare concrete and metal. The game's own Guard building has 95, but the old concrete covers whole walls
+        /// and roofs and looked white next to it (seen in the game).</summary>
+        private const float BareLight = 72f;
 
         // ---- the first game ----------------------------------------------------------------------------------------------
 
@@ -147,7 +148,7 @@ namespace AstraMilitarum.Import
                 if (l > 12) { bare += (1 - on) * l; bareShare += 1 - on; }   // unused black corners do not count
             }
             float kp = paintedShare < 16 ? 1 : (float)(PaintedLight * paintedShare / Math.Max(painted, 1)), kb = bareShare < 16 ? 1 : (float)(BareLight * bareShare / Math.Max(bare, 1));
-            kb = Math.Clamp(kb, 0.5f, 1.4f);
+            kb = Math.Clamp(kb, 0.35f, 1.4f);
             return p.Map(i =>
             {
                 float on = On(i), grey = MathF.Min(p.Light(i) * kp, 190f);
