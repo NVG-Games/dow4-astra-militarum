@@ -3,6 +3,7 @@
 // Game calls checked against build 7087; those of the m26 fix 2 parts (R8, R21b, R22, the site watch) against build 7153.
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text;
 using BepInEx.Logging;
 using KingArt.BattleLib;
@@ -1344,7 +1345,9 @@ namespace AstraMilitarum.Testing
         {
             var cards = Cards(out int padding);
             if (cards.Count == 0) return false;
-            ExpectCards("Mechanized Command panel", cards, new List<string> { IgContent.Sentinel }, padding, 4);
+            var ids = new List<string> { IgContent.Sentinel };
+            ids.AddRange(new[] { IgContent.Chimera, IgContent.Hellhound }.Where(IgContent.ArmourUnits.Contains));
+            ExpectCards("Mechanized Command panel", cards, ids, padding, 5 - ids.Count);
             if (Full && IgContent.ChassisReady) ResearchCards("Mechanized Command", new List<string> { IgContent.ResChassis });
             return true;
         }
@@ -1355,6 +1358,7 @@ namespace AstraMilitarum.Testing
             if (cards.Count == 0) return false;
             var ids = new List<string> { IgContent.RogalDorn };
             if (IgContent.TankCommanderReady) ids.Add(IgContent.TankCommander);
+            ids.AddRange(new[] { IgContent.LemanRuss, IgContent.Basilisk }.Where(IgContent.ArmourUnits.Contains));
             ExpectCards("Armoured Command panel", cards, ids, padding, 5 - ids.Count);
             if (Full && IgContent.AblativeReady) ResearchCards("Armoured Command", new List<string> { IgContent.ResAblative });
             ShotAt(Pos(_arm), float.NaN, "Armoured Command");
