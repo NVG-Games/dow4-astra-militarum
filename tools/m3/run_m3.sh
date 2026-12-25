@@ -7,7 +7,8 @@
 # ids: give each mode its own series dir. The config is put back on every exit; after a hard kill the next start puts it back first (copy:
 # <config>.before-m3). Only the process started here is ever closed.
 # M3_WATCH=1 starts watch.ps1 beside each session: it closes the game when the PC is in trouble. M3_PAUSE=60: seconds between two sessions.
-# Exit: 0 all played, 1 not started, 2 two sessions without a new result, 3 the game was already running, 4 the watch stopped the series.
+# M3_BEFORE="bash wait-until-quiet.sh": a command before each session, for a PC that others use, too; when it fails the series ends.
+# Exit: 0 all played, 1 not started, 2 two sessions without a new result, 3 the game was already running, 4 the watch stopped the series, 5 M3_BEFORE failed.
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
 OUT=${1:?series dir}; LIST=${2:?list}; MODE=${3:-AstraMilitarum}; PER=${4:-10}; shift $(( $# < 4 ? $# : 4 ))
@@ -86,6 +87,7 @@ while :; do
   [ $idle -ge 2 ] && { say "two sessions without a new result; left: $(left | tr '\n' ' ')"; exit 2; }
   [ -f "$OUT/stop" ] && { say "stopped by the watch: $(tr -d '\r\n' < "$OUT/stop")"; exit 4; }
   [ $no -gt 0 ] && [ -n "${M3_PAUSE:-}" ] && sleep "$M3_PAUSE"
+  [ -z "${M3_BEFORE:-}" ] || bash -c "$M3_BEFORE" || { say "'$M3_BEFORE' failed; left: $(left | tr '\n' ' ')"; exit 5; }
   running && { say "the game is running, somebody plays; stopping, left: $(left | tr '\n' ' ')"; exit 3; }
   no=$((no + 1)); session $no "$n" || exit 1
   if [ "$(left | wc -l)" -lt "$n" ]; then idle=0; else idle=$((idle + 1)); fi
