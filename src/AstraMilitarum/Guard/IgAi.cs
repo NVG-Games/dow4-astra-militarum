@@ -90,8 +90,10 @@ namespace AstraMilitarum.Guard
         /// phase is built without limit (WantToBuild 03663550), and the AI does not see the battery's limit of 3.</summary>
         private static List<(string Id, int[] Counts)> AiForts()
         {
-            var l = new List<(string, int[])> { (Tarantula, new[] { 2, 2, 2, 3, 3, 4, 4 }) };   // the 1 to 3 starting ones count
-            if (BatteryReady) l.Add((BatteryBuilt, new[] { 0, 0, 0, 0, 1, 1, BatteryLimit }));
+            // the 1 to 3 starting ones count. Few: until a builder has reached the plot the AI buys nothing else, and with fighting on the way that took
+            // two and a half minutes and 2000 requisition (series e2)
+            var l = new List<(string, int[])> { (Tarantula, new[] { 1, 1, 1, 1, 1, 2, 2 }) };
+            if (BatteryReady) l.Add((BatteryBuilt, new[] { 0, 0, 0, 0, 0, 1, 1 }));
             return l;
         }
 
@@ -130,15 +132,15 @@ namespace AstraMilitarum.Guard
             Add(true, "comp_imp_t1_line", CompTier.Tier1, W(1f, 1f, 0.7f, 0.4f, 0.3f, 0.2f), (cad, 2, 1), (shock, 1, 2));
             Add(SwsReady, "comp_imp_t1_specialweapons", CompTier.Tier1, W(0f, 0.6f, 0.8f, 0.6f, 0.4f, 0.3f), (cad, 1, 1), (SpecialWeapons, 1, 1));
             Add(true, "comp_imp_t1_shock", CompTier.Tier1, W(0f, 0.5f, 0.3f, 0f, 0f, 0f), (shock, 2, 1));
-            Add(TiersReady, "comp_imp_t2_sentinels", CompTier.Tier2, W(0f, 0f, 1f, 1f, 0.7f, 0.5f), (Sentinel, 2, 1));
-            Add(TiersReady, "comp_imp_t2_linesupport", CompTier.Tier2, W(0f, 0f, 1f, 1f, 0.7f, 0.5f), (Sentinel, 1, 1), (cad, 2, 2));
-            Add(KasrkinReady, "comp_imp_t2_kasrkin", CompTier.Tier2, W(0f, 0f, 0f, 0.8f, 0.7f, 0.5f), (Kasrkin, 2, 1));
-            Add(CommandSquadReady, "comp_imp_t2_command", CompTier.Tier2, W(0f, 0f, 0.5f, 0.5f, 0.4f, 0.3f), (CommandSquad, 1, 1), (cad, 2, 2));
-            Add(SharpshootersReady, "comp_imp_t2_marksmen", CompTier.Tier2, W(0f, 0f, 0f, 0.4f, 0.4f, 0.3f), (Sharpshooters, 1, 1), (shock, 1, 2));
+            Add(TiersReady, "comp_imp_t2_sentinels", CompTier.Tier2, W(0f, 0f, 0.8f, 0.7f, 0.5f, 0.4f), (Sentinel, 2, 1));
+            Add(TiersReady, "comp_imp_t2_linesupport", CompTier.Tier2, W(0f, 0f, 1f, 0.8f, 0.5f, 0.4f), (Sentinel, 1, 1), (cad, 1, 2));
+            Add(KasrkinReady, "comp_imp_t2_kasrkin", CompTier.Tier2, W(0f, 0f, 0f, 1f, 0.9f, 0.7f), (Kasrkin, 2, 1));
+            Add(CommandSquadReady, "comp_imp_t2_command", CompTier.Tier2, W(0f, 0f, 0.2f, 0.2f, 0.2f, 0.2f), (CommandSquad, 1, 1), (cad, 1, 2));
+            Add(SharpshootersReady, "comp_imp_t2_marksmen", CompTier.Tier2, W(0f, 0f, 0f, 0.2f, 0.2f, 0.2f), (Sharpshooters, 1, 1), (shock, 1, 2));
             bool Has(string unit) => ArmourUnits.Contains(unit);
-            Add(Has(Chimera), "comp_imp_t2_chimera", CompTier.Tier2, W(0f, 0f, 1f, 1f, 0.7f, 0.4f), (Chimera, 1, 1), (cad, 2, 2));
-            Add(Has(Hellhound), "comp_imp_t2_hellhound", CompTier.Tier2, W(0f, 0f, 0f, 1f, 0.9f, 0.6f), (Hellhound, 1, 1), (shock, 1, 2));
-            Add(Has(LemanRuss), "comp_imp_t3_lemanruss", CompTier.Tier3, W(0f, 0f, 0f, 0f, 1f, 1f), (LemanRuss, 2, 1), (cad, 1, 2));
+            Add(Has(Chimera), "comp_imp_t2_chimera", CompTier.Tier2, W(0f, 0f, 1f, 1f, 0.7f, 0.4f), (Chimera, 1, 1), (cad, 1, 2));
+            Add(Has(Hellhound), "comp_imp_t2_hellhound", CompTier.Tier2, W(0f, 0f, 0f, 1.3f, 1.2f, 0.8f), (Hellhound, 1, 1), (shock, 1, 2));
+            Add(Has(LemanRuss), "comp_imp_t3_lemanruss", CompTier.Tier3, W(0f, 0f, 0f, 0f, 1.3f, 1.3f), (LemanRuss, 2, 1), (cad, 1, 2));
             Add(Has(LemanRuss) && Has(Basilisk), "comp_imp_t3_siege", CompTier.Tier3, W(0f, 0f, 0f, 0f, 0.4f, 0.6f), (Basilisk, 1, 1), (LemanRuss, 1, 1), (cad, 2, 2));
             Add(TiersReady, "comp_imp_t3_rogaldorn", CompTier.Tier3, W(0f, 0f, 0f, 0f, 1f, 1f), (RogalDorn, 1, 1), (cad, 1, 2));
             Add(TiersReady, "comp_imp_t3_armoured", CompTier.Tier3, W(0f, 0f, 0f, 0f, 0.7f, 1f), (RogalDorn, 1, 1), (Sentinel, 2, 2));

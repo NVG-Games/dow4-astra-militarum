@@ -816,7 +816,7 @@ namespace AstraMilitarum.Testing
             if (!Needs(_commissar, "the Lord Commissar (chosen and loaded)")) return;
             string model = IgContent.CommissarCloned ? IgContent.CommissarModel : IgContent.CommanderModel;
             Expect(members.Count == 1 && members[0] == model, $"Lord Commissar #{_heroUnit} model [{string.Join(", ", members)}] (expected {model})");
-            float hp = IgContent.CommissarCloned ? 1600f : 700f;
+            float hp = IgContent.CommissarCloned ? IgContent.CommissarHp : 700f;
             Expect(known && Math.Abs(health - hp) <= 1f && Near(armour, 5f), $"Lord Commissar #{_heroUnit}: max health {health}, armour {armour} (expected {hp}, 5)");
             if (IgContent.CommissarCloned)
                 Expect(weapons.Contains("wpn_spm_bladeguard_hvyboltpistol") && weapons.Contains(IgContent.WpnCommissarSword)

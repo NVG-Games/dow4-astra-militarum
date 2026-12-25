@@ -41,7 +41,7 @@ namespace AstraMilitarum.Guard
         /// (Rangers 3, Intercessors 8, a Dreadnought 17; 1 power counts as 3). The numbers of the prologue were about twice as high. So the Guard's
         /// computer player saw 34 points of its own against 16 of the Orks in an even fight, attacked, and lost 19 squads in 8 minutes (M4).
         /// </summary>
-        private const int HeroRating = 7, CadianRating = 3, ShockRating = 2, SwsRating = 4, KasrkinRating = 5, CommandRating = 4, SharpshooterRating = 4,
+        private const int HeroRating = 10, CadianRating = 3, ShockRating = 2, SwsRating = 4, KasrkinRating = 5, CommandRating = 4, SharpshooterRating = 4,
             SentinelRating = 8, DornRating = 20, TankCommanderRating = 22;
 
         internal static bool Injected { get; private set; }
@@ -83,6 +83,7 @@ namespace AstraMilitarum.Guard
             var veteran = Hero("unit_imp_veteran_default", Veteran);
             OwnHeroDescription(commander, "unit_imp_commander_default", Commander);   // M2.7; never throws
             OwnHeroDescription(veteran, "unit_imp_veteran_default", Veteran);
+            var heroModels = PrepareHeroModels(commander, veteran);   // M4; never throws
             // infantry and Commander wargear (M2.3): squad clones with their own weapon upgrades, the Commander's equipment
             // slot. Registered first, in its own isolation; a failure leaves the vanilla squads and no Commander wargear.
             WargearContent wargear = null;
@@ -298,6 +299,7 @@ namespace AstraMilitarum.Guard
             Register(conBarracks);
             Register(conTarantula);
             Register(enginseer);
+            RegisterHeroModels(heroModels);
             Register(commander);
             Register(veteran);
             Register(hq);

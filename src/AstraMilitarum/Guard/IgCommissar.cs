@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Text;
 using KingArt.BattleLib.Abilities;
+using KingArt.BattleLib.Combat;
 using KingArt.BattleLib.Data;
 using KingArt.Data;
 using F = KingArt.BattleLib.Config.Faction;
@@ -13,13 +14,16 @@ namespace AstraMilitarum.Guard
     /// <summary>
     /// Milestone M2.4 part C: the Lord Commissar, a third Guard hero (build 7087, research notes m24, final recipe section 5).
     /// One hero per match, as in vanilla: he is a third lobby choice and a third hero option at the HQ (the HQ shows only the
-    /// chosen hero). A clone of Commander Cassius with his own model clone (1600 HP, the Space Marine heavy bolt pistol and a
+    /// chosen hero). A clone of Commander Cassius with his own model clone (CommissarHp, the Space Marine heavy bolt pistol and a
     /// power sword clone of Cassius's melee weapon), Summary Execution (the Gorkanaut's buff-and-self-damage shell with the
     /// Chaplain's +40 % damage buff), Iron Will (the Terminator Captain's attach aura) and the hero stratagem Iron Discipline
     /// (IgStratagems). Prepared, validated, registered and published in its own isolation: a failure leaves the two M1 heroes.
     /// </summary>
     internal static partial class IgContent
     {
+        /// <summary>[P] M4: 1600 health and 1150 damage a minute before; heroes for his price have 2000 to 3500 and 2500 to 5000 (IgHeroes).</summary>
+        internal const int CommissarHp = 2200;
+        private const float CommissarSwordDamage = 2400f;
         internal const string Commissar = "unit_imp_commissar_skm", CommissarModel = "imp_commissar_skm", CommanderModel = "imp_commander_base",
             WpnCommissarSword = "wpn_imp_commissar_powersword_skm",
             AbiExecution = "abi_imp_commissar_execution_skm", UpgExecution = "upg_imp_commissar_execution_skm",
@@ -64,12 +68,12 @@ namespace AstraMilitarum.Guard
             {
                 // Cassius's own melee weapon (EnablingState -1 as every hero melee weapon: the SPM sergeant sword's 3 would
                 // deal no damage while charging) with the SPM power sword's numbers
-                var sword = WeaponClone("wpn_imp_commander_melee", WpnCommissarSword, 1150f, 3);   // [P] 1150 dpm, AP 3
-                // the vanilla "Float|OVERRIDE_KEY_Damage|300.0" would win over 1150 in skirmish; CopyFrom (032CA160) copies
+                var sword = WeaponClone("wpn_imp_commander_melee", WpnCommissarSword, CommissarSwordDamage, 4);   // [P] per minute
+                // the vanilla "Float|OVERRIDE_KEY_Damage|300.0" would win over ours in skirmish; CopyFrom (032CA160) copies
                 // this collection to the sim at Register and clears first
                 ClearOverride(sword._skirmishOverrides, "OVERRIDE_KEY_Damage", isFloat: true);
                 // Cassius's prefab, portrait and archetype; own HP, the SPM heavy bolt pistol (never edited) and the sword clone
-                var model = ModelClone(CommanderModel, CommissarModel, 1600, new Dictionary<string, WeaponSharedData>
+                var model = ModelClone(CommanderModel, CommissarModel, CommissarHp, new Dictionary<string, WeaponSharedData>
                 {
                     ["wpn_imp_commander_plasmagun"] = Get<WeaponSharedData>("wpn_spm_bladeguard_hvyboltpistol"),   // 350 dpm, AP 3
                     ["wpn_imp_commander_melee"] = sword,
@@ -122,6 +126,11 @@ namespace AstraMilitarum.Guard
 
             // the unit: armour, texts, card, slots
             u.SimulationData._armor = 5;                          // [P] ROSTER 1.5 (source 6)
+            // M4: Cassius fights as a marksman (50 m, no charge). The Commissar's pistol is a melee fighter's and stays silent in that style: he stood
+            // before Ork shootas until he fell and did no damage at all (plan m3's duels). Now he fights as its owners, the Bladeguard, do.
+            u.SimulationData.DefaultStyle = CombatStyle.Melee;
+            u.SimulationData.IsMeleeSpecialist = true;
+            u.SimulationData._rangedCombatRange = 35f;
             var ui = Find<UIEntityData>(u.UnitySystemData) ?? throw new InvalidOperationException(Commissar + " has no UIEntityData");
             OwnText(ui, Commissar);
             ui.LocaKeyRoleOverride = Commissar;                   // unit_imp_commissar_skm_role
@@ -152,7 +161,7 @@ namespace AstraMilitarum.Guard
             if (c.Cloned)
             {
                 var w = c.Sword;
-                Check(w.Damage == 1150f && w.ArmorPenetration == 3 && (int)w.EnablingState == -1 && ((int)w.Extensions & 0x40) == 0,
+                Check(w.Damage == CommissarSwordDamage && w.ArmorPenetration == 4 && (int)w.EnablingState == -1 && ((int)w.Extensions & 0x40) == 0,
                     $"{WpnCommissarSword}: {w.Damage}, AP {w.ArmorPenetration}, enabling state {(int)w.EnablingState}, extensions {(int)w.Extensions}");
                 var e = w._skirmishOverrides?._serializedOverrideEntries;
                 for (int i = 0; e != null && i < e.Length; i++)
@@ -162,7 +171,7 @@ namespace AstraMilitarum.Guard
                 var m = c.Model;
                 var weapons = ModelWeapons(m);
                 weapons.Sort(StringComparer.Ordinal);
-                Check(m.SimulationData._maxHealth == 1600 && string.Join(",", weapons) == $"wpn_imp_commander_plasmagun_abi,{WpnCommissarSword},wpn_spm_bladeguard_hvyboltpistol",
+                Check(m.SimulationData._maxHealth == CommissarHp && string.Join(",", weapons) == $"wpn_imp_commander_plasmagun_abi,{WpnCommissarSword},wpn_spm_bladeguard_hvyboltpistol",
                     $"{CommissarModel}: {m.SimulationData._maxHealth} HP, weapons [{string.Join(", ", weapons)}]");
                 Check(Find<WeaponData>(m.UnitySystemData, x => x.WeaponSharedData != null && x.WeaponSharedData.Pointer == c.Sword.Pointer) != null, CommissarModel + ": not the sword clone");
                 Check(m.ArmyPainterArchetypeConfig != null && m.ArmyPainterArchetypeConfig.Pointer == Get<ModelData>(CommanderModel).ArmyPainterArchetypeConfig?.Pointer,
@@ -298,12 +307,13 @@ namespace AstraMilitarum.Guard
             string model = u.Models != null && u.Models.Length == 1 ? u.Models[0]?.ModelDataIdentifier : null;
             Check(u.Faction == F.ImperialGuard && u.IsHeroUnit && u._armor == 5 && model == (c.Cloned ? CommissarModel : CommanderModel),
                 $"{Commissar}: faction {u.Faction}, hero {u.IsHeroUnit}, armour {u._armor}, model {model}");
+            Check(u.DefaultStyle == CombatStyle.Melee && u.IsMeleeSpecialist && u._rangedCombatRange == 35f, $"{Commissar}: style {u.DefaultStyle}, specialist {u.IsMeleeSpecialist}, range {u._rangedCombatRange}");
             if (c.Cloned)
             {
                 ModelSimulationData m = null;
-                Check(AbstractSimulationData<ModelSimulationData>.TryGetEntry(CommissarModel, out m) && m != null && m._maxHealth == 1600, $"{CommissarModel}: sim max health {m?._maxHealth}");
+                Check(AbstractSimulationData<ModelSimulationData>.TryGetEntry(CommissarModel, out m) && m != null && m._maxHealth == CommissarHp, $"{CommissarModel}: sim max health {m?._maxHealth}");
                 WeaponSharedSimulationData w = null;
-                Check(AbstractSimulationData<WeaponSharedSimulationData>.TryGetEntry(WpnCommissarSword, out w) && w != null && w._damage == 1150f && w._armorPenetration == 3,
+                Check(AbstractSimulationData<WeaponSharedSimulationData>.TryGetEntry(WpnCommissarSword, out w) && w != null && w._damage == CommissarSwordDamage && w._armorPenetration == 4,
                     $"{WpnCommissarSword}: sim damage {w?._damage}, AP {w?._armorPenetration}");
             }
             // the sim slots, in the SelfTestWargear text format
