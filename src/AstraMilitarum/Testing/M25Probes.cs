@@ -607,12 +607,14 @@ namespace AstraMilitarum.Testing
                     }, every: 1f, tries: 80),   // run 3: 16 s from the Aegis to the stop; + two 8 s stalls and the walk back
                     Do(PadReservist),
                     Retry(0f, PadDeploy, every: 1f, tries: PadDeployTries + 2),   // PadDeploy itself deploys at its PadDeployTries-th call
-                    Do(() => { _flights = Models.ModelSwap.Flights; ShotAt(PadAt, 0.45f, "the pick-up at the pad"); ShotAt(_deployAt, 0.45f, "the craft arrives"); }),
-                    After(3f, () => ShotAt(_deployAt, 0.45f, "the craft unloads")),
+                    Do(() => { _flights = Models.ModelSwap.Flights; ShotAt(PadAt, 0.45f, "the pick-up at the pad"); }),
+                    // the craft that brings them comes 25 to 29 s after the order, and the game only draws it where the camera looks
+                    After(18f, () => ShotAt(_deployAt, 0.9f, "the landing zone")),
                     Retry(1f, () =>
                     {
                         if (Battle.ReserveSystem.IsUnitInReserve(_shock)) return false;
                         Expect(true, $"Shock Troops #{_shock} left the reserve by air (t={_t:F0}s)");
+                        ShotAt(_deployAt, 0.9f, "the craft unloads");
                         return true;
                     }, every: 1f, tries: 40),
                     After(5f, () =>
