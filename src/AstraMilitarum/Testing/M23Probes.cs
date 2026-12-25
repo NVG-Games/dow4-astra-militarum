@@ -248,7 +248,7 @@ namespace AstraMilitarum.Testing
             Row(68f, "command points", Do(CpGrant), After(1.5f, CpGrantCheck)),
             Row(70f, "Artillery Barrage", Do(ArtillerySend), After(1.5f, ArtilleryCheck)),
             Row(72f, "Artillery Barrage again", Do(ArtilleryAgain), After(1.5f, ArtilleryAgainCheck)),
-            Row(74f, "Air Strike", Do(AirStrikeSend), After(1.5f, AirStrikeCheck)),
+            Row(74f, "Air Strike", Do(AirStrikeSend), After(1.5f, AirStrikeCheck), After(1f, () => ShotAt(_airAt, 0.7f, "the bombing run")), After(1.2f, () => ShotAt(_airAt, 0.7f, "the bombing run, later"))),
             Row(77f, "the hero's stratagem", Do(HeroStratSend), Retry(1.5f, HeroStratCheck), After(1.5f, HeroStratCheck2)),
             Row(81f, "Grav-chute Drop", Do(DropSend), After(4f, DropCheck)),
             Row(87f, "Field Fortification", Do(FortSend), After(3f, FortCheck)),

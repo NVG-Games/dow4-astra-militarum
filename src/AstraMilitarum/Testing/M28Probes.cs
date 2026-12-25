@@ -43,6 +43,8 @@ namespace AstraMilitarum.Testing
             internal float Since, HpAtFirst = -1f, Hp, FirstHit = -1f, MovedFrom;
             internal Vector2D? From;
             internal int Shots;
+            /// <summary>Time, health of the target and of the vehicle, whenever one of them changed.</summary>
+            internal readonly List<(float At, float Target, float Mine)> Curve = new List<(float, float, float)>();
         }
 
         /// <summary>A target of ours stands near the base: the raid cleanup must leave it alone.</summary>
@@ -67,6 +69,14 @@ namespace AstraMilitarum.Testing
                     return true;
                 }), After(1.5f, () => Expect(IgHud.ContextMenu != null, "IgHud stores the context menu for m28"))),
                 Row(3f, "V1 what is loaded", Do(LoadedModels)),
+                // the two Tarantulas every match starts with reach the range and would shoot at its targets
+                Row(0f, "V2 the range is clear", Sim(0f, () =>
+                {
+                    var guns = Structures(IgContent.Tarantula).Where(g => g.At.HasValue && Dist(g.At.Value, LaneStart) < 130f).Select(g => g.Id).ToList();
+                    foreach (int g in guns) Battle.Instance.RequestKillEntity(EntityType.Structure, g);
+                    Log.LogInfo($"[M27] Tarantulas taken out: [{Join(guns)}]");
+                    return true;
+                }), After(3f, () => { })),
             };
             foreach (var trial in new[]
                      {
@@ -191,8 +201,9 @@ namespace AstraMilitarum.Testing
         {
             if (x.Mine < 0) x.Mine = Newest(Units(x.Unit), x.MineBefore);
             if (x.Target < 0) x.Target = Newest(Units(RangeTarget, EnemySlot), x.TargetBefore);
-            float hp = Hp28(x.Target);
+            float hp = Hp28(x.Target), mine = Hp28(x.Mine);
             if (x.Mine < 0 || x.Target < 0 || hp < 0f) return _t - x.Since > 6f;
+            if (x.Curve.Count == 0 || Math.Abs(x.Curve[^1].Target - hp) > 0.5f || Math.Abs(x.Curve[^1].Mine - mine) > 0.5f) x.Curve.Add((_t - x.Since, hp, mine));
             if (x.HpAtFirst < 0f)
             {
                 x.HpAtFirst = hp;
@@ -205,7 +216,7 @@ namespace AstraMilitarum.Testing
                 x.Shots = 1;
                 ShotAt(Pos(x.Mine), 0.3f, x.What + " firing");
             }
-            return x.FirstHit >= 0f ? _t - x.FirstHit > 6f : _t - x.Since > x.Wait;
+            return x.FirstHit >= 0f ? _t - x.FirstHit > 8f : _t - x.Since > x.Wait;
         }
 
         private static bool TrialJudge(Trial x)
@@ -218,6 +229,7 @@ namespace AstraMilitarum.Testing
             float seconds = Math.Max(0.25f, _t - x.FirstHit), loss = x.HpAtFirst - Math.Max(0f, x.Hp);
             Expect(x.FirstHit >= 0f, $"{x.What} hits a target {x.Distance:F0} m away" +
                    (x.FirstHit >= 0f ? $": first hit {x.FirstHit - x.Since:F1} s after the spawn, then {loss:F0} health in {seconds:F1} s ({loss / seconds * 60f:F0} a minute) off {x.HpAtFirst:F0}" : $" within {x.Wait:F0} s (target #{x.Target}, health {x.Hp:F0})"));
+            Log.LogInfo($"[M27] {x.What}, seconds: target/own health: {string.Join("  ", x.Curve.Select(c => $"{c.At:F1}: {c.Target:F0}/{c.Mine:F0}"))}");
             if (UnitAt(x.Target) != null) Battle.Instance.RequestKillEntity(EntityType.Unit, x.Target);
             return true;
         }

@@ -39,8 +39,12 @@ namespace AstraMilitarum.Models
         [HarmonyPatch(typeof(VisualDeploy), nameof(VisualDeploy.SetupVisualPuppet))]
         internal static class NewFlight
         {
-            private static void Postfix(VisualDeploy __instance)
+            // the game calls it in every frame of a flight and returns at once when the craft is there
+            private static void Prefix(VisualDeploy __instance, out bool __state) => __state = __instance._model == null;
+
+            private static void Postfix(VisualDeploy __instance, bool __state)
             {
+                if (!__state) return;
                 try
                 {
                     string id = __instance._config?._identifier;
