@@ -6,7 +6,7 @@ Thresholds marked P are proposals until the control list has been played once.""
 import sys, csv, glob, os, re, statistics as st
 from array import array
 MIN = 960                                   # ticks per game minute
-LIMITS = {"bdg_imp_tarantula_s1": 8, "bdg_imp_ordnance_s1": 3, "bdg_imp_forwardcommand_s1": 0}   # highest count of any phase (recipe 2.3); the AI has no plot row for a Forward Command
+LIMITS = {"bdg_imp_tarantula_s1": 3, "bdg_imp_ordnance_s1": 1, "bdg_imp_forwardcommand_s1": 0}   # highest count of any phase (IgAi.AiForts) or, for the Tarantulas, of any start; the AI has no plot row for a Forward Command
 BUILD = {"bdg_imp_barracks_s1": 3, "bdg_imp_researchcenter_s1": 8, "bdg_imp_mechanizedcommand_s1": 12}   # latest first minute, Medium and up, when no stock slot can be compared   P
 STOCKBUILD = re.compile(r"bdg_(spm|ork|nec|adm)_(production\d|researchcenter)")   # the n-th of these is what the Guard's n-th building is measured against
 LATER = (1.5, 1.0)                          # Guard's n-th building: at most 1.5 x the stock median + 1 min   P
@@ -124,7 +124,6 @@ class Judge:
             s.share("BUILD", f"{b} at most {LATER[0]} x the stock AI's building no. {n + 1} + {LATER[1]:.0f} min (without one: minute {lim})",
                     ((lab(k), 0 <= f(s.uni.get(k, {}).get(b, {"first_tick": -1})["first_tick"]) <= late(d)) for k, v, d in s.slots(True) if f(v[-1]["tick"]) >= late(d)))
         top = lambda v, b: max(bag(r["structures"]).get(b, 0) + bag(r["structures"]).get(b + "*", 0) for r in v)
-        s.share("TURRET", "a Tarantula more than at the start", ((lab(k), top(v, "bdg_imp_tarantula_s1") > bag(v[0]["structures"]).get("bdg_imp_tarantula_s1", 0)) for k, v, d in s.slots(True, 10)))
         for b, lim in LIMITS.items(): s.share("CAP", f"{b} never above {lim}", ((lab(k), top(v, b) <= lim) for k, v, d in s.slots(True)), 1)
         s.share("BUILDER", "1 to 3 Enginseers in 9 of 10 samples after minute 2", ((lab(k), sum(1 <= f(r["builders"]) <= 3 for r in w) >= 0.9 * len(w)) for k, v, d in s.slots(True, 5) for w in [[r for r in v if f(r["tick"]) > 2 * MIN and f(r["hqs"]) > 0]] if w))
         made = lambda k, minute: {u for u, r in s.uni.get(k, {}).items() if f(r["produced"]) > 0 and 0 <= f(r["first_tick"]) <= minute * MIN}

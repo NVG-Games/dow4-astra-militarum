@@ -36,7 +36,13 @@ namespace AstraMilitarum.Guard
         internal static readonly List<string> Buildable = new List<string> { CadiansSource, ShockSource, Commander, Veteran, Enginseer };
 
         /// <summary>[P] The Chaplain and the Chief Librarian have 10.</summary>
-        private const int HeroRating = 10;
+        /// <summary>
+        /// What every skirmish AI thinks a Guard unit is worth (RatingForSkirmish), on the scale of the stock units: 30 to 50 requisition a point
+        /// (Rangers 3, Intercessors 8, a Dreadnought 17; 1 power counts as 3). The numbers of the prologue were about twice as high. So the Guard's
+        /// computer player saw 34 points of its own against 16 of the Orks in an even fight, attacked, and lost 19 squads in 8 minutes (M4).
+        /// </summary>
+        private const int HeroRating = 10, CadianRating = 3, ShockRating = 2, SwsRating = 4, KasrkinRating = 5, CommandRating = 4, SharpshooterRating = 4,
+            SentinelRating = 8, DornRating = 20, TankCommanderRating = 22;
 
         internal static bool Injected { get; private set; }
         /// <summary>VanillaUiPrint at the top of Inject (D16), compared in SelfTestNames.</summary>
@@ -77,6 +83,7 @@ namespace AstraMilitarum.Guard
             var veteran = Hero("unit_imp_veteran_default", Veteran);
             OwnHeroDescription(commander, "unit_imp_commander_default", Commander);   // M2.7; never throws
             OwnHeroDescription(veteran, "unit_imp_veteran_default", Veteran);
+            var heroModels = PrepareHeroModels(commander, veteran);   // M4; never throws
             // infantry and Commander wargear (M2.3): squad clones with their own weapon upgrades, the Commander's equipment
             // slot. Registered first, in its own isolation; a failure leaves the vanilla squads and no Commander wargear.
             WargearContent wargear = null;
@@ -116,6 +123,10 @@ namespace AstraMilitarum.Guard
             var forward = tiers != null ? TryPart("Forward Command", () => PrepareForward(tiers, wargear), "M2.5") : null;
             var pad = tiers != null ? TryPart("Valkyrie Landing Pad", () => PreparePad(tiers), "M2.5") : null;
             var mines = MineField ? TryPart("Mine Field", PrepareMines, "M2.5") : null;
+            // M4: every squad clone exists and nothing is registered yet
+            LinkCommanderPlasma(heroModels, wargear);
+            var refill = PrepareRefill(wargear?.Cadians, wargear?.Shock, sws?.Unit, kasrkin?.Unit, cmd?.Unit, snipers?.Unit);
+            SetPopulation(wargear?.Cadians, wargear?.Shock, sws?.Unit, kasrkin?.Unit, cmd?.Unit);
             // m25 run 1 fix: the Guard clones that may enter the pad get EntererData and ReservableData; without them every enter
             // order ends at once (Unit.CanEnterStructure, IgPad). Here every unit clone exists and nothing is registered; a
             // failure takes the pad out before the Enginseer lists it.
@@ -207,8 +218,10 @@ namespace AstraMilitarum.Guard
             StratContent strats = null;
             try { strats = PrepareStratagems(commander, veteran, commissar?.Unit, tiers); }
             catch (Exception e) { Plugin.Logger.LogError("Imperial Guard stratagems (M2.3) could not be prepared; the Guard has none: " + e); }
-            // Everything is built: the first Register. M2.5's T1 fortifications go first: they depend on nothing, and the Dome
-            // bunker's garrison points must still be removable from the unit clones (DropBunker) when it fails.
+            // Everything is built: the first Register. Two abilities of M4 that the squads and heroes name, then M2.5's T1 fortifications: they depend
+            // on nothing, and the Dome bunker's garrison points must still be removable from the unit clones (DropBunker) when it fails.
+            RegisterRefill(refill);
+            RegisterHeroPlasma(heroModels);
             if (bunker != null && !RegisterBunker(bunker)) { DropBunker(bunker, enginseer); bunker = null; }
             if (aegis != null && !RegisterAegis(aegis)) { DropConstruction(aegis.Con, enginseer, Aegis); aegis = null; }
             // the M2.3 wargear next: the barracks, the HQ and the Commander point at its clones while they are still
@@ -290,6 +303,7 @@ namespace AstraMilitarum.Guard
             Register(conBarracks);
             Register(conTarantula);
             Register(enginseer);
+            RegisterHeroModels(heroModels);
             Register(commander);
             Register(veteran);
             Register(hq);

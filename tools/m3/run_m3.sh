@@ -6,7 +6,9 @@
 # every session. Finished ids are skipped, so a broken series goes on with the same command. The lists "vanilla" and "vanilla2" have the same
 # ids: give each mode its own series dir. The config is put back on every exit; after a hard kill the next start puts it back first (copy:
 # <config>.before-m3). Only the process started here is ever closed.
-# Exit: 0 all played, 1 not started, 2 two sessions without a new result, 3 the game was already running.
+# M3_WATCH=1 starts watch.ps1 beside each session: it closes the game when the PC is in trouble. M3_PAUSE=60: seconds between two sessions.
+# M3_BEFORE="bash wait-until-quiet.sh": a command before each session, for a PC that others use, too; when it fails the series ends.
+# Exit: 0 all played, 1 not started, 2 two sessions without a new result, 3 the game was already running, 4 the watch stopped the series, 5 M3_BEFORE failed.
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
 OUT=${1:?series dir}; LIST=${2:?list}; MODE=${3:-AstraMilitarum}; PER=${4:-10}; shift $(( $# < 4 ? $# : 4 ))
@@ -48,7 +50,7 @@ session() {
   for kv in "Plan = m3" "M3List = matches.tsv" "M3SessionMatches = $PER" "QuitAfterScreenshots = true" "AutoStartScenario = " "ScreenshotDelays = " "${EXTRA[@]}"; do
     setkey Test "${kv%% = *}" "${kv#* = }"
   done
-  rm -rf "$B/m3" && cp -r "$OUT/m3" "$B/m3" && cp "$TSV" "$B/m3/matches.tsv" && : > "$B/m3/go" || return 1   # go: the runner plays only when this script started the game
+  rm -rf "$B/m3" && cp -r "$OUT/m3" "$B/m3" && cp "$TSV" "$B/m3/matches.tsv" && cp -r "$HERE/duels" "$B/m3/duels" && : > "$B/m3/go" || return 1   # go: the runner plays only when this script started the game
   [ -f "$B/LogOutput.log" ] && mv "$B/LogOutput.log" "$B/LogOutput.pre-m3.log"
   limit=$(( ((n < PER ? n : PER) * MATCHMIN + 10) * 60 ))
   say "session $no: $n left, at most $((limit / 60)) min"
@@ -57,7 +59,9 @@ session() {
   while :; do
     el=$(( $(date +%s) - start ))
     now=$(gamepid)
-    if [ -n "$now" ] && [ -z "$pid" ]; then pid=$now; say "game pid $pid"
+    if [ -n "$now" ] && [ -z "$pid" ]; then
+      pid=$now; say "game pid $pid"
+      [ -n "${M3_WATCH:-}" ] && powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$HERE/watch.ps1" -Id "$pid" -Out "$OUT" >/dev/null 2>&1 &
     elif [ -n "$now" ] && [ "$now" != "$pid" ]; then say "our game is gone and another one runs (pid $now); leaving that one alone"; break
     elif [ -n "$now" ]; then :
     elif [ -n "$pid" ]; then say "game closed after ${el}s"; break
@@ -72,7 +76,7 @@ session() {
   done
   sleep "$POLL"
   cp "$B/LogOutput.log" "$OUT/logs/$LIST.$MODE.$no.LogOutput.log" 2>/dev/null; cp "$PL" "$OUT/logs/$LIST.$MODE.$no.Player.log" 2>/dev/null
-  cp -r "$B/m3/." "$OUT/m3/" && rm -f "$OUT/m3/matches.tsv" "$OUT/m3/go"
+  cp -r "$B/m3/." "$OUT/m3/" && rm -rf "$OUT/m3/matches.tsv" "$OUT/m3/go" "$OUT/m3/duels"
   grep -h "\[M3\] FAILED\|\[Error *: *Astra" "$OUT/logs/$LIST.$MODE.$no.LogOutput.log" 2>/dev/null | cut -c1-220 | head -5
 }
 
@@ -81,6 +85,9 @@ while :; do
   n=$(left | wc -l)
   [ "$n" = 0 ] && { say "all played; $(ls "$OUT/logs" | grep -c LogOutput) sessions in $OUT/logs"; exit 0; }
   [ $idle -ge 2 ] && { say "two sessions without a new result; left: $(left | tr '\n' ' ')"; exit 2; }
+  [ -f "$OUT/stop" ] && { say "stopped by the watch: $(tr -d '\r\n' < "$OUT/stop")"; exit 4; }
+  [ $no -gt 0 ] && [ -n "${M3_PAUSE:-}" ] && sleep "$M3_PAUSE"
+  [ -z "${M3_BEFORE:-}" ] || bash -c "$M3_BEFORE" || { say "'$M3_BEFORE' failed; left: $(left | tr '\n' ' ')"; exit 5; }
   running && { say "the game is running, somebody plays; stopping, left: $(left | tr '\n' ' ')"; exit 3; }
   no=$((no + 1)); session $no "$n" || exit 1
   if [ "$(left | wc -l)" -lt "$n" ]; then idle=0; else idle=$((idle + 1)); fi

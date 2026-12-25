@@ -200,6 +200,7 @@ namespace AstraMilitarum.Guard
             cadians.SimulationData._buildTime = 12f;  // [P]
             var shock = UnitOption("bdg_imp_production1_s1", ShockSource);
             shock.SimulationData._buildTime = 15f;    // [P]
+            shock.SimulationData._buildCost = Costs((ResourceType.Requisition, ShockPrice));
             if (w != null)
             {
                 // still unregistered: a failed wargear registration points them back (DropWargear)
@@ -601,6 +602,8 @@ namespace AstraMilitarum.Guard
             if (BunkerReady || AegisReady || EmplacementReady) Part("M2.5 fortifications", SelfTestFort);
             if (ForwardReady) Part("Forward Command", SelfTestForward);
             if (PadReady) Part("Valkyrie Landing Pad", SelfTestPad);
+            if (RefillReady) Part("Reinforcement", SelfTestRefill);
+            if (HeroModelsReady) Part("Commander and Veteran", SelfTestHeroes);
             if (MinesReady) Part("Mine Field", SelfTestMines);
             Part("M2.6", SelfTestM26);   // each check in its own part; problems are listed, nothing is dropped
             if (TiersReady) Part("vehicles", SelfTestArmour);

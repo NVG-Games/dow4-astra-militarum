@@ -265,6 +265,8 @@ namespace AstraMilitarum
             var hero = Config.Bind("Test", "Hero", "",
                 "Guard hero picked in the lobby (unit_imp_commander_skm, unit_imp_veteran_skm or unit_imp_commissar_skm); empty = the " +
                 "lobby default (Commander), except plan m24, which picks unit_imp_commissar_skm when he loaded.");
+            var maxFps = Config.Bind("Test", "MaxFps", 0, "All plans but m3: frames a second at most (0 = your own setting; at least 20).");
+            var windowed = Config.Bind("Test", "Windowed", false, "All plans but m3: a window of 1600 x 900 for the session.");
             var probeEvery = Config.Bind("Test", "ProbeEverySeconds", 15f, "Plans m1 and m21 to m28: log the battle state this often.");
             var killAt = Config.Bind("Test", "KillEnemyAtSeconds", -1f, "Plans m1 and m21 to m24: destroy slot 2's structures this many seconds after loading (-1 = never). " +
                 "Ignored by m25 to m28 (it would end the match).");
@@ -282,6 +284,7 @@ namespace AstraMilitarum
             var m3Extra = Config.Bind("Test", "M3ExtraTicks", 0, "Plan m3: further simulation ticks per frame.");
             var m3Sample = Config.Bind("Test", "M3SampleTicks", 160, "Plan m3: one row per slot in samples.csv every N ticks (16 per second; 0 = none).");
             var m3Low = Config.Bind("Test", "M3LowGraphics", true, "Plan m3: a 960x540 window and the lowest Unity quality for this session.");
+            var m3Fps = Config.Bind("Test", "M3MaxFps", 0, "Plan m3 with M3LowGraphics: frames a second at most (0 = no limit). 60 keeps the graphics card cool; a speed above 3 needs more.");
             var m3Session = Config.Bind("Test", "M3SessionMatches", 10, "Plan m3: quit after this many matches; the run script starts the game again.");
             var m3NoTelemetry = Config.Bind("Test", "M3NoTelemetry", false, "Plan m3: do not send the game's match_result report for these test matches (only computer players take part).");
             if (plan.Value.Trim().ToLowerInvariant() == "m3")
@@ -294,6 +297,7 @@ namespace AstraMilitarum
                 Testing.M3Runner.ExtraTicks = m3Extra.Value;
                 Testing.M3Runner.SampleTicks = m3Sample.Value;
                 Testing.M3Runner.LowGraphics = m3Low.Value;
+                Testing.M3Runner.MaxFps = m3Fps.Value;
                 Testing.M3Runner.SessionMatches = Math.Max(1, m3Session.Value);
                 Testing.M3Runner.NoTelemetry = m3NoTelemetry.Value;
                 TestDriver.Install(harmony);
@@ -369,6 +373,8 @@ namespace AstraMilitarum
             else if (!string.IsNullOrWhiteSpace(focus.Value)) Log.LogWarning("[Test] CameraFocus needs X,Y or one X,Y pair per screenshot; ignored");
             TestDriver.ShotDelays = TestDriver.ParseList(shots.Value, "ScreenshotDelays", allowNan: false);
             TestDriver.ShotZooms = TestDriver.ParseList(zooms.Value, "ScreenshotZooms");
+            TestDriver.MaxFps = maxFps.Value > 0 ? Math.Max(20, maxFps.Value) : 0;
+            TestDriver.Windowed = windowed.Value;
             TestDriver.QuitAfterShots = quit.Value;
             TestDriver.WaitShotEvery = waitShots.Value;
             TestDriver.StartupGrace = grace.Value;

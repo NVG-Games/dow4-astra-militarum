@@ -1,0 +1,5 @@
+# no matches: the fights of tools/m3/duels, both slots without a player. M3_MATCH_MINUTES must cover the whole list (60 at speed 2)
+DIMP	N	5000	90	1=IG:h 2=ORK:h	duels=imp-ork
+DWEA	N	5003	90	1=IG:h 2=ORK:h	duels=imp-weapons
+DADM	N	5001	90	1=ADM:h 2=ORK:h	duels=adm-ork
+DSPM	N	5002	90	1=SPM:h 2=ORK:h	duels=spm-ork

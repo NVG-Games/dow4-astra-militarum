@@ -1,0 +1,9 @@
+# M4 small screen: twice against each stock faction, Hard, both sides; for a PC that must stay cool
+BORK0	H	3000	45	1=IG:3 2=ORK:3	
+BADM0	N	3010	45	1=IG:3 2=ADM:3	
+BNEC0	H	3020	45	1=IG:3 2=NEC:3	
+BSPM0	N	3030	45	1=IG:3 2=SPM:3	
+BORK1	N	3001	45	1=ORK:3 2=IG:3	
+BADM1	H	3011	45	1=ADM:3 2=IG:3	
+BNEC1	N	3021	45	1=NEC:3 2=IG:3	
+BSPM1	H	3031	45	1=SPM:3 2=IG:3	

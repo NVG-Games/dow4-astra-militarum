@@ -1,0 +1,23 @@
+# AdMech squads against Ork squads for about the same money (requisition + 3 x power). id, side a, side b
+ran.choppa	adm_skiranger_galvrifle*8	ork_choppaboy_choppa*5
+ran.shoota	adm_skiranger_galvrifle*8	ork_shootaboy_shoota*5
+ran.beast	adm_skiranger_galvrifle*8	ork_beastboy_choppa*4
+ran.dread	adm_skiranger_galvrifle*10	ork_deffdread_bigshoota*2
+ran.mega	adm_skiranger_galvrifle*9	ork_meganob_kustomshoota*2
+van.choppa	adm_skivanguard_radium*8	ork_choppaboy_choppa*5
+van.shoota	adm_skivanguard_radium*8	ork_shootaboy_shoota*5
+van.dread	adm_skivanguard_radium*10	ork_deffdread_bigshoota*2
+breach.choppa	adm_katabreach_hvyarcrifle*3	ork_choppaboy_choppa*4
+breach.dread	adm_katabreach_hvyarcrifle*4	ork_deffdread_bigshoota*2
+breach.mega	adm_katabreach_hvyarcrifle*4	ork_meganob_kustomshoota*2
+sic.choppa	adm_sicarian_blades*2	ork_choppaboy_choppa*5
+sic.shoota	adm_sicarian_blades*2	ork_shootaboy_shoota*5
+sic.mega	adm_sicarian_blades*2	ork_meganob_kustomshoota*2
+pri.choppa	adm_electropriest_gauntlets*3	ork_choppaboy_choppa*6
+iron.choppa	adm_ironstrider_cognisauto*2	ork_choppaboy_choppa*6
+iron.shoota	adm_ironstrider_cognisauto*2	ork_shootaboy_shoota*6
+iron.dread	adm_ironstrider_cognisauto*2	ork_deffdread_bigshoota*2
+kast.choppa	adm_kastelan_incencomb*2	ork_choppaboy_choppa*7
+kast.dread	adm_kastelan_incencomb*2	ork_deffdread_bigshoota*2
+skor.choppa	adm_skorpius_ferrumitecannon*1	ork_choppaboy_choppa*6
+skor.dread	adm_skorpius_ferrumitecannon*1	ork_deffdread_bigshoota*2
