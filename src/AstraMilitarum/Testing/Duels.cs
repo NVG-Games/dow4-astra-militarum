@@ -161,7 +161,7 @@ namespace AstraMilitarum.Testing
         {
             _match = match;
             _file = Path.Combine(dir, "duels.csv");
-            _prices = UnitTable.Prices();
+            _prices = Guard.IgAiPurchase.Prices();
             Todo.Clear();
             _missed = 0;
             var done = new HashSet<string>(StringComparer.Ordinal);

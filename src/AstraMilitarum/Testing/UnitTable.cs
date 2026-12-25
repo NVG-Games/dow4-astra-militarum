@@ -19,7 +19,7 @@ namespace AstraMilitarum.Testing
         internal static int Write(string path)
         {
             if (File.Exists(path)) return -1;
-            var prices = Prices();
+            var prices = Guard.IgAiPurchase.Prices();
             var rows = new List<string>();
             foreach (var (id, price) in prices.OrderBy(p => p.Key, StringComparer.Ordinal))
             {
@@ -70,29 +70,6 @@ namespace AstraMilitarum.Testing
                 string text = $"{id} dmg {N(s.Damage)}{(s.DamagePerMinute ? "/min" : "/shot")} ap {s.ArmorPenetration} range {N(s.MaxRange)}";
                 into[text] = (into.TryGetValue(text, out int k) ? k : 0) + n;
             }
-        }
-
-        /// <summary>What a unit costs where it is built; the cheapest offer. Skirmish overrides count.</summary>
-        internal static Dictionary<string, (float Req, float Pow, float Seconds)> Prices()
-        {
-            var r = new Dictionary<string, (float, float, float)>(StringComparer.Ordinal);
-            foreach (var pair in AbstractScriptableData<StructureData>.DataByName)
-            {
-                var list = pair.Value?.UnitySystemData?._list;
-                for (int i = 0; list != null && i < list.Count; i++)
-                {
-                    var o = list[i]?.TryCast<UnitBuildOptionData>();
-                    string id = o?.Unit?.Identifier;
-                    var cost = o?.SimulationData?.BuildCost;
-                    if (id == null || cost == null) continue;
-                    float req = 0f, pow = 0f;
-                    for (int k = 0; k < cost.Length; k++)
-                        if (cost[k].TypeOfResource == ResourceType.Requisition) req += cost[k].Amount;
-                        else if (cost[k].TypeOfResource == ResourceType.Power) pow += cost[k].Amount;
-                    if (!r.TryGetValue(id, out var was) || req + 3f * pow < was.Item1 + 3f * was.Item2) r[id] = (req, pow, o.SimulationData.BuildTime);
-                }
-            }
-            return r;
         }
 
         private static string N(float v) => v.ToString("0.##", CultureInfo.InvariantCulture);
