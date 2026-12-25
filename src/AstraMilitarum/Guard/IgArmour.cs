@@ -362,7 +362,7 @@ namespace AstraMilitarum.Guard
                 {
                     if (type == nameof(UnitData))
                     {
-                        string model = id == Kasrkin ? "kasrkin" : id == Commissar ? "commissar" : Array.Find(ArmourSpecs, s => s.Unit == id)?.Model;
+                        string model = id == Kasrkin ? "kasrkin" : id == Sharpshooters ? "sharpshooter" : id == Commissar ? "commissar" : Array.Find(ArmourSpecs, s => s.Unit == id)?.Model;
                         if (model != null) Dress(Find<UIEntityData>(Get<UnitData>(id).UnitySystemData), model, building: false);
                     }
                     else if (type == nameof(StructureData))

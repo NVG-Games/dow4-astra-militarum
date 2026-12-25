@@ -11,8 +11,10 @@ using KingArt.BattleLib.Control.Commands;
 using KingArt.BattleLib.Entities;
 using KingArt.BattleLib.Factions;
 using KingArt.BattleLib.Messages.Public;
+using KingArt.BattleLib.Public.Upgrades;
 using KingArt.BattleLib.Resources;
 using KingArt.BattleLib.Systems;
+using KingArt.BattleLib.Upgrades;
 using KingArt.UI.DataBindingItems.InGameHud;
 using Vectrics;
 using AstraMilitarum.Guard;
@@ -50,7 +52,7 @@ namespace AstraMilitarum.Testing
         {
             ReadMatch();
             _look = !IgContent.GuardColours ? Look.Off : Look.Guard;
-            _endAt = 480f;
+            _endAt = 540f;
             var rows = new List<Seq>
             {
                 Row(2f, "R0 the Enginseer and the HUD", Sim(0f, () =>
@@ -88,11 +90,14 @@ namespace AstraMilitarum.Testing
             }
             rows.AddRange(new[]
             {
-                Row(0f, "V3 Kasrkin and the Lord Commissar", Do(() =>
+                Row(0f, "V3 Kasrkin, Sharpshooters and the Lord Commissar", Do(() =>
                 {
                     Spawn28(IgContent.Kasrkin, _slot, LaneStart, East);
                     Spawn28(IgContent.Commissar, _slot, new Vector2D(LaneStart.X + 12f, LaneStart.Y), East);
-                }), Sim(3f, InfantryLooks, every: 1f, tries: 8)),
+                    if (IgContent.SharpshootersReady) Spawn28(IgContent.Sharpshooters, _slot, new Vector2D(LaneStart.X + 20f, LaneStart.Y), East);
+                    Cheats.AddResource(ResourceType.Requisition, 500f);
+                    Cheats.AddResource(ResourceType.Power, 100f);
+                }), Sim(3f, InfantryLooks, every: 1f, tries: 8), Sim(1f, () => Arm("meltagun")), Sim(1f, () => Arm("plasmagun")), Sim(20f, GunnerLooks, every: 2f, tries: 15)),
                 Row(0f, "V4 the buildings", Sim(0f, PlaceShowcase), Sim(2f, ShowcaseStands, every: 1f, tries: 40), After(3f, BuildingLooks), Sim(0f, Pictures)),
                 Row(0f, "V5 the Mechanized Command's panel", Sim(0f, () => Open(IgContent.MechCommand)),
                     Sim(1.5f, () => Panel(IgContent.MechCommand, IgContent.Sentinel, IgContent.Chimera, IgContent.Hellhound), every: 1f, tries: 6)),
@@ -242,12 +247,49 @@ namespace AstraMilitarum.Testing
             if (kasrkin < 0) return false;
             Expect(Dressed28(IgContent.MdlKasrkin) && Dressed28(IgContent.MdlKasrkinSgt), $"Kasrkin #{kasrkin} wear their own model");
             ShotAt(Pos(kasrkin), 0.1f, "Kasrkin");
+            int marksmen = FirstUnit(IgContent.Sharpshooters);
+            if (Needs(marksmen >= 0, "the Sharpshooters' look"))
+            {
+                Expect(Dressed28(IgContent.MdlSharpshooter), $"the Sharpshooters #{marksmen} wear their own model");
+                ShotAt(Pos(marksmen), 0.05f, "Sharpshooters");
+            }
             if (commissar < 0) ExpectI(false, "the Lord Commissar shows after a debug spawn");
             else
             {
                 Expect(Dressed28(IgContent.CommissarModel), $"the Lord Commissar #{commissar} wears his own model");
                 ShotAt(Pos(commissar), 0.05f, "Lord Commissar");
             }
+            return true;
+        }
+
+        /// <summary>Starts a special weapon for the Kasrkin in their first free slot.</summary>
+        private static bool Arm(string weapon)
+        {
+            int squad = FirstUnit(IgContent.Kasrkin);
+            var slot = (BattleSlotId)_slot;
+            UpgradeOptionId option = UpgradeOptionId.Invalid;
+            if (!Needs(squad >= 0 && IgContent.KasrkinSlots, $"a {weapon} for the Kasrkin")) return true;
+            if (!Battle.UpgradeSystem.TryGetUpgradeOptionId(slot, IgContent.WeaponUpgrade(weapon), out option)) { Expect(false, $"slot {_slot} offers {IgContent.WeaponUpgrade(weapon)}"); return true; }
+            var slots = new Il2CppSystem.Collections.Generic.List<EntityUpgradeSlot>();
+            Battle.UpgradeSystem.GetUpgradeSlotsFill(squad, slots);
+            for (int i = 0; i < slots.Count; i++)
+            {
+                if (slots[i]?.UpgradeOptions == null || !slots[i].UpgradeOptions.Contains(option) || slots[i].SlotState != UpgradeSlotState.Free) continue;   // an enum list: generic Contains is fine
+                Battle.Instance.RequestStartUpgrade(squad, slot, option, slots[i].Id);
+                Log.LogInfo($"[M27] {weapon} started on the Kasrkin #{squad}");
+                return true;
+            }
+            Expect(false, $"the Kasrkin #{squad} have a free slot for a {weapon}");
+            return true;
+        }
+
+        private static bool GunnerLooks()
+        {
+            int squad = FirstUnit(IgContent.Kasrkin);
+            if (squad < 0 || !IgContent.KasrkinSlots) return true;   // Arm has said so
+            if (!IgContent.KasrkinWeapons.All(w => Dressed28(IgContent.KasrkinCarrierId(w)))) return false;
+            Expect(true, $"the Kasrkin #{squad} with special weapons wear their own models");
+            ShotAt(Pos(squad), 0.05f, "Kasrkin with a meltagun and a plasma gun");
             return true;
         }
 
