@@ -51,6 +51,8 @@ write("modes", [("T1", "H4", 601, 60, "1=IG:2 2=ORK:2 3=ADM:2 4=IG:2", ""), ("T2
 write("human", [("U1", "H", 701, 40, "1=IG:h 2=IG:3", "end=screen")], "an idle human Guard against a Guard AI: who is who, and whose research is free")
 write("m4", [(f"M{o}{i}", m, 1000 + 100 * k + i, 60, duel("IG:3", f"{o}:3", s), "") for k, o in enumerate(STOCK) for i, (m, s) in enumerate(even(10))],
       "M4 screen: Guard against each stock faction, Hard")
+write("m4small", [(f"B{o}{i}", MAPS[(k + i) % 2], 3000 + 10 * k + i, 45, duel("IG:3", f"{o}:3", i == 1), "") for i in range(2) for k, o in enumerate(STOCK)],
+      "M4 small screen: twice against each stock faction, Hard, both sides; for a PC that must stay cool")
 write("m4more", [(f"M{o}{i}", m, 1000 + 100 * k + i, 60, duel("IG:3", f"{o}:3", s), "") for k, o in enumerate(STOCK) for i, (m, s) in list(enumerate(even(30)))[10:]],
       "M4 confirmation: 20 more per pairing")
 write("m4ref", [(f"R{a}{b}{i}", m, 2000 + 100 * k + i, 60, duel(f"{a}:3", f"{b}:3", s), "") for k, (a, b) in

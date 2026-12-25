@@ -6,7 +6,8 @@
 # every session. Finished ids are skipped, so a broken series goes on with the same command. The lists "vanilla" and "vanilla2" have the same
 # ids: give each mode its own series dir. The config is put back on every exit; after a hard kill the next start puts it back first (copy:
 # <config>.before-m3). Only the process started here is ever closed.
-# Exit: 0 all played, 1 not started, 2 two sessions without a new result, 3 the game was already running.
+# M3_WATCH=1 starts watch.ps1 beside each session: it closes the game when the PC is in trouble. M3_PAUSE=60: seconds between two sessions.
+# Exit: 0 all played, 1 not started, 2 two sessions without a new result, 3 the game was already running, 4 the watch stopped the series.
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
 OUT=${1:?series dir}; LIST=${2:?list}; MODE=${3:-AstraMilitarum}; PER=${4:-10}; shift $(( $# < 4 ? $# : 4 ))
@@ -57,7 +58,9 @@ session() {
   while :; do
     el=$(( $(date +%s) - start ))
     now=$(gamepid)
-    if [ -n "$now" ] && [ -z "$pid" ]; then pid=$now; say "game pid $pid"
+    if [ -n "$now" ] && [ -z "$pid" ]; then
+      pid=$now; say "game pid $pid"
+      [ -n "${M3_WATCH:-}" ] && powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$HERE/watch.ps1" -Id "$pid" -Out "$OUT" >/dev/null 2>&1 &
     elif [ -n "$now" ] && [ "$now" != "$pid" ]; then say "our game is gone and another one runs (pid $now); leaving that one alone"; break
     elif [ -n "$now" ]; then :
     elif [ -n "$pid" ]; then say "game closed after ${el}s"; break
@@ -81,6 +84,8 @@ while :; do
   n=$(left | wc -l)
   [ "$n" = 0 ] && { say "all played; $(ls "$OUT/logs" | grep -c LogOutput) sessions in $OUT/logs"; exit 0; }
   [ $idle -ge 2 ] && { say "two sessions without a new result; left: $(left | tr '\n' ' ')"; exit 2; }
+  [ -f "$OUT/stop" ] && { say "stopped by the watch: $(tr -d '\r\n' < "$OUT/stop")"; exit 4; }
+  [ $no -gt 0 ] && [ -n "${M3_PAUSE:-}" ] && sleep "$M3_PAUSE"
   running && { say "the game is running, somebody plays; stopping, left: $(left | tr '\n' ' ')"; exit 3; }
   no=$((no + 1)); session $no "$n" || exit 1
   if [ "$(left | wc -l)" -lt "$n" ]; then idle=0; else idle=$((idle + 1)); fi

@@ -274,6 +274,7 @@ namespace AstraMilitarum
             var m3Extra = Config.Bind("Test", "M3ExtraTicks", 0, "Plan m3: further simulation ticks per frame.");
             var m3Sample = Config.Bind("Test", "M3SampleTicks", 160, "Plan m3: one row per slot in samples.csv every N ticks (16 per second; 0 = none).");
             var m3Low = Config.Bind("Test", "M3LowGraphics", true, "Plan m3: a 960x540 window and the lowest Unity quality for this session.");
+            var m3Fps = Config.Bind("Test", "M3MaxFps", 0, "Plan m3 with M3LowGraphics: frames a second at most (0 = no limit). 60 keeps the graphics card cool; a speed above 3 needs more.");
             var m3Session = Config.Bind("Test", "M3SessionMatches", 10, "Plan m3: quit after this many matches; the run script starts the game again.");
             var m3NoTelemetry = Config.Bind("Test", "M3NoTelemetry", false, "Plan m3: do not send the game's match_result report for these test matches (only computer players take part).");
             if (plan.Value.Trim().ToLowerInvariant() == "m3")
@@ -286,6 +287,7 @@ namespace AstraMilitarum
                 Testing.M3Runner.ExtraTicks = m3Extra.Value;
                 Testing.M3Runner.SampleTicks = m3Sample.Value;
                 Testing.M3Runner.LowGraphics = m3Low.Value;
+                Testing.M3Runner.MaxFps = m3Fps.Value;
                 Testing.M3Runner.SessionMatches = Math.Max(1, m3Session.Value);
                 Testing.M3Runner.NoTelemetry = m3NoTelemetry.Value;
                 TestDriver.Install(harmony);

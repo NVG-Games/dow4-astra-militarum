@@ -43,6 +43,7 @@ namespace AstraMilitarum.Testing
         internal static int ExtraTicks;          // further ticks per frame (Game.Update calls); 0 = none
         internal static int SampleTicks = 160;   // 10 s of game time
         internal static bool LowGraphics = true;
+        internal static int MaxFps;              // with LowGraphics; 0 = no limit. At least 16 x Speed, or the simulation falls behind
         internal static int SessionMatches = 10; // then the game quits; the run script starts it again until the list is done
         internal static bool NoTelemetry;        // owner's decision (default off): the game's match_result event is not sent for these matches
 
@@ -430,7 +431,10 @@ namespace AstraMilitarum.Testing
                 for (int i = 0; i < table.Length; i++) if (Math.Abs(table[i] - speed) < Math.Abs(table[best] - speed)) best = i;
             }
             if (tsm.CurrentTimeIndex != best || Math.Abs(Time.timeScale - table[best]) > 0.001f) tsm.SetTimeIndex(best);
-            if (LowGraphics) { QualitySettings.vSyncCount = 0; Application.targetFrameRate = -1; }
+            if (!LowGraphics) return;
+            QualitySettings.vSyncCount = 0;
+            Application.targetFrameRate = MaxFps > 0 ? Math.Max(MaxFps, (int)Math.Ceiling(17f * table[best])) : -1;
+            AudioListener.volume = 0f;   // hours of battle noise; the game sets its own volume at the next start
         }
 
         /// <summary>For this session only: the game applies its own settings again at the next start.</summary>
@@ -774,9 +778,10 @@ namespace AstraMilitarum.Testing
                     foreach (var id in seen.OrderBy(x => x, StringComparer.Ordinal))
                     {
                         int first = r.First.TryGetValue(p.Slot + "|" + id, out int f) ? f : -1;
-                        sb.Append($"{Id(r)},{p.Slot},{Short(p.Faction)},{id},{N(st.GetStatistic(StatisticType.EntityProduced, (BattleSlotId)p.Slot, id))},{N(st.GetStatistic(StatisticType.EntityLost, (BattleSlotId)p.Slot, id))},{first}\n");
+                        sb.Append($"{Id(r)},{p.Slot},{Short(p.Faction)},{id},{N(st.GetStatistic(StatisticType.EntityProduced, (BattleSlotId)p.Slot, id))},{N(st.GetStatistic(StatisticType.EntityLost, (BattleSlotId)p.Slot, id))},"
+                                  + $"{N(st.GetStatistic(StatisticType.EntityKilled, (BattleSlotId)p.Slot, id))},{N(st.GetStatistic(StatisticType.DamageDealt, (BattleSlotId)p.Slot, id))},{first}\n");
                     }
-                    Append("units.csv", "id,slot,faction,identifier,produced,lost,first_tick\n", sb.ToString());
+                    Append("units.csv", "id,slot,faction,identifier,produced,lost,killed,damage,first_tick\n", sb.ToString());
                 }
                 long mem = System.Diagnostics.Process.GetCurrentProcess().PrivateMemorySize64 >> 20;
                 uint sum = r.Sums.Count > 0 ? r.Sums[r.Sums.Count - 1] : 0;
