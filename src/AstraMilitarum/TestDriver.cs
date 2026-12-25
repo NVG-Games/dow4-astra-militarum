@@ -31,12 +31,6 @@ namespace AstraMilitarum
         /// <summary>Optional camera target per screenshot: X0,Y0,X1,Y1,... (nan,nan = keep), set 1.5 s before each one.</summary>
         internal static float[] ShotFocus = Array.Empty<float>();
         internal static bool QuitAfterShots;
-        /// <summary>[Test] MaxFps: frames a second at most, to spare the PC; 0 = the player's own setting. The simulation needs 16.</summary>
-        internal static int MaxFps;
-        /// <summary>[Test] Windowed: 1600 x 900 instead of the player's own size, so that a long run leaves the screen to him.</summary>
-        internal static bool Windowed;
-        private static float _nextFpsCheck, _nextSizeCheck;
-        private static (int Width, int Height, FullScreenMode Mode)? _ownSize;
 
         /// <summary>"m1": open the skirmish setup screen of <see cref="Scenario"/>, pick the Imperial Guard, press Start,
         /// log the battle state every <see cref="ProbeEvery"/> s, queue Cadians and the Guard commander at the HQ after
@@ -193,9 +187,11 @@ namespace AstraMilitarum
                     Plugin.Logger.LogWarning($"Test driver: EventSystem.Update did not run for 5 s; running '{_uiActionName}' from ExecuteTasks");
                     RunUiAction();
                 }
+                if (Plan == "m3" && !Testing.M3Runner.On) return;
+                Testing.SmallWindow.Keep(now);   // before the start-up grace and after the plan's end, too: it also closes the game
                 if (Plan == "m3")
                 {
-                    if (Testing.M3Runner.On && now >= StartupGrace) Testing.M3Runner.Frame(now);   // its own poll; every frame because of ExtraTicks
+                    if (now >= StartupGrace) Testing.M3Runner.Frame(now);   // its own poll; every frame because of ExtraTicks
                     return;
                 }
                 if (_phase == Phase.Done || now < _nextPoll) return;
@@ -231,7 +227,7 @@ namespace AstraMilitarum
             var battle = KingArt.BattleLib.Battle.Instance;
             if (!(M1 || Observer27) || !QuitAfterShots || (battle != null && battle.Pointer != _battle)) return;
             Plugin.Logger.LogInfo("Test driver: quitting after the stop");
-            Quit();
+            Testing.SmallWindow.Quit();
         }
 
         /// <summary>Queues an action that stands in for a click; it runs in the next EventSystem.Update. A throwing action
@@ -282,29 +278,10 @@ namespace AstraMilitarum
             if (Plan == "m27" || Plan == "m28" || Observer27) Testing.M27Test.Abort(why);
         }
 
-        /// <summary>Unity keeps the last window for the next start: the player's own goes back first.</summary>
-        private static void Quit()
-        {
-            if (_ownSize is { } own) Screen.SetResolution(own.Width, own.Height, own.Mode);
-            Application.Quit();
-        }
-
         private static void Step(float now)
         {
             // resolving a service builds it on demand; doing that before the game has built its own can hang startup
             if (now < StartupGrace) { Status($"startup grace until t={StartupGrace:F0}s"); return; }
-            if (MaxFps > 0 && now >= _nextFpsCheck)   // the game sets its own again when it applies the player's settings
-            {
-                _nextFpsCheck = now + 2f;
-                if (QualitySettings.vSyncCount != 0) QualitySettings.vSyncCount = 0;
-                if (Application.targetFrameRate != MaxFps) Application.targetFrameRate = MaxFps;
-            }
-            if (Windowed && (Screen.width != 1600 || Screen.fullScreenMode != FullScreenMode.Windowed) && now >= _nextSizeCheck)
-            {
-                _nextSizeCheck = now + 2f;
-                _ownSize ??= (Screen.width, Screen.height, Screen.fullScreenMode);
-                Screen.SetResolution(1600, 900, FullScreenMode.Windowed);
-            }
             var lm = Service<KingArt.Application.ILoadingManager>();
             if (lm == null) { Status("no ILoadingManager yet"); return; }
             switch (_phase)
@@ -439,7 +416,7 @@ namespace AstraMilitarum
                         if ((M1 || Observer27) && QuitAfterShots && battle == null)   // never in another battle
                         {
                             Plugin.Logger.LogInfo("Test driver: quitting after the stop");
-                            Quit();
+                            Testing.SmallWindow.Quit();
                         }
                         return;
                     }
@@ -564,7 +541,7 @@ namespace AstraMilitarum
                         {
                             Plugin.Logger.LogInfo("Test driver: quitting after the screenshots");
                             _phase = Phase.Done;
-                            Quit();
+                            Testing.SmallWindow.Quit();
                         }
                     }
                     return;

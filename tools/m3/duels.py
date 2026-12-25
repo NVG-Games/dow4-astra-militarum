@@ -22,7 +22,7 @@ for p in sys.argv[1:]:
             break
 by = collections.defaultdict(list)
 for r in rows:
-    by[r["duel"].split(".")[1]].append(r)
+    by[r["duel"].partition(".")[2] or r["b"].split("*")[0]].append(r)   # "kasr.dread": Kasrkin against Deff Dreads
 units = collections.defaultdict(lambda: collections.defaultdict(list))
 mean = lambda v: math.exp(sum(math.log(x) for x in v) / len(v))
 for foe, l in by.items():
