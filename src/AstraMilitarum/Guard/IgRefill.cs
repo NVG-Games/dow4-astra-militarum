@@ -14,7 +14,7 @@ namespace AstraMilitarum.Guard
     /// every 3 s, at half his price as with the Orks and the AdMech (abi_ork_ and abi_adm_general_unit_reinforcement; the common one takes 80 %).
     /// A unit has the abilities its command grid names (UIEntityData.GridElementsNew -> UIEntitySimulationData.CommandGridElements), so the copy
     /// goes into that order of each squad. The tag, the AI hint, icon and texts stay the vanilla ability's: the HUD, automatic reinforcement and
-    /// the skirmish AI find it as before.
+    /// the skirmish AI find it as before. The population the squads take is here, too.
     /// </summary>
     internal static partial class IgContent
     {
@@ -88,9 +88,40 @@ namespace AstraMilitarum.Guard
             }
         }
 
+        /// <summary>Population of the Guard's infantry [P]. In a skirmish every other faction's squad takes 5 of the 200 (their data override the campaign's
+        /// 1 or 2); the Guard's have no such override and kept 2, so a long match allowed a hundred squads of twenty men, without upkeep.</summary>
+        private static readonly (string Id, int Amount)[] SquadPopulation = { (CadiansSkm, 4), (ShockSkm, 2), (SpecialWeapons, 3), (Kasrkin, 4), (CommandSquad, 3) };
+
+        /// <summary>While every clone is unregistered. A squad that fails keeps the vanilla 2; never throws.</summary>
+        private static void SetPopulation(params UnitData[] clones)
+        {
+            foreach (var u in clones)
+            {
+                if (u == null) continue;
+                try
+                {
+                    int amount = Array.Find(SquadPopulation, x => x.Id == u.Identifier).Amount;
+                    string src = Array.Find(PadEnterers, x => x.Id == u.Identifier).Source;
+                    Check(amount > 0 && src != null, "not in the list");
+                    PopulationCostOptionData pop = Find<PopulationCostOptionData>(u.UnitySystemData), theirs = Find<PopulationCostOptionData>(Get<UnitData>(src).UnitySystemData);
+                    Check(pop?.SimulationData != null, "no population cost");
+                    CheckOwn(u.Identifier, (pop, theirs, "population cost"), (pop.SimulationData, theirs?.SimulationData, "population simulation data"));
+                    pop.SimulationData._amount = amount;
+                }
+                catch (Exception e) { Plugin.Logger.LogError($"{u.Identifier} keeps the vanilla population cost (M4): {e.Message}"); }
+            }
+        }
+
         /// <summary>The registered squads name the ability in the simulation, too (part of SelfTest).</summary>
         private static void SelfTestRefill(List<string> problems)
         {
+            foreach (var (id, amount) in SquadPopulation)
+            {
+                UnitData u = null;
+                if (!AbstractScriptableData<UnitData>.TryGetData(id, out u) || u == null) continue;   // that squad is out
+                int has = Find<PopulationCostOptionData>(u.UnitySystemData)?.SimulationData?._amount ?? -1;
+                if (has != amount) problems.Add($"{id}: population {has}, expected {amount}");
+            }
             foreach (string id in RefillUnits)
             {
                 UnitSimulationData u = null;

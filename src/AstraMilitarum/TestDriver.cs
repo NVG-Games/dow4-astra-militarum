@@ -31,6 +31,9 @@ namespace AstraMilitarum
         /// <summary>Optional camera target per screenshot: X0,Y0,X1,Y1,... (nan,nan = keep), set 1.5 s before each one.</summary>
         internal static float[] ShotFocus = Array.Empty<float>();
         internal static bool QuitAfterShots;
+        /// <summary>[Test] MaxFps: frames a second at most, to spare the PC; 0 = the player's own setting. The simulation needs 16.</summary>
+        internal static int MaxFps;
+        private static float _nextFpsCheck;
 
         /// <summary>"m1": open the skirmish setup screen of <see cref="Scenario"/>, pick the Imperial Guard, press Start,
         /// log the battle state every <see cref="ProbeEvery"/> s, queue Cadians and the Guard commander at the HQ after
@@ -280,6 +283,12 @@ namespace AstraMilitarum
         {
             // resolving a service builds it on demand; doing that before the game has built its own can hang startup
             if (now < StartupGrace) { Status($"startup grace until t={StartupGrace:F0}s"); return; }
+            if (MaxFps > 0 && now >= _nextFpsCheck)   // the game sets its own again when it applies the player's settings
+            {
+                _nextFpsCheck = now + 2f;
+                if (QualitySettings.vSyncCount != 0) QualitySettings.vSyncCount = 0;
+                if (Application.targetFrameRate != MaxFps) Application.targetFrameRate = MaxFps;
+            }
             var lm = Service<KingArt.Application.ILoadingManager>();
             if (lm == null) { Status("no ILoadingManager yet"); return; }
             switch (_phase)

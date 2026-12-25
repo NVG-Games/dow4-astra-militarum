@@ -125,6 +125,7 @@ namespace AstraMilitarum.Guard
             var mines = MineField ? TryPart("Mine Field", PrepareMines, "M2.5") : null;
             // M4: every squad clone exists and nothing is registered yet
             GiveRefill(wargear?.Cadians, wargear?.Shock, sws?.Unit, kasrkin?.Unit, cmd?.Unit, snipers?.Unit);
+            SetPopulation(wargear?.Cadians, wargear?.Shock, sws?.Unit, kasrkin?.Unit, cmd?.Unit);
             // m25 run 1 fix: the Guard clones that may enter the pad get EntererData and ReservableData; without them every enter
             // order ends at once (Unit.CanEnterStructure, IgPad). Here every unit clone exists and nothing is registered; a
             // failure takes the pad out before the Enginseer lists it.
