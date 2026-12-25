@@ -29,7 +29,7 @@ namespace AstraMilitarum.Models
         private static readonly Vector3 ThrustersAt = new Vector3(6.8f, -0.72f, -7.14f), LeftThruster = new Vector3(-13.61f, 0.98f, 0.23f), RightThruster = new Vector3(-0.01f, 0.98f, 0.23f);
 
         /// <summary>A Valkyrie that waits until the game has loaded the Thunderhawk's material, which ours is a copy of.</summary>
-        private sealed class Unpainted { public MeshRenderer Ours; public Renderer Theirs; public Converted Model; }
+        private sealed class Unpainted { public MeshRenderer Ours; public Renderer Theirs; public Converted Model; public float Since; }
 
         private static readonly List<Unpainted> Bare = new List<Unpainted>();
 
@@ -107,8 +107,13 @@ namespace AstraMilitarum.Models
                 go.transform.SetParent(joint, false);   // the converter works in the space of this joint
                 go.AddComponent(Il2CppType.Of<MeshFilter>()).Cast<MeshFilter>().sharedMesh = model.Meshes[0];
                 var r = go.AddComponent(Il2CppType.Of<MeshRenderer>()).Cast<MeshRenderer>();
-                r.forceRenderingOff = true;
-                Bare.Add(new Unpainted { Ours = r, Theirs = theirs, Model = model });
+                var known = model.Materials.Values.FirstOrDefault(m => m != null);
+                if (known != null) Dress(r, known);   // from an earlier flight: no wait
+                else
+                {
+                    r.forceRenderingOff = true;
+                    Bare.Add(new Unpainted { Ours = r, Theirs = theirs, Model = model, Since = Time.time });
+                }
                 return go.transform;
             }
             catch
@@ -136,11 +141,17 @@ namespace AstraMilitarum.Models
                     b.Theirs.forceRenderingOff = false;
                     continue;
                 }
-                var materials = new Il2CppReferenceArray<Material>(1);
-                materials[0] = m;
-                b.Ours.materials = materials;   // the setter of sharedMaterial is stripped from the game
+                Dress(b.Ours, m);
                 b.Ours.forceRenderingOff = false;
+                Plugin.Logger.LogInfo($"Old models: the first Valkyrie got its material after {Time.time - b.Since:F1} s");
             }
+        }
+
+        private static void Dress(MeshRenderer r, Material m)
+        {
+            var materials = new Il2CppReferenceArray<Material>(1);
+            materials[0] = m;
+            r.materials = materials;   // the setter of sharedMaterial is stripped from the game
         }
     }
 }

@@ -46,6 +46,8 @@ namespace AstraMilitarum.Testing
             internal float Since, HpAtFirst = -1f, Hp, FirstHit = -1f, MovedFrom;
             internal Vector2D? From;
             internal int Shots;
+            /// <summary>Its health with all men and its armour at the start: a vehicle gains health with its first kills.</summary>
+            internal float MaxHp = -1f, Armour = -1f;
             /// <summary>Time, health of the target and of the vehicle, whenever one of them changed.</summary>
             internal readonly List<(float At, float Target, float Mine)> Curve = new List<(float, float, float)>();
         }
@@ -85,9 +87,9 @@ namespace AstraMilitarum.Testing
                      {
                          new Trial { Unit = IgContent.Chimera, What = "Chimera", Distance = 44f },
                          new Trial { Unit = IgContent.Hellhound, What = "Hellhound", Distance = 28f },
-                         new Trial { Unit = IgContent.LemanRuss, What = "Leman Russ", Distance = 44f, Punch = 90f },
+                         new Trial { Unit = IgContent.LemanRuss, What = "Leman Russ", Distance = 44f, Punch = 220f },
                          // it has to turn first: its gun reaches 12 degrees to each side
-                         new Trial { Unit = IgContent.Basilisk, What = "Basilisk", Distance = 64f, Facing = 0f, Wait = 30f, Punch = 90f },
+                         new Trial { Unit = IgContent.Basilisk, What = "Basilisk", Distance = 64f, Facing = 0f, Wait = 30f, Punch = 180f },
                          new Trial { Unit = IgContent.RogalDorn, What = "Rogal Dorn", Distance = 44f },   // the yardstick
                      })
             {
@@ -122,10 +124,10 @@ namespace AstraMilitarum.Testing
                     Do(() => Expect(true, "the Mechanized Command built a Chimera"))),
                 // one craft takes the squad at the pad at once, another one brings it 25 s later
                 Row(0f, "V7b the Valkyrie", Sim(0f, PadTake), Sim(3f, PadIn, every: 1f, tries: 70), Sim(0f, PadFly, every: 1f, tries: 40),
-                    After(0.3f, () => ShotAt(Pos(_flyPad), 0.55f, "the Valkyrie at the pad, 1 s")), After(1.6f, () => ShotAt(Pos(_flyPad), 0.55f, "the Valkyrie at the pad, 3 s")),
-                    After(1.6f, () => ShotAt(Pos(_flyPad), 0.55f, "the Valkyrie at the pad, 5 s")), After(6f, () => { _flightsBefore = ModelSwap.Flights; ShotAt(FlyTo, 0.6f, "the landing zone"); }),
+                    After(0.3f, () => ShotAt(Pos(_flyPad), 0.9f, "the Valkyrie at the pad, 1 s")), After(1.6f, () => ShotAt(Pos(_flyPad), 0.9f, "the Valkyrie at the pad, 3 s")),
+                    After(1.6f, () => ShotAt(Pos(_flyPad), 0.9f, "the Valkyrie at the pad, 5 s")), After(6f, () => { _flightsBefore = ModelSwap.Flights; ShotAt(FlyTo, 0.6f, "the landing zone"); }),
                     Sim(4f, () => ModelSwap.Flights > _flightsBefore, every: 0.25f, tries: 160),
-                    After(0f, () => ShotAt(FlyTo, 0.6f, "the Valkyrie arrives")), After(1.6f, () => ShotAt(FlyTo, 0.6f, "the Valkyrie, 2 s later")), After(1.6f, () => ShotAt(FlyTo, 0.6f, "the Valkyrie, 4 s later")),
+                    After(0f, () => ShotAt(FlyTo, 0.9f, "the Valkyrie arrives")), After(1.6f, () => ShotAt(FlyTo, 0.9f, "the Valkyrie, 2 s later")), After(1.6f, () => ShotAt(FlyTo, 0.9f, "the Valkyrie, 4 s later")),
                     After(1.6f, () => ShotAt(FlyTo, 0.6f, "the Valkyrie, 6 s later")), After(1.6f, () => ShotAt(FlyTo, 0.8f, "the Valkyrie, 8 s later")), Sim(3f, PadJudge, every: 1f, tries: 30)),
                 Row(0f, "V8 an Infantry Command under construction", Sim(0f, Construct), Sim(1f, SiteStands, every: 0.5f, tries: 60),
                     After(6f, () => ShotAt(_keepAt, 0.6f, "under construction, 8 s")), After(8f, () => ShotAt(_keepAt, 0.6f, "under construction, 16 s"))),
@@ -234,6 +236,12 @@ namespace AstraMilitarum.Testing
             if (x.HpAtFirst < 0f)
             {
                 x.HpAtFirst = hp;
+                var m = Model28(x.Mine);
+                if (m != DamageModelId.Invalid)
+                {
+                    x.Armour = Battle.CombatSystem.GetArmor(m);
+                    x.MaxHp = Battle.CombatSystem.GetMaxHealthWithCurrentMembers(m);
+                }
                 ShotAt(Pos(x.Mine), 0.15f, x.What);
             }
             x.Hp = hp;
@@ -249,9 +257,7 @@ namespace AstraMilitarum.Testing
         private static bool TrialJudge(Trial x)
         {
             var spec = Facts(x);
-            var m = Model28(x.Mine);
-            float armour = m == DamageModelId.Invalid ? -1f : Battle.CombatSystem.GetArmor(m), health = m == DamageModelId.Invalid ? -1f : Battle.CombatSystem.GetMaxHealthWithCurrentMembers(m);
-            Expect(x.Mine >= 0 && Math.Abs(health - spec.Hp) <= 1f && Math.Abs(armour - spec.Armour) < 0.01f, $"{x.What} #{x.Mine}: health {health:F0}, armour {armour:F0} (expected {spec.Hp}, {spec.Armour})");
+            Expect(x.Mine >= 0 && Math.Abs(x.MaxHp - spec.Hp) <= 1f && Math.Abs(x.Armour - spec.Armour) < 0.01f, $"{x.What} #{x.Mine}: health {x.MaxHp:F0}, armour {x.Armour:F0} (expected {spec.Hp}, {spec.Armour})");
             if (x.Unit != IgContent.RogalDorn) Expect(Dressed28(spec.Vehicle), $"{x.What} wears its own model");
             float seconds = Math.Max(0.25f, _t - x.FirstHit), loss = x.HpAtFirst - Math.Max(0f, x.Hp);
             Expect(x.FirstHit >= 0f, $"{x.What} hits a target {x.Distance:F0} m away" +
