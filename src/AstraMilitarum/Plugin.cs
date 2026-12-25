@@ -153,6 +153,9 @@ namespace AstraMilitarum
                         Log.LogInfo("Imperial Guard computer player hook installed");
                     }
                     catch (Exception e) { Log.LogError("Imperial Guard computer player hook failed; only a human can play the Guard: " + e); }
+                    // the same: without it the Guard's computer player waits for power with its pockets full, as the stock ones do
+                    try { harmony.PatchAll(typeof(Guard.IgAiPurchase)); }
+                    catch (Exception e) { Log.LogError("Imperial Guard purchase hooks failed; its computer player waits for power as the others do: " + e); }
                     // the same: without it only a replay of a Guard match does not start
                     try { harmony.PatchAll(typeof(Guard.Skirmish.Replays)); }
                     catch (Exception e) { Log.LogError("Imperial Guard replay hook failed; replays of Guard matches do not work: " + e); }
