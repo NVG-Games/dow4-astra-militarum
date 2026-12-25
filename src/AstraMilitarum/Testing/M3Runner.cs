@@ -305,7 +305,7 @@ namespace AstraMilitarum.Testing
                 case S.Running:
                     if (_run.End == null && now - _run.LastTickAt > 60f) _run.End = Battle.Instance == null ? "gone" : "stuck";
                     if (_run.End != null) { _run.EndedAt = now; _state = S.Ended; return; }
-                    if (now >= _speedAt) { _speedAt = now + 2f; SetSpeed(_run.M.Speed); }   // a pause or a new battle resets it
+                    if (now >= _speedAt) { _speedAt = now + 2f; SetSpeed(_run.M.Speed); KeepSmall(); }   // a pause or a new battle resets the speed
                     return;
                 case S.Ended:
                     if (_run.EndedAt < 0) _run.EndedAt = now;
@@ -449,6 +449,16 @@ namespace AstraMilitarum.Testing
             _width = Screen.width; _height = Screen.height; _full = Screen.fullScreenMode; _quality = QualitySettings.GetQualityLevel();
             Screen.SetResolution(960, 540, FullScreenMode.Windowed);
             QualitySettings.SetQualityLevel(0, false);
+        }
+
+        /// <summary>The game applies the player's display settings once more when it gets to it; after a slow start that was after LowerGraphics, and the
+        /// match ran in full size with the graphics card at 97 %.</summary>
+        private static void KeepSmall()
+        {
+            if (!_lowSet || (Screen.width == 960 && Screen.fullScreenMode == FullScreenMode.Windowed)) return;
+            Log.LogInfo($"[M3] the game went to {Screen.width} x {Screen.height} ({Screen.fullScreenMode}); back to the small window");
+            Screen.SetResolution(960, 540, FullScreenMode.Windowed);
+            if (QualitySettings.GetQualityLevel() != 0) QualitySettings.SetQualityLevel(0, false);
         }
 
         /// <summary>Unity keeps the last window size for the next start, so the user's own size goes back before the game quits.</summary>
