@@ -51,7 +51,7 @@ namespace AstraMilitarum.Guard
             ClearOverride(c.Gatling._skirmishOverrides, "OVERRIDE_KEY_ArmorPenetration", isFloat: false);
 
             // the vehicle clone: every mount and its simulation data checked to be its own before the two writes
-            c.Vehicle = VehicleClone(DornVehicle, CastigatorVehicle, 4000);
+            c.Vehicle = VehicleClone(DornVehicle, CastigatorVehicle, DornHp);
             var mounts = Mounts(c.Vehicle);
             var vmounts = Mounts(Get<VehicleData>(DornVehicle));
             Check(mounts.Count == 8 && vmounts.Count == 8, $"{DornVehicle}: {mounts.Count} mounts, expected 8");
@@ -67,7 +67,7 @@ namespace AstraMilitarum.Guard
             coax[0].SimulationData.Enabled = false;                          // every other mount stays enabled
             gat[0].WeaponSharedData = c.Gatling;
 
-            c.Oppressor = SwapVehicleUpgrade(UpgOppressor, Get<VehicleData>(DornVehicle), Costs((ResourceType.Requisition, 60f)), 15f,
+            c.Oppressor = SwapVehicleUpgrade(UpgOppressor, t.DornVehicle, Costs((ResourceType.Requisition, 60f)), 15f,
                 "UpgradeIconsAtlas$$Icon_abi_imp_rogaldorntank_cannon_attack");
             c.Castigator = SwapVehicleUpgrade(UpgCastigator, c.Vehicle, Costs((ResourceType.Requisition, 100f), (ResourceType.Power, 20f)), 20f,
                 "UpgradeIconsAtlas$$Icon_upg_spm_dreadnoughtrdm_onsgatling");
@@ -94,7 +94,7 @@ namespace AstraMilitarum.Guard
 
             // the only write into M2.2's t.Dorn, undone if the vanilla print changed (D-E2)
             CheckOwnUnitLists(t.Dorn, DornSource);
-            ValidateCastigator(c);
+            ValidateCastigator(c, t.DornVehicle);
             var slots = HeroSlots(t.Dorn);
             slots.Add(c.Slot);                                                // -> [ability: cannonshot, weapon: Loadout] (2 cells)
             try { CheckVanilla(vanilla, VanillaDornPrint(), "Castigator"); }
@@ -142,7 +142,7 @@ namespace AstraMilitarum.Guard
             return u;
         }
 
-        private static void ValidateCastigator(CastigatorContent c)
+        private static void ValidateCastigator(CastigatorContent c, VehicleData dorn)
         {
             var g = c.Gatling;
             float fv;
@@ -160,8 +160,8 @@ namespace AstraMilitarum.Guard
                 if (w.WeaponSharedData?.Pointer == g.Pointer) ours++;
                 Check(w.WeaponSharedData?._identifier != GatlingSource, CastigatorVehicle + ": a vanilla gatling mount is left");
             }
-            Check(mounts.Count == 8 && off == 1 && ours == 1 && c.Vehicle.SimulationData._maxHealth == 4000, $"{CastigatorVehicle}: {mounts.Count} mounts, {off} off, {ours} on the clone");
-            foreach (var (u, target, r, p, sec) in new[] { (c.Oppressor, Get<VehicleData>(DornVehicle), 60f, 0f, 15f), (c.Castigator, c.Vehicle, 100f, 20f, 20f) })
+            Check(mounts.Count == 8 && off == 1 && ours == 1 && c.Vehicle.SimulationData._maxHealth == DornHp, $"{CastigatorVehicle}: {mounts.Count} mounts, {off} off, {ours} on the clone");
+            foreach (var (u, target, r, p, sec) in new[] { (c.Oppressor, dorn, 60f, 0f, 15f), (c.Castigator, c.Vehicle, 100f, 20f, 20f) })
             {
                 var s = u.SimulationData;
                 var rv = FirstEffect<ReplaceVehicleEnableDisableSubMeshesActionConfigData>(u);
@@ -235,8 +235,8 @@ namespace AstraMilitarum.Guard
                                                      && !w._skirmishOverrides.TryGetIntOverride("OVERRIDE_KEY_ArmorPenetration", out iv))),
                 $"{WpnCastigator}: sim {w?._damage}, AP {w?._armorPenetration} or an override");
             VehicleSimulationData v = null;
-            Check(AbstractSimulationData<VehicleSimulationData>.TryGetEntry(CastigatorVehicle, out v) && v != null && v._maxHealth == 4000, CastigatorVehicle + ": sim max health");
-            foreach (var (id, vehicle) in new[] { (UpgOppressor, DornVehicle), (UpgCastigator, CastigatorVehicle) })
+            Check(AbstractSimulationData<VehicleSimulationData>.TryGetEntry(CastigatorVehicle, out v) && v != null && v._maxHealth == DornHp, CastigatorVehicle + ": sim max health");
+            foreach (var (id, vehicle) in new[] { (UpgOppressor, DornHull), (UpgCastigator, CastigatorVehicle) })
             {
                 UpgradeSimulationData s = null;
                 Check(AbstractSimulationData<UpgradeSimulationData>.TryGetEntry(id, out s) && s != null, id + " has no simulation data");

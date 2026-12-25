@@ -41,8 +41,8 @@ namespace AstraMilitarum.Guard
         /// (Rangers 3, Intercessors 8, a Dreadnought 17; 1 power counts as 3). The numbers of the prologue were about twice as high. So the Guard's
         /// computer player saw 34 points of its own against 16 of the Orks in an even fight, attacked, and lost 19 squads in 8 minutes (M4).
         /// </summary>
-        private const int HeroRating = 7, CadianRating = 3, ShockRating = 3, SwsRating = 4, KasrkinRating = 7, CommandRating = 4, SharpshooterRating = 4,
-            SentinelRating = 10, DornRating = 24, TankCommanderRating = 28;
+        private const int HeroRating = 7, CadianRating = 3, ShockRating = 2, SwsRating = 4, KasrkinRating = 5, CommandRating = 4, SharpshooterRating = 4,
+            SentinelRating = 8, DornRating = 20, TankCommanderRating = 22;
 
         internal static bool Injected { get; private set; }
         /// <summary>VanillaUiPrint at the top of Inject (D16), compared in SelfTestNames.</summary>
@@ -122,6 +122,8 @@ namespace AstraMilitarum.Guard
             var forward = tiers != null ? TryPart("Forward Command", () => PrepareForward(tiers, wargear), "M2.5") : null;
             var pad = tiers != null ? TryPart("Valkyrie Landing Pad", () => PreparePad(tiers), "M2.5") : null;
             var mines = MineField ? TryPart("Mine Field", PrepareMines, "M2.5") : null;
+            // M4: every squad clone exists and nothing is registered yet
+            GiveRefill(wargear?.Cadians, wargear?.Shock, sws?.Unit, kasrkin?.Unit, cmd?.Unit, snipers?.Unit);
             // m25 run 1 fix: the Guard clones that may enter the pad get EntererData and ReservableData; without them every enter
             // order ends at once (Unit.CanEnterStructure, IgPad). Here every unit clone exists and nothing is registered; a
             // failure takes the pad out before the Enginseer lists it.

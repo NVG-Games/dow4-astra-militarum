@@ -24,6 +24,9 @@ namespace AstraMilitarum.Guard
         internal const string ShockSource = "unit_imp_guardsman_shocktroop-lasgun";
         internal const string CadiansSkm = "unit_imp_guardsman_lasgun_skm";
         internal const string ShockSkm = "unit_imp_guardsman_shocktroop_skm";
+        /// <summary>[P] M4: ten men with the Cadians' lasguns; vanilla asks 150 for half a squad of theirs (100). At 80 they still were a third
+        /// weaker than Cadians for the same money (plan duels). They keep a weapon slot for every five men.</summary>
+        internal const float ShockPrice = 60f;
         internal const string ArtilleryAbility = "abi_imp_commander_artillery_skm";
         internal const string UpgCmdArtillery = "upg_imp_commander_artillery_skm";
         internal const string UpgCmdPlasma = "upg_imp_commander_plasma_skm";
@@ -36,7 +39,9 @@ namespace AstraMilitarum.Guard
         /// <summary>Special weapons for both squads: requisition, power, seconds [P] (DESIGN 3.2).</summary>
         internal static readonly (string Weapon, float Req, float Pow, float Seconds)[] GuardsmanWeapons =
         {
-            ("flamer", 35f, 0f, 15f), ("grenadelauncher", 45f, 0f, 15f), ("meltagun", 50f, 5f, 18f), ("plasmagun", 40f, 5f, 18f),   // M4 [P]: was 60/10 for about 350 damage a minute; the meltagun does 1570 for 50/5
+            // M4 [P]: about the prologue's prices again (20, 30, 30, 40), and no power. One gun among twenty lasguns is worth a fifth to a third of a
+            // squad (100); at 35 to 65 two more squads always beat three armed ones (plan m3's duels)
+            ("flamer", 20f, 0f, 12f), ("grenadelauncher", 30f, 0f, 12f), ("meltagun", 30f, 0f, 12f), ("plasmagun", 25f, 0f, 12f),
         };
         /// <summary>Vanilla requisition of the weapon upgrades (all 5 s, no power), checked to stay as it is.</summary>
         private static readonly Dictionary<string, float> VanillaWeaponReq =

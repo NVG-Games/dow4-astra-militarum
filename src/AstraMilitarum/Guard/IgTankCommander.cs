@@ -27,7 +27,7 @@ namespace AstraMilitarum.Guard
         internal const float TankOrderArmour = 2f, TankOrderRadius = 40f, TankOrderDuration = 20f, TankOrderCooldown = 45f;
         /// <summary>The game's highest armour value (Game.xml MaxArmor), for the tooltip: the tanks (armour 9) gain 1 of the 2.</summary>
         internal const float ArmourCap = 10f;
-        internal const int TankCommanderHp = 4500;
+        internal const int TankCommanderHp = 7500;
         /// <summary>Config switch ([General] TankCommanderHero, read before the injection): true = H2 (a second hero), false = H3.
         /// Switching it invalidates saves that hold a Tank Commander.</summary>
         internal static bool TankCommanderHero = true;
@@ -119,7 +119,7 @@ namespace AstraMilitarum.Guard
                 foreach (var vo in vheroOpts)
                     CheckOwn("bdg_spm_hq_s1 hero option", (opt, vo, "option"), (opt.Conditions, vo.Conditions, "condition wrapper"), (opt.Conditions?._list, vo.Conditions?._list, "condition list"),
                         (HeroCondition(opt), HeroCondition(vo), "IsHeroUnspawned"), (opt.SimulationData, vo.SimulationData, "option simulation data"));
-                MakeHeroOption(opt, u, 50f, 750f, 150f);                      // [P] ROSTER 1.5
+                MakeHeroOption(opt, u, 50f, TankCommanderPrice.Req, TankCommanderPrice.Pow);
                 var gate = ResearchGate(t.ResArmoured, onlyWhenFailing: true);
                 gate.Id = StableId(TankCommander + "/t3");
                 Conds(opt.Conditions, TankCommander + " option").Add(gate);   // HideIfConditionsFail stays: hidden while alive or downed, or before T3
@@ -127,7 +127,7 @@ namespace AstraMilitarum.Guard
             }
             else
             {
-                var opt = VehicleOption(DornSource, u, 50f, 750f, 150f);
+                var opt = VehicleOption(DornSource, u, 50f, TankCommanderPrice.Req, TankCommanderPrice.Pow);
                 var gate = ResearchGate(t.ResArmoured, onlyWhenFailing: true);
                 gate.Id = StableId(TankCommander + "/t3");
                 Conds(opt.Conditions, TankCommander + " option").Add(gate);
@@ -156,7 +156,7 @@ namespace AstraMilitarum.Guard
                 TankCommander + ": spawnlord tags, population 15 or armour 9");
             var o = c.Option;
             var os = o.SimulationData;
-            Check(o.Unit?.Pointer == u.Pointer && os._buildTime == 50f && CostOf(os._buildCost, ResourceType.Requisition) == 750f && CostOf(os._buildCost, ResourceType.Power) == 150f,
+            Check(o.Unit?.Pointer == u.Pointer && os._buildTime == 50f && CostOf(os._buildCost, ResourceType.Requisition) == TankCommanderPrice.Req && CostOf(os._buildCost, ResourceType.Power) == TankCommanderPrice.Pow,
                 TankCommander + " option: unit, time or cost");
             if (c.Hero)
             {

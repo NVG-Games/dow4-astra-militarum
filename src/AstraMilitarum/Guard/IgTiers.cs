@@ -43,6 +43,10 @@ namespace AstraMilitarum.Guard
         internal const string RogalDorn = "unit_imp_rogaldorn_skm";
         internal const string CannonShotUpgrade = "upg_imp_rogaldorn_cannonshot_ability";
         internal const int DornLimit = 2;
+        /// <summary>The Dorn's own vehicle: the vanilla one with more health. [P] M4: with its 4000 health a Dorn for 680 lost to one Deff Dread (500);
+        /// a Gladiator (795) has 6800.</summary>
+        internal const string DornHull = "imp_rogaldorntank_oppressor_skm";
+        internal const int DornHp = 6500;
 
         /// <summary>Research the Guard slot gets (made Visible in the slot's research whitelist); filled once M2.2 is in.</summary>
         internal static readonly List<string> Research = new List<string>();
@@ -56,6 +60,10 @@ namespace AstraMilitarum.Guard
         internal static float SentinelLaserDamage = 2600f;
 
         internal static bool TiersReady { get; private set; }
+        /// <summary>[P] M4, set by the fights of plan m3's duels (each unit against Ork squads for the same money, beside the same fights of the
+        /// Space Marines and the AdMech). They were 280 + 25, 650 + 120 and 750 + 150.</summary>
+        internal static readonly (float Req, float Pow) SentinelPrice = (240f, 10f), DornPrice = (560f, 65f), TankCommanderPrice = (680f, 90f);
+
         /// <summary>The Scout Sentinel runs on the 1300 HP vehicle clone (false: the vanilla vehicle).</summary>
         internal static bool SentinelCloned { get; private set; }
         private static TierContent _tiers;
@@ -64,7 +72,7 @@ namespace AstraMilitarum.Guard
         private sealed class TierContent
         {
             internal ResearchData Flak, Drill, ResArmoured;
-            internal VehicleData SentinelVehicle;
+            internal VehicleData SentinelVehicle, DornVehicle;
             internal WeaponSharedData SentinelLaser;   // M4; null: the vanilla weapon
             internal UnitData Sentinel, Dorn;
             internal StructureData Tactica, Mech, Arm;
@@ -109,7 +117,8 @@ namespace AstraMilitarum.Guard
                     t.Swap = null;
                 }
             }
-            t.Dorn = VehicleUnit("unit_imp_rogaldorntank_oppressor_default", RogalDorn, null, 53f, DornRating, TypeRef<Tag.Set_HeavyVehicles>());
+            t.DornVehicle = VehicleClone(DornVehicle, DornHull, DornHp);
+            t.Dorn = VehicleUnit("unit_imp_rogaldorntank_oppressor_default", RogalDorn, t.DornVehicle, 53f, DornRating, TypeRef<Tag.Set_HeavyVehicles>());
             if (CastigatorOn)
             {
                 // M2.6, own isolation as the Swap: a failure leaves the Dorn as in M2.2 (its one write into t.Dorn is undone)
@@ -121,12 +130,12 @@ namespace AstraMilitarum.Guard
             t.Tactica = BuildTacticaControl(t.ResArmoured);
             // Sanctum donor: its Dreadnought-walker exit suits the Sentinel; the Armoury is the vanilla tank factory
             t.Mech = VehicleCommand("bdg_spm_production3_s1", MechCommand, "UnitCardSpriteAtlas$$Icon_con_spm_production2_s1", 2500, 6);
-            t.SentinelOption = VehicleOption("unit_imp_sentinel_multilas_default", t.Sentinel, 22f, 280f, 25f);
+            t.SentinelOption = VehicleOption("unit_imp_sentinel_multilas_default", t.Sentinel, 22f, SentinelPrice.Req, SentinelPrice.Pow);
             // re-locks the card if Tactica Control is lost; queued Sentinels still finish
             Conds(t.SentinelOption.Conditions, "Sentinel option").Add(StructureGate(t.Tactica, onlyWhenFailing: true));
             t.Mech.UnitySystemData.Add(t.SentinelOption);
             t.Arm = VehicleCommand("bdg_spm_production2_s1", ArmCommand, "UnitCardSpriteAtlas$$Icon_con_spm_production3_s1", 3500, 7);
-            t.DornOption = VehicleOption("unit_imp_rogaldorntank_oppressor_default", t.Dorn, 45f, 650f, 120f);
+            t.DornOption = VehicleOption("unit_imp_rogaldorntank_oppressor_default", t.Dorn, 45f, DornPrice.Req, DornPrice.Pow);
             Conds(t.DornOption.Conditions, "Rogal Dorn option").Add(ResearchGate(t.ResArmoured, onlyWhenFailing: true));
             AddUnitLimit(t.DornOption, t.Dorn, DornLimit, IgText.DornLimitKey);
             t.Arm.UnitySystemData.Add(t.DornOption);
@@ -225,6 +234,14 @@ namespace AstraMilitarum.Guard
             }
             // the swap's own objects first; on failure the (unregistered) Sentinel drops its slot and stays as in M2.2
             if (t.Swap != null && !RegisterSwap(t.Swap)) DropSwap(t);
+            try { Register(t.DornVehicle); }
+            catch (Exception e)
+            {
+                Plugin.Logger.LogError("Rogal Dorn vehicle clone failed; using the vanilla vehicle (4000 health), without the Castigator: " + e);
+                t.Dorn.Vehicles[0].Vehicle = Get<VehicleData>(DornVehicle);
+                t.DornVehicle = null;
+                if (t.Castigator != null) DropCastigator(t);   // its way back names the clone
+            }
             // M2.6: the Castigator's objects before the Dorn that names them; on failure the (unregistered) Dorn drops its slot
             if (t.Castigator != null && !RegisterCastigator(t.Castigator)) DropCastigator(t);
             Register(t.Sentinel);
@@ -618,6 +635,11 @@ namespace AstraMilitarum.Guard
                 Check(AbstractSimulationData<VehicleSimulationData>.TryGetEntry(SentinelVehicle, out v) && v != null, SentinelVehicle + " has no simulation data");
                 // the raw field: the MaxHealth getter (032C37B0) also reads the skirmish overrides, a battle-time concern
                 Check(v._maxHealth == 1300, $"{SentinelVehicle}: max health {v._maxHealth}, expected 1300");
+            }
+            if (t.DornVehicle != null)
+            {
+                VehicleSimulationData v = null;
+                Check(AbstractSimulationData<VehicleSimulationData>.TryGetEntry(DornHull, out v) && v != null && v._maxHealth == DornHp, $"{DornHull}: max health {v?._maxHealth}, expected {DornHp}");
             }
             foreach (var u in new[] { t.Sentinel, t.Dorn })
             {

@@ -231,10 +231,10 @@ namespace AstraMilitarum.Testing
             })),
             Row(10f, "queue the hero", Do(() => ProductionProbe.LogAndQueue(Log, Slot, _hero))),
             Row(11f, "spawn a Scout Sentinel", Do(SpawnSentinel)),
-            Row(12f, "Cadians: flamer", Retry(0f, () => SquadBuy(true, "flamer")), After(1.5f, () => ExpectPaid("Cadians: flamer", 35f, 0f))),
-            Row(14f, "Cadians: plasma gun", Retry(0f, () => SquadBuy(true, "plasmagun")), After(1.5f, () => ExpectPaid("Cadians: plasma gun", 40f, 5f))),
+            Row(12f, "Cadians: flamer", Retry(0f, () => SquadBuy(true, "flamer")), After(1.5f, () => ExpectPaid("Cadians: flamer", WeaponPrice("flamer").Req, WeaponPrice("flamer").Pow))),
+            Row(14f, "Cadians: plasma gun", Retry(0f, () => SquadBuy(true, "plasmagun")), After(1.5f, () => ExpectPaid("Cadians: plasma gun", WeaponPrice("plasmagun").Req, WeaponPrice("plasmagun").Pow))),
             Row(16f, "Shock Troops: grenade launcher", Retry(0f, () => SquadBuy(false, "grenadelauncher")),
-                After(1.5f, () => ExpectPaid("Shock Troops: grenade launcher", 45f, 0f))),
+                After(1.5f, () => ExpectPaid("Shock Troops: grenade launcher", WeaponPrice("grenadelauncher").Req, WeaponPrice("grenadelauncher").Pow))),
             Row(18f, "Scout Sentinel: missile launcher", Do(SentinelSlot), Retry(0f, SentinelBuy),
                 After(1.5f, () => ExpectPaid("Scout Sentinel: missile launcher", 60f, 10f,
                     _sentinelReplaced ? PriceOf(IgContent.UpgSentinelMulti, ResourceType.Requisition) : 0f,
@@ -247,7 +247,7 @@ namespace AstraMilitarum.Testing
             Row(44f, "Scout Sentinel: missile launcher -> plasma cannon", Retry(0f, SentinelReplace),
                 After(1.5f, () => LogPaid("Scout Sentinel: missile launcher -> plasma cannon"))),
             // two of one special weapon on a squad (wargear 3): two flamers here, two melta guns after wargear 2
-            Row(46f, "Shock Troops: flamer", Retry(0f, () => SquadBuy(false, "flamer")), After(1.5f, () => ExpectPaid("Shock Troops: flamer", 35f, 0f))),
+            Row(46f, "Shock Troops: flamer", Retry(0f, () => SquadBuy(false, "flamer")), After(1.5f, () => ExpectPaid("Shock Troops: flamer", WeaponPrice("flamer").Req, WeaponPrice("flamer").Pow))),
             Row(48f, "Shock Troops: grenade launcher -> a second flamer", Retry(0f, () => SquadReplace(false, "grenadelauncher", "flamer")),
                 After(1.5f, () => LogPaid("Shock Troops: grenade launcher -> a second flamer"))),
             Row(65f, "wargear 2", Do(Wargear2)),
@@ -454,6 +454,12 @@ namespace AstraMilitarum.Testing
             var at = new Vector2D(c.X + 8f, c.Y + 8f);
             Battle.Instance.RequestSpawnUnit(IgContent.Sentinel, (BattleSlotId)Slot, -1, at, 0f, 0f, EntitySpawnedSource.Debug, 1f);
             Log.LogInfo($"[M23] spawning {IgContent.Sentinel} at ({at.X:F1}, {at.Y:F1})");
+        }
+
+        private static (float Req, float Pow) WeaponPrice(string weapon)
+        {
+            var w = Array.Find(IgContent.GuardsmanWeapons, x => x.Weapon == weapon);
+            return (w.Req, w.Pow);
         }
 
         private static bool SquadBuy(bool cadians, string weapon)

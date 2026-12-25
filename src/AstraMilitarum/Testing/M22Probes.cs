@@ -170,7 +170,7 @@ namespace AstraMilitarum.Testing
                     foreach (int dorn in Units(IgContent.RogalDorn))
                     {
                         bool known = Stats(dorn, out float armour, out float health);
-                        Expect(known && Near(health, 4000f) && Near(armour, 9f), $"Rogal Dorn #{dorn}: max health {health}, armour {armour} (expected 4000, 9)");
+                        Expect(known && Near(health, IgContent.DornHp) && Near(armour, 9f), $"Rogal Dorn #{dorn}: max health {health}, armour {armour} (expected {IgContent.DornHp}, 9)");
                     }
                     ExpectLimit("2 Rogal Dorns alive", open: false);
                     int first = Units(IgContent.RogalDorn)[0];
@@ -220,7 +220,7 @@ namespace AstraMilitarum.Testing
                     }),
                     After(1f, () =>
                     {
-                        CheckOption(_mech, IgContent.Sentinel, 22f, 280f, 25f);
+                        CheckOption(_mech, IgContent.Sentinel, 22f, IgContent.SentinelPrice.Req, IgContent.SentinelPrice.Pow);
                         var g = OptionGate(_mech, IgContent.Sentinel);
                         Expect(g.Has && g.All && g.Count == 1, $"Sentinel option open with Tactica Control: {g.Text}");
                         ProductionProbe.LogAndQueueAt(Log, Slot, _mech, IgContent.Sentinel);
@@ -239,7 +239,7 @@ namespace AstraMilitarum.Testing
                 new Chain("Armoured Command finished", () => Finished(_arm),
                     After(GateDelay, () =>
                     {
-                        CheckOption(_arm, IgContent.RogalDorn, 45f, 650f, 120f);
+                        CheckOption(_arm, IgContent.RogalDorn, 45f, IgContent.DornPrice.Req, IgContent.DornPrice.Pow);
                         var g = OptionGate(_arm, IgContent.RogalDorn);
                         Expect(g.Has && g.All && g.Count == 2 && g.Name(0).StartsWith("HasResearchFulfilled") && g.Name(1).StartsWith("HasUnitAmount"),
                             $"Rogal Dorn option open before queuing: {g.Text}");
@@ -257,9 +257,9 @@ namespace AstraMilitarum.Testing
                     After(2f, () =>
                     {
                         int queued = Battle.ProductionSystem.GetUnitInProductionCountForBattleSlotWithIdentifier(slot, IgContent.RogalDorn);
-                        Expect(queued == 2 && _requisition >= 650f && _power >= 120f,
+                        Expect(queued == 2 && _requisition >= IgContent.DornPrice.Req && _power >= IgContent.DornPrice.Pow,
                             $"a third Rogal Dorn refused by the limit: {queued} in production (expected 2), {_requisition:F0} requisition and {_power:F0} power at the request");
-                        ExpectPaid("refused third Rogal Dorn", false, 650f, 120f);
+                        ExpectPaid("refused third Rogal Dorn", false, IgContent.DornPrice.Req, IgContent.DornPrice.Pow);
                     })),
                 dorns,
                 new Chain(EndChain, () => StillOpen().Count == 0 || _t >= GiveUpAt,

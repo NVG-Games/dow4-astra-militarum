@@ -56,7 +56,7 @@ namespace AstraMilitarum.Guard
             internal Gun[] Guns;
         }
 
-        /// <summary>[P] all numbers. The Rogal Dorn: 4000 health, armour 9, speed 5.5, population 15, 650 + 120, 45 s.</summary>
+        /// <summary>[P] all numbers. The Rogal Dorn: 6500 health, armour 9, speed 5.5, population 15, 560 + 65, 45 s.</summary>
         private static readonly ArmourSpec[] ArmourSpecs =
         {
             new ArmourSpec
@@ -72,13 +72,13 @@ namespace AstraMilitarum.Guard
             new ArmourSpec
             {
                 Unit = Hellhound, Vehicle = HellhoundVehicle, Model = "hellhound", MainIcon = "IngameHUDAtlas$$Generic_Icon_HeavyRanged",
-                Hp = 1900, Armour = 7, Population = 8, Rating = 12, Combat = 27f, Speed = 7f, Length = 7.3f, Width = 5.2f, BarHeight = 5.2f, Upkeep = 28f, Requisition = 320f, Power = 40f, Seconds = 28f,
+                Hp = 2300, Armour = 7, Population = 8, Rating = 12, Combat = 27f, Speed = 7f, Length = 7.3f, Width = 5.2f, BarHeight = 5.2f, Upkeep = 28f, Requisition = 320f, Power = 40f, Seconds = 28f,
                 Guns = new[] { new Gun { Mount = MainGun, Weapon = WpnInferno, Quiet = true, Point = "main", Follow = MainGun } },
             },
             new ArmourSpec
             {
                 Unit = LemanRuss, Vehicle = LemanRussVehicle, Model = "leman_russ", MainIcon = "IngameHUDAtlas$$Generic_Icon_ArmorPen", Tier3 = true,
-                Hp = 2600, Armour = 8, Population = 11, Rating = 17, Combat = 50f, Speed = 5.5f, Length = 8.4f, Width = 5.8f, BarHeight = 5.6f, Upkeep = 38f, Requisition = 420f, Power = 70f, Seconds = 34f,
+                Hp = 3200, Armour = 8, Population = 11, Rating = 17, Combat = 50f, Speed = 5.5f, Length = 8.4f, Width = 5.8f, BarHeight = 5.6f, Upkeep = 38f, Requisition = 420f, Power = 70f, Seconds = 34f,
                 Guns = new[]
                 {
                     new Gun { Mount = MainGun, Weapon = WpnRussCannon, Point = "main", Follow = MainGun },
@@ -90,7 +90,7 @@ namespace AstraMilitarum.Guard
             new ArmourSpec
             {
                 Unit = Basilisk, Vehicle = BasiliskVehicle, Model = "basilisk", MainIcon = "IngameHUDAtlas$$Generic_Icon_Shell", Tier3 = true, Limit = BasiliskLimit,
-                Hp = 1300, Armour = 5, Population = 10, Rating = 14, Combat = 90f, Speed = 5.5f, Length = 7.4f, Width = 5.2f, BarHeight = 6f, Upkeep = 34f, Requisition = 380f, Power = 90f, Seconds = 36f,
+                Hp = 1300, Armour = 5, Population = 10, Rating = 14, Combat = 90f, Speed = 5.5f, Length = 7.4f, Width = 5.2f, BarHeight = 6f, Upkeep = 34f, Requisition = 340f, Power = 70f, Seconds = 36f,
                 Guns = new[]
                 {
                     new Gun { Mount = MainGun, Weapon = WpnEarthshaker, Arc = 12f, Point = "main", Follow = "root_JNT" },

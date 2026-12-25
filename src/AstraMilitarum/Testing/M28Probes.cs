@@ -214,7 +214,7 @@ namespace AstraMilitarum.Testing
         }
 
         /// <summary>What the content set; the Rogal Dorn's numbers are the game's.</summary>
-        private static (string Vehicle, int Hp, int Armour, float Speed) Facts(Trial x) => x.Unit == IgContent.RogalDorn ? ("", 4000, 9, 5.5f) : IgContent.ArmourFacts(x.Unit);
+        private static (string Vehicle, int Hp, int Armour, float Speed) Facts(Trial x) => x.Unit == IgContent.RogalDorn ? ("", IgContent.DornHp, 9, 5.5f) : IgContent.ArmourFacts(x.Unit);
 
         private static bool TrialSpawn(Trial x)
         {
