@@ -573,8 +573,9 @@ namespace AstraMilitarum.Testing
                     bb != null ? bb.GetUpgradedResourcePointsCount().ToString() : "",
                 };
                 foreach (var (type, entity) in new[] { (StatisticType.EntityProduced, EntityType.Unit), (StatisticType.EntityLost, EntityType.Unit), (StatisticType.EntityKilled, EntityType.Unit),
-                                                       (StatisticType.EntityProduced, EntityType.Structure), (StatisticType.EntityLost, EntityType.Structure), (StatisticType.EntityKilled, EntityType.Structure) })
+                                                       (StatisticType.EntityProduced, EntityType.Structure), (StatisticType.EntityLost, EntityType.Structure) })
                     c.Add(st != null ? N(st.GetStatistic(type, sid, entity)) : "");
+                c.Add(st != null ? N(st.GetStatistic(StatisticType.StructuresDestroyed, sid)) : "");   // EntityKilled counts no structures (final test)
                 foreach (var (type, res) in new[] { (StatisticType.ResourceEarn, ResourceType.Requisition), (StatisticType.ResourceEarn, ResourceType.Power),
                                                     (StatisticType.ResourceSpent, ResourceType.Requisition), (StatisticType.ResourceSpent, ResourceType.Power) })
                     c.Add(st != null ? N(st.GetStatistic(type, sid, res)) : "");
@@ -591,7 +592,7 @@ namespace AstraMilitarum.Testing
                 foreach (var id in units.Keys) seen.Add(id);
                 foreach (var id in structures.Keys) { string plain = id.TrimEnd('*'); seen.Add(plain); First(p.Slot, plain, tick); }
                 foreach (var id in units.Keys) First(p.Slot, id, tick);
-                if (st != null && st.GetStatistic(StatisticType.EntityKilled, sid, EntityType.Structure) > 0) First(p.Slot, "structure_kill", tick);
+                if (st != null && st.GetStatistic(StatisticType.StructuresDestroyed, sid) > 0) First(p.Slot, "structure_kill", tick);
                 foreach (var id in StratagemsUsed(sid)) { seen.Add("strat:" + id); First(p.Slot, "strat:" + id, tick); }
             }
             if (_run.Samples.Length > 65536) FlushSamples();

@@ -150,7 +150,7 @@ namespace AstraMilitarum.Testing
             internal readonly float At;
             private readonly Func<bool> _trigger;
             private readonly (float Delay, Func<bool> Act)[] _steps;
-            private int _next = -1, _tries;
+            private int _next = -1, _tries, _raced;
             private float _at;
             internal float DoneAt = -1;
             /// <summary>This sequence's payment baseline (Snapshot): a parallel sequence (the hero chain beside a row) has
@@ -183,6 +183,14 @@ namespace AstraMilitarum.Testing
                 _stopRow = false;
                 bool ok;
                 try { ok = _steps[_next].Act(); }
+                // the simulation changed a list while this step read it: read it again (at most three times a row)
+                catch (Exception e) when (_raced < 3 && e.Message.Contains("Collection was modified"))
+                {
+                    _raced++;
+                    _at = t + 0.3f;
+                    Log.LogInfo($"[M23] t={t:F0}s {Name}: step {_next + 1} read a list that was changing; once more");
+                    return;
+                }
                 catch (Exception e)
                 {
                     Expect(false, $"{Name}: step {_next + 1} threw: {e}");
@@ -248,7 +256,7 @@ namespace AstraMilitarum.Testing
             Row(68f, "command points", Do(CpGrant), After(1.5f, CpGrantCheck)),
             Row(70f, "Artillery Barrage", Do(ArtillerySend), After(1.5f, ArtilleryCheck)),
             Row(72f, "Artillery Barrage again", Do(ArtilleryAgain), After(1.5f, ArtilleryAgainCheck)),
-            Row(74f, "Air Strike", Do(AirStrikeSend), After(1.5f, AirStrikeCheck)),
+            Row(74f, "Air Strike", Do(AirStrikeSend), After(1.5f, AirStrikeCheck), After(1f, () => ShotAt(_airAt, 0.7f, "the bombing run")), After(1.2f, () => ShotAt(_airAt, 0.7f, "the bombing run, later"))),
             Row(77f, "the hero's stratagem", Do(HeroStratSend), Retry(1.5f, HeroStratCheck), After(1.5f, HeroStratCheck2)),
             Row(81f, "Grav-chute Drop", Do(DropSend), After(4f, DropCheck)),
             Row(87f, "Field Fortification", Do(FortSend), After(3f, FortCheck)),
@@ -707,6 +715,7 @@ namespace AstraMilitarum.Testing
             var s = Strat(IgContent.StratAirStrike);
             ExpectCp($"Air Strike {AirClear:F0} from the Ork HQ (clear of it)", Cost[IgContent.StratAirStrike], s != null && s.State != StratagemState.ReadyToExecute, $"state {s?.State}");
             Log.LogInfo($"[M23] match ending: {Battle.OutcomeSystem?.GameIsEnding}");
+            Log.LogInfo($"[M23] flights that showed the Valkyrie so far: {Models.ModelSwap.Flights}");
             // between the HQ (artillery) and the bombing line
             ShotAt(new Vector2D((_orkHqAt.X + _airAt.X) / 2f, (_orkHqAt.Y + _airAt.Y) / 2f), float.NaN, "artillery + air strike");
         }

@@ -198,7 +198,7 @@ namespace AstraMilitarum.Testing
                     string icon = e.Text == IgContent.Commander ? "UnitCardSpriteAtlas$$Square_UnitCard_IMP_Guardsman"
                                   : e.Text == IgContent.Veteran ? "UnitCardSpriteAtlas$$Square_UnitCard_IMP_Veteran"
                                   : e.Text == IgContent.Commissar ? IgContent.CommissarCard : "?";
-                    LobbyExpect(e.Icon == icon && !string.IsNullOrEmpty(e.TooltipTitle) && !e.TooltipTitle.EndsWith("_name"),
+                    LobbyExpect(Models.Cards.Vanilla(e.Icon) == icon && !string.IsNullOrEmpty(e.TooltipTitle) && !e.TooltipTitle.EndsWith("_name"),
                         $"hero entry '{e.Text}': icon {e.Icon} (expected {icon}), name '{e.TooltipTitle}'");
                 }
             }
@@ -236,7 +236,7 @@ namespace AstraMilitarum.Testing
             internal readonly float At;
             private readonly Func<bool> _trigger;
             private readonly StepDef[] _steps;
-            private int _next = -1, _tries;
+            private int _next = -1, _tries, _raced;
             private float _at;
             internal float DoneAt = -1;
             /// <summary>This sequence's payment baseline (Snapshot): a side chain has its own.</summary>
@@ -269,6 +269,14 @@ namespace AstraMilitarum.Testing
                 var step = _steps[_next];
                 bool ok;
                 try { ok = step.Act(); }
+                // the simulation changed a list while this step read it: read it again (at most three times a row)
+                catch (Exception e) when (_raced < 3 && e.Message.Contains("Collection was modified"))
+                {
+                    _raced++;
+                    _at = t + 0.3f;
+                    Log.LogInfo($"[M24] t={t:F0}s {Name}: step {_next + 1} read a list that was changing; once more");
+                    return;
+                }
                 catch (Exception e)
                 {
                     Expect(false, $"{Name}: step {_next + 1} threw: {e}");
@@ -322,7 +330,7 @@ namespace AstraMilitarum.Testing
             // R13b, beside the rows: the research takes 60 s
             var flak = On("R13b Flak Armour", () => r13.Done, Do(FlakStart));
             _side.Add(flak);
-            _side.Add(On("R13b Flak Armour researched", () => flak.Done && (_flakStartedAt < 0 || FlakDone() || _t >= _flakStartedAt + FlakBudget),
+            _side.Add(On("R13b Flak Armour researched", () => flak.Done && (_flakStartedAt < 0 || (_flakInTime = FlakDone()) || _t >= _flakStartedAt + FlakBudget),
                 After(GateDelay, () => { if (_flakStartedAt >= 0) FlakCheck(); })));
             return new List<Seq>
             {
@@ -465,7 +473,7 @@ namespace AstraMilitarum.Testing
             FindBuildings();
             // (a) the parts
             Log.LogInfo($"[M24] parts: SWS {IgContent.SwsReady} (cloned {IgContent.SwsCloned}), Kasrkin {IgContent.KasrkinReady} (cloned " +
-                        $"{IgContent.KasrkinCloned}, slots {IgContent.KasrkinSlots}, trooper listed {IgContent.KasrkinTrooperListed}), Command Squad " +
+                        $"{IgContent.KasrkinCloned}, slots {IgContent.KasrkinSlots}, armed {IgContent.KasrkinArmed}), Command Squad " +
                         $"{IgContent.CommandSquadReady} (cloned {IgContent.CommandSquadCloned}, medic {IgContent.CommandSquadMedic}), Lord Commissar " +
                         $"{IgContent.CommissarReady} (cloned {IgContent.CommissarCloned}), battery {IgContent.BatteryReady} (weapon {IgContent.BatteryWeaponReady}); " +
                         $"tiers {IgContent.TiersReady}, wargear {IgContent.WargearReady}, stratagems {IgContent.StratagemsReady} [{string.Join(", ", IgContent.Stratagems)}]");
@@ -738,7 +746,7 @@ namespace AstraMilitarum.Testing
             if (_commissar)
             {
                 var hero = cards.Find(c => c.Id == IgContent.Commissar);
-                Expect(hero.Icon == IgContent.CommissarTallCard, $"Lord Commissar card {hero.Icon} (expected {IgContent.CommissarTallCard})");
+                Expect(Models.Cards.Vanilla(hero.Icon) == IgContent.CommissarTallCard, $"Lord Commissar card {hero.Icon} (expected {IgContent.CommissarTallCard})");
             }
             ShotAt(Pos(_hq), float.NaN, "HQ panel");
             return true;
@@ -1153,9 +1161,12 @@ namespace AstraMilitarum.Testing
 
         private static bool FlakDone() => Battle.ResearchSystem.IsResearched((BattleSlotId)Slot, IgContent.ResFlak);
 
+        /// <summary>Read at the deadline, not after the pause that follows it.</summary>
+        private static bool _flakInTime;
+
         private static void FlakCheck()
         {
-            if (!FlakDone()) { Expect(false, $"Flak Armour researched within {FlakBudget:F0} s (t={_t:F0}s)"); return; }
+            if (!_flakInTime) { Expect(false, $"Flak Armour researched within {FlakBudget:F0} s (t={_t:F0}s)"); return; }
             foreach (var (id, @base, delta) in FlakSquads)
             {
                 string unit = id();
@@ -1356,11 +1367,18 @@ namespace AstraMilitarum.Testing
             var installed = EquipmentInstalled(_kasrkin);
             Expect(installed.SetEquals(new[] { _plasmaUpgrade }), $"Kasrkin #{_kasrkin} equipment [{string.Join(", ", installed)}] (expected {_plasmaUpgrade})");
             var members = Members(_kasrkin);
-            string special = IgContent.Carrier(_plasmaUpgrade.Replace("upg_imp_guardsman_", "").Replace("_skm", ""));
+            string weapon = _plasmaUpgrade.Replace("upg_imp_guardsman_", "").Replace("_skm", "");
+            string special = IgContent.KasrkinCloned ? IgContent.KasrkinCarrier(weapon) : IgContent.Carrier(weapon);
             string trooper = IgContent.KasrkinCloned ? IgContent.MdlKasrkin : IgContent.Trooper;
             string sgt = IgContent.KasrkinCloned ? IgContent.MdlKasrkinSgt : IgContent.SergeantModel;
             Expect(Count(members, special) == 1 && Count(members, sgt) == 1 && Count(members, trooper) == 8,
                 $"Kasrkin #{_kasrkin} members after the purchase [{string.Join(", ", members)}] (expected 1 x {special}, 1 x {sgt}, 8 x {trooper})");
+            if (IgContent.KasrkinCloned && special == IgContent.KasrkinCarrierId(weapon))
+            {
+                bool known = Stats(_kasrkin, out float _, out float health);
+                float hp = SquadHp(10, 70f, 700f);
+                Expect(known && Math.Abs(health - hp) <= 1f, $"Kasrkin #{_kasrkin}: max health {health} after the purchase (expected {hp}: the gunner stays a Kasrkin)");
+            }
             ShotAt(Pos(_kasrkin), 0.3f, "Kasrkin with a plasma gun");
         }
 

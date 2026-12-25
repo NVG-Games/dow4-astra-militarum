@@ -65,12 +65,6 @@ namespace AstraMilitarum
             var harmony = new Harmony(Guid);
             Patching.ApplyDiagnostics(harmony);
 
-            var logBinds = Config.Bind("Diagnostics", "LogModelBinds", false,
-                "Log every distinct mesh the game binds to a unit model (name, vertex count, bindposes).");
-            var meshWrite = Config.Bind("Models", "MeshWrite", Models.MeshWrite.CloneMeshData,
-                "How imported meshes are built. CloneMeshData: copy the game's mesh and write ours into the copy (normal). " +
-                "InPlace: overwrite the game's mesh (tests only). CloneSetters: copy and use the classic mesh setters.");
-
             if (ModeSetting.Value == Mode.AstraMilitarum)
             {
                 Guard.IgContent.NodeConversion = Config.Bind("General", "CapturePoints", true,
@@ -177,6 +171,13 @@ namespace AstraMilitarum
                         Log.LogInfo("Imperial Guard placement hook installed: build limits hold with the queue key (Shift) held, too");
                     }
                     catch (Exception e) { Log.LogError("Imperial Guard placement hook failed; with the queue key (Shift) held a build limit can be passed, as in vanilla: " + e); }
+                    // the same: without it a squad ordered into the landing pad from afar stops in front of it
+                    try
+                    {
+                        harmony.CreateClassProcessor(typeof(Guard.IgContent.PadDoor)).Patch();
+                        Log.LogInfo("Imperial Guard landing pad hook installed: squads enter when their front rank arrives");
+                    }
+                    catch (Exception e) { Log.LogError("Imperial Guard landing pad hook failed; a squad ordered in from afar may stop in front of the pad: " + e); }
                     // the same: without it a language change during a Guard match shows raw keys until the next match
                     try
                     {
@@ -186,22 +187,36 @@ namespace AstraMilitarum
                     catch (Exception e) { Log.LogError("Imperial Guard text hook failed; after a language change in a Guard match its names show as raw keys until the next match: " + e); }
                 }
 
-                string imported = Path.Combine(Paths.PluginPath, "AstraMilitarum", "imported");
-                Models.ModelSwap.Load(imported);
-                Models.ModelSwap.LogBinds = logBinds.Value;
-                Models.ModelSwap.Mode = meshWrite.Value;
-                if (Models.ModelSwap.Enabled || logBinds.Value)
+                if (Config.Bind("General", "OldGameModels", true,
+                        "Give the Guard models from the older games: buildings, tanks, Kasrkin and the Lord Commissar. The mod converts them once, on this PC, from your own " +
+                        "Steam copies of Dawn of War Gold and Dawn of War II: Retribution; without those games the units keep their stand-ins. " +
+                        "Looks only. Restart the game after changing it.").Value)
                 {
-                    harmony.CreateClassProcessor(typeof(Models.ModelSwap.Bind3)).Patch();
-                    harmony.CreateClassProcessor(typeof(Models.ModelSwap.Bind2)).Patch();
-                    harmony.CreateClassProcessor(typeof(Models.ModelSwap.OverridePatch)).Patch();
-                    Log.LogInfo($"Model swap hooks installed (mesh write {meshWrite.Value})");
+                    try
+                    {
+                        string imported = Path.Combine(Paths.PluginPath, "AstraMilitarum", "imported");
+                        Models.ModelSwap.Install(harmony);
+                        Models.ModelSwap.Start(imported, Paths.GameRootPath, SteamFolder());
+                        Log.LogInfo("Old model hooks installed");
+                        // the looks above do not depend on it: without it the cards stay the game's
+                        try { Models.Cards.Install(harmony, imported); }
+                        catch (Exception e) { Log.LogError("Card hook failed; the Guard keeps the game's cards: " + e); }
+                    }
+                    catch (Exception e) { Log.LogError("Old model hooks failed; the Guard keeps its stand-in models: " + e); }
                 }
             }
 
             // developer test driver last, so a bad [Test] value can never keep the model hooks out
             try { SetUpTestDriver(harmony); }
             catch (Exception e) { Log.LogError("Test driver not started: " + e); }
+        }
+
+        /// <summary>Where Steam is installed, from the registry; null if it cannot be read. Only used to find the older games.</summary>
+        private static string SteamFolder()
+        {
+            if (!OperatingSystem.IsWindows()) return null;
+            try { return Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Software\Valve\Steam", "SteamPath", null) as string; }
+            catch (Exception) { return null; }
         }
 
         private void SetUpTestDriver(Harmony harmony)
@@ -235,22 +250,24 @@ namespace AstraMilitarum
                 "KillEnemyAtSeconds is ignored; with [General] TankCommanderHero = false only the tank rows); it takes its own screenshots. m27: the same start " +
                 "with the lobby default hero on any map the Guard can play, then the M2.7 checks (the buildings' colours, texts, icons, and what the map's match " +
                 "type adds: Maelstrom drops, Domination flags, Defence waves, allies); it takes its own screenshots and, on the map m21 to m26 use, wins the match at " +
-                "its end and goes on to the prologue in the same session, watched as by m27v. m27v: only reads, in both modes, without a Guard slot: a skirmish " +
-                "map as the lobby opens it, a campaign mission directly. m21 to m26 use " +
+                "its end and goes on to the prologue in the same session, watched as by m27v. m28: the same start as m21 to m26, then the models from the older games, the four vehicles (firing range, speed, panels), construction and destruction, with screenshots. m27v: only reads, in both modes, without a Guard slot: a skirmish " +
+                "map as the lobby opens it, a campaign mission directly. m21 to m26 and m28 use " +
                 "positions for AutoStartScenario = " + M21Scenario + ". A plan stops when its battle ends. " +
                 "m3: plays the match list M3List between computer players; tools/m3/run_m3.sh sets everything for it, and without that script it does nothing.");
             var hero = Config.Bind("Test", "Hero", "",
                 "Guard hero picked in the lobby (unit_imp_commander_skm, unit_imp_veteran_skm or unit_imp_commissar_skm); empty = the " +
                 "lobby default (Commander), except plan m24, which picks unit_imp_commissar_skm when he loaded.");
-            var probeEvery = Config.Bind("Test", "ProbeEverySeconds", 15f, "Plans m1 and m21 to m27: log the battle state this often.");
+            var probeEvery = Config.Bind("Test", "ProbeEverySeconds", 15f, "Plans m1 and m21 to m28: log the battle state this often.");
             var killAt = Config.Bind("Test", "KillEnemyAtSeconds", -1f, "Plans m1 and m21 to m24: destroy slot 2's structures this many seconds after loading (-1 = never). " +
-                "Ignored by m25 to m27v (it would end the match).");
+                "Ignored by m25 to m28 (it would end the match).");
             var mineCap = Config.Bind("Test", "M25MineCap", 0,
                 "Plan m25 only: the mine cap for this session (0 = the mod's 8). 2 runs the m25 cap row (a third plant is refused).");
             var researchSeconds = Config.Bind("Test", "M26ResearchSeconds", 0,
                 "Plan m26 only: every M2.6 research item takes this many seconds in this session (0 = their own durations). 10 for the m26 run.");
             var failScheme = Config.Bind("Test", "M27FailScheme", false,
                 "Plan m27 only: building the Guard's paint scheme fails in this session, to test that the buildings go back to their donors' colours.");
+            var modelRows = Config.Bind("Test", "M28Rows", "",
+                "Plan m28 only: the rows to play, by the first word of their names, e.g. V4,V7b,V7c for the landing pad and the Air Strike (empty = all).");
             // plan m3: a list of matches between computer players (Testing/M3Runner.cs), in both modes; started by tools/m3/run_m3.sh only
             var m3List = Config.Bind("Test", "M3List", "matches.tsv", "Plan m3: the match list, a path or a file in BepInEx/m3.");
             var m3Speed = Config.Bind("Test", "M3Speed", 5f, "Plan m3: game speed (1 to 5 as the game's own table; more raises its last entry). At most one tick per frame.");
@@ -279,7 +296,7 @@ namespace AstraMilitarum
             TestDriver.Plan = plan.Value.Trim().ToLowerInvariant();
             TestDriver.Hero = hero.Value.Trim();
             bool builds = TestDriver.Plan == "m21" || TestDriver.Plan == "m22" || TestDriver.Plan == "m23" || TestDriver.Plan == "m24" || TestDriver.Plan == "m25"
-                          || TestDriver.Plan == "m26";
+                          || TestDriver.Plan == "m26" || TestDriver.Plan == "m28";
             if ((TestDriver.Plan == "m1" || TestDriver.Plan == "m27" || builds) && (string.IsNullOrWhiteSpace(scenario.Value) || ModeSetting.Value != Mode.AstraMilitarum))
             {
                 // the plan grants resources and queues units: never in a battle it did not start itself, or in Vanilla mode
@@ -298,7 +315,7 @@ namespace AstraMilitarum
                                 : TestDriver.Plan == "m22" ? "the tier checks will fail"
                                 : TestDriver.Plan == "m24" ? "the m24 build positions are for " + M21Scenario
                                 : TestDriver.Plan == "m25" ? "the m25 build positions are for " + M21Scenario
-                                : TestDriver.Plan == "m26" ? "the m26 build positions are for " + M21Scenario
+                                : TestDriver.Plan == "m26" || TestDriver.Plan == "m28" ? $"the {TestDriver.Plan} positions are for {M21Scenario}"
                                 : "the drop, fortification and Knight positions may be blocked"));
             }
             if (TestDriver.Plan == "m23" && TestDriver.Hero == Guard.IgContent.Commissar)
@@ -307,9 +324,11 @@ namespace AstraMilitarum
                 Log.LogWarning("[Test] Hero = " + Guard.IgContent.Commissar + " ignored for m23 (the lobby default plays; plan m24 tests him)");
                 TestDriver.Hero = "";
             }
+            if (TestDriver.Plan == "m21" && quit.Value && string.IsNullOrWhiteSpace(shots.Value))
+                Log.LogWarning("[Test] Plan = m21 has no end of its own: without ScreenshotDelays the game closes before its checks have run");
             TestDriver.ProbeEvery = probeEvery.Value;
             TestDriver.KillAt = killAt.Value;
-            if ((TestDriver.Plan == "m25" || TestDriver.Plan == "m26" || TestDriver.Plan.StartsWith("m27")) && killAt.Value >= 0)
+            if ((TestDriver.Plan == "m25" || TestDriver.Plan == "m26" || TestDriver.Plan == "m28" || TestDriver.Plan.StartsWith("m27")) && killAt.Value >= 0)
             {
                 // KillAllStructures(2) destroys the Ork HQ and ends the match
                 Log.LogWarning($"[Test] KillEnemyAtSeconds ignored for {TestDriver.Plan} (it would end the match)");
@@ -327,6 +346,7 @@ namespace AstraMilitarum
                 Guard.IgContent.M26ResearchSeconds = researchSeconds.Value;
                 Log.LogInfo($"[Test] M26ResearchSeconds: every M2.6 research item takes {researchSeconds.Value} s in this session");
             }
+            Testing.M27Test.Only28 = modelRows.Value.Trim();
             if (TestDriver.Plan == "m27" && failScheme.Value)
             {
                 Guard.IgContent.GuardScheme.FailForTest = true;

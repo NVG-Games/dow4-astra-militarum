@@ -1,10 +1,15 @@
 using System;
 using System.Collections.Generic;
 using System.Text;
+using HarmonyLib;
+using KingArt.BattleLib;
 using KingArt.BattleLib.Data;
 using KingArt.BattleLib.Production;
+using KingArt.BattleLib.Public.Control.Orders;
 using KingArt.BattleLib.Resources;
+using KingArt.BattleLib.Systems;
 using KingArt.Data;
+using Vectrics;
 using F = KingArt.BattleLib.Config.Faction;
 using Object = UnityEngine.Object;
 using SimCond = KingArt.BattleLib.Data.Conditions;
@@ -271,6 +276,49 @@ namespace AstraMilitarum.Guard
                 PadEntererIds.Add(u.Identifier);
             }
             Plugin.Logger.LogInfo($"Valkyrie Landing Pad: enterers [{string.Join(", ", PadEntererIds)}]");
+        }
+
+        /// <summary>
+        /// The pad's door. A squad that walked up from afar never got in: it stood 15 m from the pad's centre, its order open, for good (every run of
+        /// m25). EnterStructureOrder.IsCompleted (7153: 034FD280; 1 alias; checks the order, the unit and the pad first, answers true when they
+        /// rule an entry out) lets a unit in when its centre is within 1 m of the path's end, and that lies on the pad's edge, 11 m from the centre.
+        /// The front rank of a Guard squad stands there, the squad's centre 4 m behind it. So a unit of ours is in when its front rank is
+        /// there; the entry itself is the game's own call. This is simulation: it must not depend on anything but the simulation's state.
+        /// </summary>
+        [HarmonyPatch(typeof(EnterStructureOrder), nameof(EnterStructureOrder.IsCompleted))]
+        internal static class PadDoor
+        {
+            /// <summary>[P] From the pad's centre to the unit's: a squad (4 to 6 m from its centre to its front), a single walker.</summary>
+            private const float SquadReach = 18f, WalkerReach = 14f;
+            private static bool _failed;
+
+            /// <summary>Squads that came in through this door, for the test plans.</summary>
+            internal static int Entries { get; private set; }
+
+            private static void Postfix(EnterStructureOrder __instance, int entityId, ref bool __result)
+            {
+                if (__result || !PadReady) return;
+                try
+                {
+                    int pad = __instance.StructureEntityId;
+                    StructureId id = StructureId.Invalid;
+                    var structures = Battle.StructureSystem;
+                    if (!structures.IsStructure(pad, out id) || structures.GetIdentifier(id) != ValkyriePad) return;
+                    KingArt.BattleLib.Entities.Unit unit = null;
+                    Vector2D at = default, door = default;
+                    if (!Battle.UnitSystem.TryGetUnit(entityId, out unit) || !Battle.SpatialSystem.TryGetPosition(entityId, out at) || !Battle.SpatialSystem.TryGetPosition(pad, out door)) return;
+                    float x = at.X - door.X, y = at.Y - door.Y, reach = unit.Identifier is Sentinel or SentinelMissile or SentinelPlasma ? WalkerReach : SquadReach;
+                    if (x * x + y * y > reach * reach || !structures.EnterStructure(pad, entityId)) return;
+                    __instance._enteredEntityIds.Add(entityId);
+                    Entries++;
+                    __result = true;
+                }
+                catch (Exception e)
+                {
+                    if (!_failed) Plugin.Logger.LogError("Valkyrie Landing Pad, entry: " + e);
+                    _failed = true;
+                }
+            }
         }
 
         /// <summary>Without the M2.3 wargear the Guard trains the vanilla Cadians and Shock Troops, which can never enter the pad (no

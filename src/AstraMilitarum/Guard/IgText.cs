@@ -40,6 +40,7 @@ namespace AstraMilitarum.Guard
 
         /// <summary>The Rogal Dorn limit line (HasUnitAmountConditionData.LocaOverride; shown as is, no $...$ replacement).</summary>
         internal const string DornLimitKey = "imp_condition_rogaldorn_limit";
+        internal const string BasiliskLimitKey = "imp_condition_basilisk_limit";
         /// <summary>M2.5 (D17): "Build limit: 1" for the Forward Command and the landing pad (the vanilla line for Amount 1 reads
         /// "Must not have structure: X").</summary>
         internal const string LimitOneKey = "imp_condition_build_limit_1";
@@ -66,6 +67,27 @@ namespace AstraMilitarum.Guard
             (IgContent.ResFlak + "_description", "Increases the Armour of Guardsman squads (Cadians +2, other squads +1).",
                 "Повышает броню отделений гвардейцев (кадианцы +2, остальные отделения +1)."),
             (DornLimitKey, "Build limit: 2 (tanks in production count)", "Лимит строительства: 2 (с учётом заказанных)"),
+            (BasiliskLimitKey, $"Build limit: {IgContent.BasiliskLimit} (vehicles in production count)", $"Лимит строительства: {IgContent.BasiliskLimit} (с учётом заказанных)"),
+            (IgContent.Chimera + "_name", "Chimera", "«Химера»"),
+            (IgContent.Chimera + "_role", "Fire Support Vehicle", "Машина огневой поддержки"),
+            (IgContent.Chimera + "_description",
+                Lines("Multi-laser and heavy bolter", "Good versus infantry", "Fast, but lightly armoured", "Does not carry squads"),
+                Lines("Мультилазер и тяжёлый болтер.", "Эффективна против пехоты.", "Быстрая, но слабо бронирована.", "Не перевозит отделения.")),
+            (IgContent.Hellhound + "_name", "Hellhound", "«Адская гончая»"),
+            (IgContent.Hellhound + "_role", "Flame Tank", "Огнемётный танк"),
+            (IgContent.Hellhound + "_description",
+                Lines("Inferno cannon that burns everything in front of it", "Excels versus groups of infantry", "Short range"),
+                Lines("Инферно-пушка сжигает всё перед собой.", "Очень эффективна против групп пехоты.", "Малая дальность стрельбы.")),
+            (IgContent.LemanRuss + "_name", "Leman Russ Battle Tank", "Боевой танк «Леман Русс»"),
+            (IgContent.LemanRuss + "_role", "Main Battle Tank", "Основной боевой танк"),
+            (IgContent.LemanRuss + "_description",
+                Lines("Battle cannon, good versus armour", "Three heavy bolters versus infantry", "No limit on numbers"),
+                Lines("Боевая пушка эффективна против брони.", "Три тяжёлых болтера против пехоты.", "Количество не ограничено.")),
+            (IgContent.Basilisk + "_name", "Basilisk", "«Василиск»"),
+            (IgContent.Basilisk + "_role", "Self-propelled Artillery", "Самоходная артиллерия"),
+            (IgContent.Basilisk + "_description",
+                Lines("Earthshaker cannon with the longest range in the regiment", "Cannot fire at targets closer than 15 m", "Low durability"),
+                Lines("Орудие «Сотрясатель земли» с самой большой дальностью в полку.", "Не стреляет по целям ближе 15 м.", "Малый запас здоровья.")),
             // the Enginseer is the AdMech datasmith, whose texts are about Kastelan robots; the role stays the datasmith's.
             // M2.1 content: applied at every Guard match whether or not the tiers loaded
             (IgContent.Enginseer + "_name", "Tech-Priest Enginseer", "Техножрец-энжинсир"),
@@ -309,6 +331,19 @@ namespace AstraMilitarum.Guard
         private static List<(string Key, string En, string Ru)> M26Entries()
         {
             bool tc = IgContent.TankCommanderReady;
+            bool Has(string unit) => IgContent.ArmourUnits.Contains(unit);
+            // what the two vehicle buildings make, and what the T3 research unlocks
+            List<string> mech = new List<string> { "Scout Sentinels" }, mechRu = new List<string> { "разведывательных «Часовых»" };
+            if (Has(IgContent.Chimera)) { mech.Add("Chimeras"); mechRu.Add("«Химеры»"); }
+            if (Has(IgContent.Hellhound)) { mech.Add("Hellhounds"); mechRu.Add("«Адские гончие»"); }
+            List<string> arm = new List<string> { "Rogal Dorn Battle Tanks" }, armRu = new List<string> { "боевые танки «Рогал Дорн»" };
+            List<string> t3 = new List<string> { "the Armoured Command", "the Rogal Dorn Battle Tank" }, t3Ru = new List<string> { "Бронетанковое командование", "боевой танк «Рогал Дорн»" };
+            if (Has(IgContent.LemanRuss)) { arm.Add("Leman Russ Battle Tanks"); armRu.Add("боевые танки «Леман Русс»"); t3.Add("the Leman Russ Battle Tank"); t3Ru.Add("боевой танк «Леман Русс»"); }
+            if (Has(IgContent.Basilisk)) { arm.Add("Basilisks"); armRu.Add("«Василиски»"); t3.Add("the Basilisk"); t3Ru.Add("«Василиск»"); }
+            if (tc) { arm.Add("the Tank Commander"); armRu.Add("танкового командира"); t3.Add("the Tank Commander"); t3Ru.Add("танкового командира"); }
+            string[] Builds(List<string> what, bool research) => research ? new[] { $"Builds {Join(what, " and ")}", "Provides research" } : new[] { $"Builds {Join(what, " and ")}" };
+            string[] BuildsRu(List<string> what, bool research) =>
+                research ? new[] { $"Производит {Join(what, " и ")}.", "Позволяет проводить исследования." } : new[] { $"Производит {Join(what, " и ")}." };
             var l = new List<(string Key, string En, string Ru)>
             {
                 (IgContent.ResChassis + "_name", "Reinforced Chassis", "Усиленное шасси"),
@@ -316,8 +351,10 @@ namespace AstraMilitarum.Guard
                     $"Увеличивает максимальное здоровье разведывательных «Часовых» на {Pct(IgContent.ChassisRel)}%."),
                 (IgContent.ResAblative + "_name", "Ablative Plating", "Абляционная броня"),
                 (IgContent.ResAblative + "_description",
-                    $"Rogal Dorn Battle Tanks{(tc ? " and the Tank Commander" : "")} gain a {Pct(IgContent.AblativeAbs)}% Invulnerable Save.",
-                    $"Боевые танки «Рогал Дорн»{(tc ? " и танковый командир" : "")} получают {Pct(IgContent.AblativeAbs)}% «Спасительной неуязвимости»."),
+                    (IgContent.ArmourUnits.Count > 0 ? "All tanks and other tracked vehicles" : $"Rogal Dorn Battle Tanks{(tc ? " and the Tank Commander" : "")}") +
+                    $" gain a {Pct(IgContent.AblativeAbs)}% Invulnerable Save.",
+                    (IgContent.ArmourUnits.Count > 0 ? "Все танки и остальная гусеничная техника" : $"Боевые танки «Рогал Дорн»{(tc ? " и танковый командир" : "")}") +
+                    $" получают {Pct(IgContent.AblativeAbs)}% «Спасительной неуязвимости»."),
                 (IgContent.ResSupply1 + "_name", "Munitorum Supply Lines I", "Линии снабжения Муниторума I"),
                 (IgContent.ResSupply2 + "_name", "Munitorum Supply Lines II", "Линии снабжения Муниторума II"),
                 (IgContent.ResSupply1 + "_description", $"Your power nodes and generators produce {Pct(IgContent.SupplyRel)}% more Power.",
@@ -374,20 +411,10 @@ namespace AstraMilitarum.Guard
                 (IgContent.Beacon + "_name", "Auspex Servo-skull", "Сервочереп «Ауспекс»"),
                 (IgContent.Beacon + "_role", "Recon Drone", "Разведывательный дрон"),
                 (IgContent.Beacon + "_description", Line("Reveals the area around it"), Line("Разведывает местность вокруг себя.")),
-                (IgContent.MechCommand + "_description",
-                    Lines(IgContent.ChassisReady ? new[] { "Builds Scout Sentinels", "Provides research" } : new[] { "Builds Scout Sentinels" }),
-                    Lines(IgContent.ChassisReady ? new[] { "Производит разведывательных «Часовых».", "Позволяет проводить исследования." }
-                                                 : new[] { "Производит разведывательных «Часовых»." })),
-                (IgContent.ResArmoured + "_description",
-                    tc ? "Unlocks the Armoured Command, the Rogal Dorn Battle Tank and the Tank Commander."
-                       : "Unlocks the Armoured Command and the Rogal Dorn Battle Tank.",   // M2.2's text when the Tank Commander is out
-                    tc ? "Открывает Бронетанковое командование, боевой танк «Рогал Дорн» и танкового командира."
-                       : "Открывает Бронетанковое командование и боевой танк «Рогал Дорн»."),
+                (IgContent.MechCommand + "_description", Lines(Builds(mech, IgContent.ChassisReady)), Lines(BuildsRu(mechRu, IgContent.ChassisReady))),
+                (IgContent.ArmCommand + "_description", Lines(Builds(arm, IgContent.AblativeReady)), Lines(BuildsRu(armRu, IgContent.AblativeReady))),
+                (IgContent.ResArmoured + "_description", $"Unlocks {Join(t3, " and ")}.", $"Открывает {Join(t3Ru, " и ")}."),
             };
-            var arm = new List<string> { $"Builds Rogal Dorn Battle Tanks{(tc ? " and the Tank Commander" : "")}" };
-            var armRu = new List<string> { $"Производит боевые танки «Рогал Дорн»{(tc ? " и танкового командира" : "")}." };
-            if (IgContent.AblativeReady) { arm.Add("Provides research"); armRu.Add("Позволяет проводить исследования."); }
-            l.Add((IgContent.ArmCommand + "_description", Lines(arm.ToArray()), Lines(armRu.ToArray())));
             foreach (var (key, order, enWhat, ruWhat) in new[]
                      {
                          ("frfsrf", "First Rank Fire, Second Rank Fire!", $"fire {Pct(IgContent.FrfsrfRel)}% faster", $"стреляет на {Pct(IgContent.FrfsrfRel)}% быстрее"),
