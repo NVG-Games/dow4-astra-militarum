@@ -424,8 +424,7 @@ namespace AstraMilitarum.Guard
         }
 
         /// <summary>A GUID derived from a name: unique per name and the same in every session. Used for the action, slot and
-        /// condition ids M2.3 sets; Guid.NewGuid() would change them at every start, and saves may key state on them [I].
-        /// (The M2.1/M2.2 ghost-phase and gate ids still use Guid.NewGuid(); left as they are for now.)</summary>
+        /// condition ids; Guid.NewGuid() would change them at every start and on every PC, and saves may key state on them [I].</summary>
         private static string StableId(string name) =>
             new Guid(System.Security.Cryptography.MD5.HashData(System.Text.Encoding.UTF8.GetBytes("AstraMilitarum/" + name))).ToString();
 
@@ -463,6 +462,18 @@ namespace AstraMilitarum.Guard
             var l = list._list;
             for (int i = l.Count - 1; i >= 0; i--)
                 if (drop(l[i])) l.RemoveAt(i);
+        }
+
+        /// <summary>What two PCs with the same plugin file can still differ in, as far as the simulation is concerned: the switches, the forms a part took
+        /// and everything that was registered and published. For PrivateLobbies; no numbers, as their format depends on the PC's language.</summary>
+        internal static string SimulationState()
+        {
+            string All(IEnumerable<string> l) => string.Join(",", l);
+            return string.Join("\n",
+                $"switches {NodeConversion} {ForwardCommandIsHq} {BunkerLook} {AegisLook} {EmplacementOn} {TankCommanderHero} {MaelstromOn} {DefenceMapsOn} {AiOn}",
+                $"forms {TankCommanderIsHero} {SentinelCloned} {SwsCloned} {KasrkinCloned} {KasrkinSlots} {CommandSquadCloned} {CommandSquadMedic} {CommissarCloned} {AuspexReveal} {EntrenchBattery} {AiReady}",
+                "units " + All(Buildable), "buildings " + All(Constructions), "research " + All(Research), "upgrades " + All(Upgrades), "stratagems " + All(Stratagems),
+                "objects " + All(OwnObjects.ConvertAll(o => o.Type + ":" + o.Id)));
         }
 
         // ---- heroes -----------------------------------------------------------------------------------------
