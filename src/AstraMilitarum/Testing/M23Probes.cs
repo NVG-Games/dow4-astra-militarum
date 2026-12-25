@@ -707,6 +707,7 @@ namespace AstraMilitarum.Testing
             var s = Strat(IgContent.StratAirStrike);
             ExpectCp($"Air Strike {AirClear:F0} from the Ork HQ (clear of it)", Cost[IgContent.StratAirStrike], s != null && s.State != StratagemState.ReadyToExecute, $"state {s?.State}");
             Log.LogInfo($"[M23] match ending: {Battle.OutcomeSystem?.GameIsEnding}");
+            Log.LogInfo($"[M23] flights that showed the Valkyrie so far: {Models.ModelSwap.Flights}");
             // between the HQ (artillery) and the bombing line
             ShotAt(new Vector2D((_orkHqAt.X + _airAt.X) / 2f, (_orkHqAt.Y + _airAt.Y) / 2f), float.NaN, "artillery + air strike");
         }

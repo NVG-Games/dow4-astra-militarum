@@ -47,6 +47,8 @@ namespace AstraMilitarum.Import
             new Recipe { Name = "chimera", Game = 2, Make = Chimera, Tall = new Portrait.Pose(38, 12, 2.3f, 0.64f, 0.5f), Square = new Portrait.Pose(38, 12, 1.35f, 0.6f, 0.55f) },
             new Recipe { Name = "hellhound", Game = 1, Make = Hellhound, Tall = new Portrait.Pose(38, 12, 2.3f, 0.64f, 0.5f), Square = new Portrait.Pose(38, 12, 1.35f, 0.6f, 0.55f) },
             new Recipe { Name = "basilisk", Game = 1, Make = Basilisk, Tall = new Portrait.Pose(38, 12, 2.3f, 0.62f, 0.5f), Square = new Portrait.Pose(38, 12, 1.35f, 0.6f, 0.55f) },
+            // ---- in the air: hangs on the joint of the Space Marine Thunderhawk that flies for every faction ------------------
+            new Recipe { Name = "valkyrie", Game = 2, Make = Valkyrie },
         };
 
         private static Recipe Building1(string name, string model, float scale, float yaw, Func<string, string> parts) =>
@@ -149,6 +151,16 @@ namespace AstraMilitarum.Import
             }
             var skinner = new Skinner(Rig.RogalDorn, b => BoneMove.Rigid(rig(b).Place), b => new[] { (rig(b).Joint, 1f) });
             w.Unit(name, Rig.RogalDorn, skinner, old.Meshes, surface, Workshop.Olive, Workshop.Khaki, 2048, null, points);
+        }
+
+        private static void Valkyrie(Workshop w)
+        {
+            var old = Dow2Model.Load(w.Dow2, Vehicles2 + "valkyrie/valkyrie");
+            old.Meshes.RemoveAll(m => m.Material.EndsWith("crate", StringComparison.Ordinal));   // the old game drops a crate with it
+            // the Thunderhawk is 41 m wide here, so this one is a fifth larger than the old tanks. On the ground the joint is 6.21 m up and 5.05 m
+            // behind the middle; the landing gear stands on the ground then, and the hull lies over the middle
+            const float s = 1.2f, gear = 3.06f;
+            w.Rigid("valkyrie", old, M34.Scale(s).At(new V3(0, -6.206f - gear * s, 5.6f)), m => Surface.FromDow2(w.Dow2, old.Materials[m]), Workshop.Olive, Workshop.Khaki, 1024);
         }
 
         private static M34 Moved(float scale, float x, float z) => M34.Scale(scale).At(new V3(x, 0, z));

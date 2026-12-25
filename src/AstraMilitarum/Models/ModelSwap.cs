@@ -32,7 +32,7 @@ namespace AstraMilitarum.Models
     ///
     /// Anything that fails is logged once and leaves the stand-in model.
     /// </summary>
-    internal static class ModelSwap
+    internal static partial class ModelSwap
     {
         /// <summary>How one of the Guard's things wears a converted model.</summary>
         private sealed class Look
@@ -135,7 +135,7 @@ namespace AstraMilitarum.Models
 
         public static void Install(Harmony harmony)
         {
-            foreach (var hook in new[] { typeof(NewInstance), typeof(Bind3), typeof(Bind2), typeof(OverridePatch) }) harmony.CreateClassProcessor(hook).Patch();
+            foreach (var hook in new[] { typeof(NewInstance), typeof(Bind3), typeof(Bind2), typeof(OverridePatch), typeof(NewFlight) }) harmony.CreateClassProcessor(hook).Patch();
             MuzzlesOn = true;
             // Unity runs it once per frame on the main thread; the test driver uses it, too
             harmony.Patch(AccessTools.Method(typeof(UnitySynchronizationContext), nameof(UnitySynchronizationContext.ExecuteTasks)),
@@ -181,9 +181,9 @@ namespace AstraMilitarum.Models
             catch (Exception e) { Plugin.Logger.LogError($"Model {name} cannot be read; the stand-in stays: {e.Message}"); }
         }
 
-        private static Converted Get(Look look)
+        private static Converted Get(string model)
         {
-            lock (Gate) return Ready.TryGetValue(look.Model, out var c) && !c.Broken ? c : null;
+            lock (Gate) return Ready.TryGetValue(model, out var c) && !c.Broken ? c : null;
         }
 
         // ---- a new instance of a model -----------------------------------------------------------------------------------
@@ -197,7 +197,7 @@ namespace AstraMilitarum.Models
                 {
                     string id = __instance._Descriptor_k__BackingField?.Identifier;
                     if (id == null || instance == null || !Looks.TryGetValue(id, out var look)) return;
-                    var model = Get(look);
+                    var model = Get(look.Model);
                     if (Muzzles.TryGetValue(id, out var muzzles)) AddMuzzles(id, muzzles, model, instance.transform);
                     if (model == null) return;
                     if (model.File.Rig.Length > 0) DressUnit(id, model, instance);
@@ -312,6 +312,11 @@ namespace AstraMilitarum.Models
         /// <summary>Once per frame: a destroyed building sinks into the dust of the game's explosion.</summary>
         internal static void Tick()
         {
+            if (Bare.Count > 0)
+            {
+                try { Paint(); }
+                catch (Exception e) { Bare.Clear(); Plugin.Logger.LogError("Old models, the Valkyrie's material: " + e); }
+            }
             if (Collapses.Count == 0) return;
             try
             {
