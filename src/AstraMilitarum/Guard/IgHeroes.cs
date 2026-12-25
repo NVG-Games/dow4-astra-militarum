@@ -88,8 +88,7 @@ namespace AstraMilitarum.Guard
             AssignAbilityActionConfigData fx = FirstEffect<AssignAbilityActionConfigData>(up), theirs = FirstEffect<AssignAbilityActionConfigData>(source);
             Check(fx != null && fx.Ability?._identifier == PlasmaSource, PlasmaUpgradeSource + " changed shape");
             CheckOwn(UpgVeteranPlasma, (fx, theirs, "effect"), (up.SimulationData, source.SimulationData, "simulation data"));
-            if (string.IsNullOrEmpty(up.LocaKeyNameOverride)) up.LocaKeyNameOverride = PlasmaUpgradeSource;
-            if (string.IsNullOrEmpty(up.LocaKeyDescriptionOverride)) up.LocaKeyDescriptionOverride = PlasmaUpgradeSource;
+            up.LocaKeyNameOverride = up.LocaKeyDescriptionOverride = UpgCmdPlasma;   // the game has no text for its own pre-install; IgText has one for the wargear's
             UpgradeSlotData slot = null;
             foreach (var s in HeroSlots(veteran)) if (s?.PreInstalledUpgradeData?._identifier == PlasmaUpgradeSource) slot = s;
             Check(slot != null, Veteran + " has no Plasma Supercharge slot");
