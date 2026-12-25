@@ -97,10 +97,14 @@ namespace AstraMilitarum
 
         /// <summary>Screenshots a plan asks for (from m23 on): the camera goes to sim (X, Y) (nan = it stays) with the zoom (nan = keep), the
         /// shot follows 1.5 s later, one at a time.</summary>
-        private static readonly Queue<(float X, float Y, float Zoom, string What)> PlanShots = new Queue<(float, float, float, string)>();
+        private static readonly Queue<(float X, float Y, float Zoom, string What, float Settle)> PlanShots = new Queue<(float, float, float, string, float)>();
         private static float _planShotAt = -1, _aimedAt = -1;  // _aimedAt: when the configured schedule last moved the camera
         private static int _planShot;
-        internal static void ShotAt(float x, float y, float zoom, string what) => PlanShots.Enqueue((x, y, zoom, what));
+        /// <summary>No plan screenshot waits: the next one is taken at once.</summary>
+        internal static bool CameraFree => PlanShots.Count == 0;
+
+        /// <param name="settle">Seconds between aiming the camera and the picture.</param>
+        internal static void ShotAt(float x, float y, float zoom, string what, float settle = 1.5f) => PlanShots.Enqueue((x, y, zoom, what, settle));
 
         /// <summary>Comma list of numbers; bad entries are logged. "nan" is kept only where it means "leave as is"
         /// (<paramref name="allowNan"/>: zooms and camera targets). Those lists are read by position, so a bad or empty entry
@@ -478,7 +482,7 @@ namespace AstraMilitarum
                         {
                             if (aims) cam.FocusOnPosition(new Vector3(s.X, 0f, -s.Y), true);
                             if (zooms) cam.LerpToZoom(s.Zoom, 0f, null, true);
-                            _planShotAt = now + 1.5f;
+                            _planShotAt = now + s.Settle;
                             return;
                         }
                     }

@@ -28,6 +28,16 @@ namespace AstraMilitarum.Models
         /// <summary>From the joint to what holds the thrusters, and their places on the Thunderhawk (the same in all four prefabs of build 7153).</summary>
         private static readonly Vector3 ThrustersAt = new Vector3(6.8f, -0.72f, -7.14f), LeftThruster = new Vector3(-13.61f, 0.98f, 0.23f), RightThruster = new Vector3(-0.01f, 0.98f, 0.23f);
 
+        /// <summary>The joint's siblings on which the flights' timelines light more flames, and those flames' way from the Thunderhawk's engines into
+        /// a Valkyrie's nozzle. They burn on the left engine alone for half of a take-off (a slip in the game's own data), so a Valkyrie goes without:
+        /// scaled to nothing. What ignores the scale (the heat haze) stays at the nozzle.</summary>
+        private static readonly (string Engine, string Anchor, Vector3 Way)[] Flames =
+        {
+            ("eff_L_engine", "thruster_anchor_l", new Vector3(-4.94f, -0.98f, -6.41f)), ("eff_R_engine", "thruster_anchor_r", new Vector3(4.94f, -0.98f, -6.41f)),
+            ("eff_engine", "thruster_anchor_c", new Vector3(0f, 0.15f, -14.08f)),
+        };
+        private const float FlameScale = 1.5f;
+
         /// <summary>A Valkyrie that waits until the game has loaded the Thunderhawk's material, which ours is a copy of.</summary>
         private sealed class Unpainted { public MeshRenderer Ours; public Renderer Theirs; public Converted Model; public float Since; }
 
@@ -91,7 +101,22 @@ namespace AstraMilitarum.Models
                     t.localPosition = wear ? nozzle : left ? LeftThruster : RightThruster;
                     t.localScale = Vector3.one * (wear ? 0.6f : 1f);
                 }
-                else foreach (var r in t.GetComponentsInChildren<Renderer>(true)) r.forceRenderingOff = wear;   // engines a Valkyrie does not have
+                else   // engines a Valkyrie does not have: what burns there now, and what the timeline lights later
+                {
+                    foreach (var r in t.GetComponentsInChildren<Renderer>(true)) r.forceRenderingOff = wear;
+                    t.localScale = Vector3.one * (wear ? 0f : t.name == "eff_exhaust_thruster_B_M1" ? 1f : 0.5f);
+                }
+            }
+            var frame = joint.parent;
+            float size = frame.Find("eff_R_engine")?.localScale.x ?? 1f;   // 2 in the bombing run, 1 elsewhere
+            foreach (var (engine, anchor, way) in Flames)
+            {
+                var e = frame.Find(engine);
+                var a = e?.Find(anchor);
+                if (a == null) continue;
+                a.localPosition = wear ? way / size : Vector3.zero;
+                a.localScale = Vector3.one * (wear ? 0f : FlameScale);
+                if (engine == "eff_engine" && size != 1f) e.localScale = Vector3.one * (wear ? 0f : size);   // the bombing run lights its flames on the engine itself
             }
             if (wear) Flights++;
         }
