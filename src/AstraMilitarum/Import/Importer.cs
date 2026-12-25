@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using AstraMilitarum.Models;
 
 namespace AstraMilitarum.Import
 {
@@ -48,6 +49,12 @@ namespace AstraMilitarum.Import
                 try
                 {
                     r.Make(new Workshop(games, folder, log));
+                    foreach (var (suffix, pose, w, h) in new[] { ("tall", r.Tall, 124, 206), ("square", r.Square, 124, 124), ("icon", r.Icon, 100, 100) })
+                    {
+                        if (pose == null) continue;
+                        var card = new Portrait(folder, r.Name).Card(w, h, pose.Value, r.CardWithout).FlipRows();
+                        new TextureFile { Format = (int)TextureKind.Rgba, Width = w, Height = h, Mips = 1, Data = card.P }.Write(Path.Combine(folder, $"card_{r.Name}_{suffix}.atex"));
+                    }
                     File.AppendAllText(index, r.Name + "\n");
                     made++;
                 }

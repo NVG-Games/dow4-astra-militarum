@@ -12,6 +12,10 @@ namespace AstraMilitarum.Import
         /// <summary>1: Dawn of War Gold, 2: Dawn of War II: Retribution.</summary>
         public int Game;
         public Action<Workshop> Make;
+        /// <summary>How the model sits for its cards: a unit's tall and square card, or a building's icon. Null: no card.</summary>
+        public Portrait.Pose? Tall, Square, Icon;
+        /// <summary>Parts of the model that the card leaves out (a sword that hangs in the air in the rest pose).</summary>
+        public Func<V3, bool> CardWithout;
     }
 
     internal static class Recipes
@@ -29,21 +33,21 @@ namespace AstraMilitarum.Import
             Building1("vox_relay_1", "guard_listening_post", 1.4f, 0, s => s == "listening_post" ? "" : null),
             Building1("vox_relay_2", "guard_listening_post", 1.4f, 0, s => s == "listening_post" || s.StartsWith("addon_1", StringComparison.Ordinal) ? "" : null),
             Building1("vox_relay_3", "guard_listening_post", 1.4f, 0, s => s == "listening_post" || s.StartsWith("addon_2", StringComparison.Ordinal) || s == "addon_1_sandbags" ? "" : null),
-            new Recipe { Name = "plasma_generator", Game = 2, Make = w => w.Building2("plasma_generator", M34.Scale(0.95f), Everything, Guard2 + "structures/ig_plasma_generator/ig_plasma_generator") },
+            new Recipe { Name = "plasma_generator", Game = 2, Make = w => w.Building2("plasma_generator", M34.Scale(0.95f), Everything, Guard2 + "structures/ig_plasma_generator/ig_plasma_generator"), Icon = new Portrait.Pose(32, 16, 1.05f, 0.5f, 0.5f) },
             // the landing pad beside the second game's headquarters, without the tower and the parked Valkyrie; its deck at the height units walk on
-            new Recipe { Name = "landing_pad", Game = 2, Make = w => w.Building2("landing_pad", M34.Scale(1.3f).At(new V3(13.27f * 1.3f, 0.35f, 0)), PadOnly, Guard2 + "structures/ig_base/ig_base") },
+            new Recipe { Name = "landing_pad", Game = 2, Make = w => w.Building2("landing_pad", M34.Scale(1.3f).At(new V3(13.27f * 1.3f, 0.35f, 0)), PadOnly, Guard2 + "structures/ig_base/ig_base"), Icon = new Portrait.Pose(25, 34, 1.05f, 0.5f, 0.5f) },
             // ---- people --------------------------------------------------------------------------------------------------
-            new Recipe { Name = "kasrkin", Game = 2, Make = Kasrkin },
-            new Recipe { Name = "commissar", Game = 2, Make = Commissar },
+            new Recipe { Name = "kasrkin", Game = 2, Make = Kasrkin, Tall = new Portrait.Pose(28, 4, 1.75f, 0.4f, 0.7f), Square = new Portrait.Pose(28, 4, 2.3f, 0.4f, 0.8f) },
+            new Recipe { Name = "commissar", Game = 2, Make = Commissar, Tall = new Portrait.Pose(20, 2, 1.9f, 0.5f, 0.72f), Square = new Portrait.Pose(20, 2, 2.7f, 0.5f, 0.84f), CardWithout = p => p.X < -0.42f && p.Y > 1.2f },
             // ---- vehicles, on the joints of the Rogal Dorn --------------------------------------------------------------
-            new Recipe { Name = "leman_russ", Game = 2, Make = LemanRuss },
-            new Recipe { Name = "chimera", Game = 2, Make = Chimera },
-            new Recipe { Name = "hellhound", Game = 1, Make = Hellhound },
-            new Recipe { Name = "basilisk", Game = 1, Make = Basilisk },
+            new Recipe { Name = "leman_russ", Game = 2, Make = LemanRuss, Tall = new Portrait.Pose(38, 12, 2.3f, 0.64f, 0.5f), Square = new Portrait.Pose(38, 12, 1.35f, 0.6f, 0.55f) },
+            new Recipe { Name = "chimera", Game = 2, Make = Chimera, Tall = new Portrait.Pose(38, 12, 2.3f, 0.64f, 0.5f), Square = new Portrait.Pose(38, 12, 1.35f, 0.6f, 0.55f) },
+            new Recipe { Name = "hellhound", Game = 1, Make = Hellhound, Tall = new Portrait.Pose(38, 12, 2.3f, 0.64f, 0.5f), Square = new Portrait.Pose(38, 12, 1.35f, 0.6f, 0.55f) },
+            new Recipe { Name = "basilisk", Game = 1, Make = Basilisk, Tall = new Portrait.Pose(38, 12, 2.3f, 0.62f, 0.5f), Square = new Portrait.Pose(38, 12, 1.35f, 0.6f, 0.55f) },
         };
 
         private static Recipe Building1(string name, string model, float scale, float yaw, Func<string, string> parts) =>
-            new Recipe { Name = name, Game = 1, Make = w => w.Building1(name, Structures1 + model, M34.Yaw(yaw) * M34.Scale(scale), parts) };
+            new Recipe { Name = name, Game = 1, Make = w => w.Building1(name, Structures1 + model, M34.Yaw(yaw) * M34.Scale(scale), parts), Icon = new Portrait.Pose(32, 24, 1.12f, 0.5f, 0.5f) };
 
         private static bool Everything(SourceMesh m, string bone) => true;
 

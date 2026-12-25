@@ -1152,7 +1152,7 @@ namespace AstraMilitarum.Testing
             if (_t < _scanAt) return false;
             var (shown, empty) = IgImages.Scan();
             empty.ExceptWith(_baseline);   // known by now, and not ours
-            _seen.UnionWith(shown.Where(IgContent.GuardSpriteKeys.Contains));
+            _seen.UnionWith(shown.Select(Models.Cards.Vanilla).Where(IgContent.GuardSpriteKeys.Contains));
             if (_firstScan == null && empty.Count > 0)
             {
                 _firstScan = empty;
@@ -1163,7 +1163,7 @@ namespace AstraMilitarum.Testing
             if (_firstScan != null) empty.IntersectWith(_firstScan);
             foreach (string k in empty)
             {
-                bool ours = IgContent.GuardSpriteKeys.Contains(k);
+                bool ours = IgContent.GuardSpriteKeys.Contains(k) || Models.Cards.IsOurs(k);
                 if (ours) _missing.Add($"{k} ({what})");
                 else if (_baseline.Add(k)) Log.LogInfo($"[M27] C12 baseline ({what}): {k} shows no sprite (not one of ours)");
             }

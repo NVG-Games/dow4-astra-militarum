@@ -181,15 +181,19 @@ namespace AstraMilitarum
                 }
 
                 if (Config.Bind("General", "OldGameModels", true,
-                        "Give the Guard models from the older games: buildings, Kasrkin, the Lord Commissar and more. The mod converts them once, on this PC, from your own " +
+                        "Give the Guard models from the older games: buildings, tanks, Kasrkin and the Lord Commissar. The mod converts them once, on this PC, from your own " +
                         "Steam copies of Dawn of War Gold and Dawn of War II: Retribution; without those games the units keep their stand-ins. " +
                         "Looks only. Restart the game after changing it.").Value)
                 {
                     try
                     {
+                        string imported = Path.Combine(Paths.PluginPath, "AstraMilitarum", "imported");
                         Models.ModelSwap.Install(harmony);
-                        Models.ModelSwap.Start(Path.Combine(Paths.PluginPath, "AstraMilitarum", "imported"), Paths.GameRootPath, SteamFolder());
+                        Models.ModelSwap.Start(imported, Paths.GameRootPath, SteamFolder());
                         Log.LogInfo("Old model hooks installed");
+                        // the looks above do not depend on it: without it the cards stay the game's
+                        try { Models.Cards.Install(harmony, imported); }
+                        catch (Exception e) { Log.LogError("Card hook failed; the Guard keeps the game's cards: " + e); }
                     }
                     catch (Exception e) { Log.LogError("Old model hooks failed; the Guard keeps its stand-in models: " + e); }
                 }

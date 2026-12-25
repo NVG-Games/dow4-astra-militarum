@@ -198,7 +198,7 @@ namespace AstraMilitarum.Testing
                     string icon = e.Text == IgContent.Commander ? "UnitCardSpriteAtlas$$Square_UnitCard_IMP_Guardsman"
                                   : e.Text == IgContent.Veteran ? "UnitCardSpriteAtlas$$Square_UnitCard_IMP_Veteran"
                                   : e.Text == IgContent.Commissar ? IgContent.CommissarCard : "?";
-                    LobbyExpect(e.Icon == icon && !string.IsNullOrEmpty(e.TooltipTitle) && !e.TooltipTitle.EndsWith("_name"),
+                    LobbyExpect(Models.Cards.Vanilla(e.Icon) == icon && !string.IsNullOrEmpty(e.TooltipTitle) && !e.TooltipTitle.EndsWith("_name"),
                         $"hero entry '{e.Text}': icon {e.Icon} (expected {icon}), name '{e.TooltipTitle}'");
                 }
             }
@@ -738,7 +738,7 @@ namespace AstraMilitarum.Testing
             if (_commissar)
             {
                 var hero = cards.Find(c => c.Id == IgContent.Commissar);
-                Expect(hero.Icon == IgContent.CommissarTallCard, $"Lord Commissar card {hero.Icon} (expected {IgContent.CommissarTallCard})");
+                Expect(Models.Cards.Vanilla(hero.Icon) == IgContent.CommissarTallCard, $"Lord Commissar card {hero.Icon} (expected {IgContent.CommissarTallCard})");
             }
             ShotAt(Pos(_hq), float.NaN, "HQ panel");
             return true;

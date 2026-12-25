@@ -59,7 +59,30 @@ namespace AstraMilitarum.Models
             [Guard.IgContent.MdlKasrkin] = new Look { Model = "kasrkin" },
             [Guard.IgContent.MdlKasrkinSgt] = new Look { Model = "kasrkin" },
             [Guard.IgContent.CommissarModel] = new Look { Model = "commissar" },
+            [Guard.IgContent.LemanRussVehicle] = new Look { Model = "leman_russ" },
+            [Guard.IgContent.ChimeraVehicle] = new Look { Model = "chimera" },
+            [Guard.IgContent.HellhoundVehicle] = new Look { Model = "hellhound" },
+            [Guard.IgContent.BasiliskVehicle] = new Look { Model = "basilisk" },
         };
+
+        /// <summary>A point of ours on a vehicle where a gun's fire appears. The Rogal Dorn's own points lie at the Dorn's muzzles; the game's
+        /// animator puts them back every frame, so ours hangs below one of them.</summary>
+        internal sealed class Muzzle
+        {
+            /// <summary>Name of the point in the converted model.</summary>
+            public string Point;
+            /// <summary>The transform it moves with, a direct child of the vehicle.</summary>
+            public string Follow;
+            /// <summary>The Dorn's own point: its place without a converted model, and always its direction.</summary>
+            public string Stand;
+            /// <summary>What the weapon data names; a path, so the game finds it without a search.</summary>
+            public string Path => Follow + "/astra_muzzle_" + Point;
+        }
+
+        /// <summary>By vehicle identifier; filled by the content before any vehicle exists.</summary>
+        internal static readonly Dictionary<string, List<Muzzle>> Muzzles = new Dictionary<string, List<Muzzle>>(StringComparer.Ordinal);
+        /// <summary>The hooks are in, so weapon data may name our muzzle points.</summary>
+        internal static bool MuzzlesOn { get; private set; }
 
         /// <summary>A converted model and the Unity objects made from it, which live until the game closes.</summary>
         private sealed class Converted
@@ -107,6 +130,7 @@ namespace AstraMilitarum.Models
         public static void Install(Harmony harmony)
         {
             foreach (var hook in new[] { typeof(NewInstance), typeof(Bind3), typeof(Bind2), typeof(OverridePatch) }) harmony.CreateClassProcessor(hook).Patch();
+            MuzzlesOn = true;
             // Unity runs it once per frame on the main thread; the test driver uses it, too
             harmony.Patch(AccessTools.Method(typeof(UnitySynchronizationContext), nameof(UnitySynchronizationContext.ExecuteTasks)),
                           postfix: new HarmonyMethod(AccessTools.Method(typeof(ModelSwap), nameof(Tick))));
@@ -168,6 +192,7 @@ namespace AstraMilitarum.Models
                     string id = __instance._Descriptor_k__BackingField?.Identifier;
                     if (id == null || instance == null || !Looks.TryGetValue(id, out var look)) return;
                     var model = Get(look);
+                    if (Muzzles.TryGetValue(id, out var muzzles)) AddMuzzles(id, muzzles, model, instance.transform);
                     if (model == null) return;
                     if (model.File.Rig.Length > 0) DressUnit(id, model, instance);
                     else
@@ -301,6 +326,26 @@ namespace AstraMilitarum.Models
             {
                 Collapses.Clear();
                 Plugin.Logger.LogError("Old models, collapse: " + e);
+            }
+        }
+
+        /// <summary>Also without a converted model: the vehicle's weapon data names these points.</summary>
+        private static void AddMuzzles(string id, List<Muzzle> muzzles, Converted model, Transform root)
+        {
+            foreach (var m in muzzles)
+            {
+                Transform follow = root.Find(m.Follow), stand = root.Find(m.Stand);
+                if (follow == null || stand == null)
+                {
+                    if (Logged.Add(id + m.Point)) Plugin.Logger.LogError($"Old models: {id} has no {(follow == null ? m.Follow : m.Stand)}; its {m.Point} gun shows no fire");
+                    continue;
+                }
+                Vector3 at = stand.position;
+                if (model != null) foreach (var (name, x, y, z) in model.File.Points) if (name == m.Point) at = root.TransformPoint(new Vector3(x, y, z));
+                var point = new GameObject(m.Path.Substring(m.Path.IndexOf('/') + 1)).transform;
+                point.SetParent(root, false);
+                point.SetPositionAndRotation(at, stand.rotation);
+                point.SetParent(follow, true);
             }
         }
 

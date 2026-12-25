@@ -222,5 +222,5 @@ namespace AstraMilitarum.Import
     }
 
     /// <summary>The numbers are Unity's TextureFormat values.</summary>
-    internal enum TextureKind { Dxt1 = 10, Dxt5 = 12, Bc4 = 26 }
+    internal enum TextureKind { Rgba = 4, Dxt1 = 10, Dxt5 = 12, Bc4 = 26 }
 }
