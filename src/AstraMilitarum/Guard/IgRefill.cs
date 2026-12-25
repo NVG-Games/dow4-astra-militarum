@@ -110,7 +110,7 @@ namespace AstraMilitarum.Guard
         }
 
         /// <summary>Population of the Guard's infantry [P]. In a skirmish every other faction's squad takes 5 of the 200 (their data override the campaign's
-        /// 1 or 2); the Guard's have no such override and kept 2, so a long match allowed a hundred squads of twenty men, without upkeep.</summary>
+        /// 1 or 2); the Guard's have no such override and kept 2, so a long match allowed a hundred squads of twenty men.</summary>
         private static readonly (string Id, int Amount)[] SquadPopulation = { (CadiansSkm, 4), (ShockSkm, 2), (SpecialWeapons, 3), (Kasrkin, 4), (CommandSquad, 3) };
 
         /// <summary>While every clone is unregistered. A squad that fails keeps the vanilla 2; never throws.</summary>

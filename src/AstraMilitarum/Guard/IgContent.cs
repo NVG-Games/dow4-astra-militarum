@@ -127,6 +127,7 @@ namespace AstraMilitarum.Guard
             LinkCommanderPlasma(heroModels, wargear);
             var refill = PrepareRefill(wargear?.Cadians, wargear?.Shock, sws?.Unit, kasrkin?.Unit, cmd?.Unit, snipers?.Unit);
             SetPopulation(wargear?.Cadians, wargear?.Shock, sws?.Unit, kasrkin?.Unit, cmd?.Unit);
+            SetUpkeep(wargear?.Cadians, wargear?.Shock, sws?.Unit, kasrkin?.Unit, cmd?.Unit, snipers?.Unit, commander, veteran, commissar?.Unit);
             // m25 run 1 fix: the Guard clones that may enter the pad get EntererData and ReservableData; without them every enter
             // order ends at once (Unit.CanEnterStructure, IgPad). Here every unit clone exists and nothing is registered; a
             // failure takes the pad out before the Enginseer lists it.

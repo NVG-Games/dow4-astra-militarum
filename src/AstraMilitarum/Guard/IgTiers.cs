@@ -424,7 +424,8 @@ namespace AstraMilitarum.Guard
         {
             var u = Copy<UnitData>(src, id);
             var sim = u.SimulationData;
-            sim._requisitionUpkeep = upkeepPerMinute;  // per minute (UpkeepIncomeModifier 03687770)
+            sim._requisitionUpkeep = upkeepPerMinute;  // per minute (UpkeepIncomeModifier.UpdateTick 03688240)
+            sim._forcedRetreatTime = RetreatSeconds;
             sim.RatingForSkirmish = rfs;               // read by Skirmish.GetUnitRatingPrefix through GetRatingForSkirmish
             Check(u.Vehicles != null && u.Vehicles.Count == 1, id + ": expected one vehicle");
             if (vehicle != null) u.Vehicles[0].Vehicle = vehicle;  // VehicleAmount is a class, copied with the unit
