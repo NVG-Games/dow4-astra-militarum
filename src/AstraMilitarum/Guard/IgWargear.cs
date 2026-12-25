@@ -120,7 +120,9 @@ namespace AstraMilitarum.Guard
                 for (int i = 0; i < l.Count; i++) l[i] = w.Weapons[l[i]._identifier];  // a class list: set_Item is safe
             }
             w.Cadians = Squad(CadiansSource, CadiansSkm, w.Weapons, ownName: false);
+            w.Cadians.SimulationData.RatingForSkirmish = CadianRating;
             w.Shock = Squad(ShockSource, ShockSkm, w.Weapons, ownName: true);
+            w.Shock.SimulationData.RatingForSkirmish = ShockRating;
             if (CommanderWargear) PrepareCommanderWargear(w);
             ValidateWargear(w, commander);
             if (w.CommanderSlot != null) HeroSlots(commander).Add(w.CommanderSlot);  // a class list; DropWargear takes it out again

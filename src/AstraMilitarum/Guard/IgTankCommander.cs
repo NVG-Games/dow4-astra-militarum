@@ -66,7 +66,7 @@ namespace AstraMilitarum.Guard
             var c = new TankContent { Hero = hero };
             c.Vehicle = VehicleClone(DornVehicle, TankCommanderVehicle, TankCommanderHp);   // same mounts; the cannon shot kept
             // upkeep, RFS, no spawnlord tags, the Dorn's texts (M2.2's helper); armour 9 and population 15 inherited
-            c.Unit = VehicleUnit(DornSource, TankCommander, c.Vehicle, 60f, 25, TypeRef<Tag.Set_HeavyVehicles>());
+            c.Unit = VehicleUnit(DornSource, TankCommander, c.Vehicle, 60f, TankCommanderRating, TypeRef<Tag.Set_HeavyVehicles>());
             CheckOwnUnitLists(c.Unit, DornSource);                            // before the M2.6 writes
             // D16: the unit and vehicle sims the hero flags go into (VehicleClone/VehicleUnit wrote them already; the print of
             // PrepareTankCommanderPart covers those writes)
@@ -236,7 +236,7 @@ namespace AstraMilitarum.Guard
             UnitSimulationData u = null;
             Check(AbstractSimulationData<UnitSimulationData>.TryGetEntry(TankCommander, out u) && u != null, TankCommander + " has no simulation data");
             string vehicle = u.Vehicles != null && u.Vehicles.Length > 0 ? u.Vehicles[0]?.VehicleDataIdentifier : null;
-            Check(u.Faction == F.ImperialGuard && vehicle == TankCommanderVehicle && u._armor == 9 && u.RatingForSkirmish == 25 && u._requisitionUpkeep == 60f && u.IsHeroUnit == c.Hero,
+            Check(u.Faction == F.ImperialGuard && vehicle == TankCommanderVehicle && u._armor == 9 && u.RatingForSkirmish == TankCommanderRating && u._requisitionUpkeep == 60f && u.IsHeroUnit == c.Hero,
                 $"{TankCommander}: faction {u.Faction}, vehicle {vehicle}, armour {u._armor}, rating {u.RatingForSkirmish}, upkeep {u._requisitionUpkeep}, hero {u.IsHeroUnit}");
             CheckOrderSim(c.Order);
             string layout = SimSlots(c.Unit);

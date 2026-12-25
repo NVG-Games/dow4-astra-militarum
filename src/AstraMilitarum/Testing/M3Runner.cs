@@ -104,6 +104,8 @@ namespace AstraMilitarum.Testing
             internal int FirstDiff = -1, InvalidTick = -1;
             internal bool EndPicture;
             internal readonly StringBuilder Samples = new StringBuilder();
+            internal readonly Dictionary<int, (int Last, int Most)> Men = new Dictionary<int, (int, int)>();   // by unit
+            internal readonly Dictionary<int, int> Back = new Dictionary<int, int>();   // by slot
         }
 
         private enum S { Menu, Starting, Running, Ended, Leaving, Finished }
@@ -530,10 +532,17 @@ namespace AstraMilitarum.Testing
 
         private const string SampleHeader = "id,tick,slot,faction,difficulty,req,pow,cp,pop,inc_req,inc_pow,phase,situation,units_ai,army_ai,want_units,want_army,"
             + "builders,prod_buildings,nodes_req,nodes_pow,nodes_upgraded,produced,lost,killed,bld_made,bld_lost,bld_destroyed,earned_req,earned_pow,spent_req,spent_pow,"
-            + "research,damage,hqs,next_buy,units,structures\n";
+            + "research,damage,hqs,next_buy,units,structures,men,men_back,squads_low\n";
 
         private static void Sample(BattleView view, int tick)
         {
+            if (tick <= _run.M.Sample)
+                try
+                {
+                    int rows = UnitTable.Write(Path.Combine(_dir, "static.csv"));
+                    if (rows >= 0) Log.LogInfo($"[M3] {rows} units written to static.csv");
+                }
+                catch (Exception e) { Log.LogWarning("[M3] the unit table could not be written: " + e.Message); }
             var bps = Battle.BattleParticipantSystem;
             var rs = Battle.ResourceSystem;
             var st = view.SystemActorsReady ? view.StatisticSystemActor : null;
@@ -563,7 +572,8 @@ namespace AstraMilitarum.Testing
                     string line = $"[M3] {_run.M.Id}: slot {p.Slot} human Guard setup {_run.Setup[p.Slot]}: computer player {planner}, T3 research {granted}";
                     if (_run.Setup[p.Slot] == "ok") Log.LogInfo(line); else Log.LogError("[M3] FAILED: " + line);
                 }
-                var units = CountUnits(sid);
+                var units = CountUnits(sid, out int men, out int low);
+                if (tick % (2 * TicksPerMinute) < _run.M.Sample) LogReinforcement(p, sid, tick);
                 var structures = CountStructures(sid, out int hqs);
                 var c = new List<string>
                 {
@@ -589,6 +599,9 @@ namespace AstraMilitarum.Testing
                 c.Add((ai?.ScheduledPurchase?.BestOptionDescription ?? "").Replace(',', ';').Replace('\n', ' '));
                 c.Add(Join(units));
                 c.Add(Join(structures));
+                c.Add(men.ToString());
+                c.Add((_run.Back.TryGetValue(p.Slot, out int back) ? back : 0).ToString());
+                c.Add(low.ToString());
                 _run.Samples.Append(string.Join(",", c)).Append('\n');
 
                 if (bb != null) _run.MaxPhase[p.Slot] = Math.Max(_run.MaxPhase.TryGetValue(p.Slot, out int was) ? was : 0, bb.GamePhaseIndex);
@@ -689,16 +702,69 @@ namespace AstraMilitarum.Testing
             if (!_run.First.ContainsKey(key)) _run.First[key] = tick;
         }
 
-        private static SortedDictionary<string, int> CountUnits(BattleSlotId slot)
+        /// <summary>One line per slot every two minutes: the squads that have lost men, and what the game says about refilling them.</summary>
+        private static void LogReinforcement(Player p, BattleSlotId slot, int tick)
         {
+            try
+            {
+                KingArt.Utils.Collections.Readonly.ReadonlyList<UnitId> ids = null;
+                if (!Battle.UnitSystem.TryGetUnitsForBattleSlot(slot, out ids) || ids == null) return;
+                int full = 0;
+                var parts = new List<string>();
+                for (int i = 0; i < ids.Count; i++)
+                {
+                    var u = Battle.UnitSystem.GetUnit(ids[i]);
+                    if (u?.Identifier == null || !_run.Men.TryGetValue((int)ids[i], out var men)) continue;
+                    if (men.Last >= men.Most) { full++; continue; }
+                    string text = "no such ability";
+                    var found = new Il2CppSystem.Collections.Generic.List<KingArt.BattleLib.Systems.AbilityId>();
+                    if (Battle.AbilitySystem.HasAbility(KingArt.BattleLib.Abilities.AbilityType.Aid, u.EntityId, found))
+                        for (int k = 0; k < found.Count; k++)
+                        {
+                            KingArt.BattleLib.Abilities.AbstractAbilityState s = null;
+                            if (!Battle.AbilitySystem.TryGetAbility(KingArt.BattleLib.Abilities.AbilityType.Aid, found[k], out s) || s == null || !s.Identifier.Contains("reinforcement")) continue;
+                            var a = s.TryCast<KingArt.BattleLib.Abilities.AidAbilityState>();
+                            text = $"{s.State}, enabled {s.Enabled}, valid {s.ExecutionConditionsValid}, auto {Battle.AbilitySystem.IsAbilityAutoExecuting(KingArt.BattleLib.Abilities.AbilityType.Aid, found[k])}, "
+                                 + $"allowed {Battle.AbilitySystem.IsAbilityAbleToAutoExecuteForBattleSlot(slot, s.Identifier)}, cost {Price(a?.AidCost)} of {Price(a?.BuildCost)}, stacks {a?.ReinforceStacks?.Count}";
+                        }
+                    parts.Add($"{u.Identifier.Replace("unit_", "")} {men.Last}/{men.Most}: {text}");
+                }
+                Log.LogInfo($"[M3] {_run.M.Id} t={tick / (float)TicksPerMinute:F1}: slot {p.Slot} {Short(p.Faction)}: {full} units are full; short of men: [{string.Join("; ", parts)}]");
+            }
+            catch (Exception e) { Log.LogWarning("[M3] reinforcement not readable: " + e.Message); }
+        }
+
+        private static string Price(Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<ResourceCost> c)
+        {
+            if (c == null) return "-";
+            var parts = new List<string>();
+            for (int i = 0; i < c.Length; i++) parts.Add($"{c[i].Amount:F0}{(c[i].TypeOfResource == ResourceType.Requisition ? "R" : "P")}");
+            return parts.Count == 0 ? "nothing" : string.Join("+", parts);
+        }
+
+        /// <param name="men">Members of all units. Run.Back adds up by how much a unit has grown between two samples: men that were reinforced
+        /// (and a hero who joined).</param>
+        /// <param name="low">Squads with at most half of the members they have had.</param>
+        private static SortedDictionary<string, int> CountUnits(BattleSlotId slot, out int men, out int low)
+        {
+            men = low = 0;
             var r = new SortedDictionary<string, int>(StringComparer.Ordinal);
             var us = Battle.UnitSystem;
             KingArt.Utils.Collections.Readonly.ReadonlyList<UnitId> ids = null;
             if (!us.TryGetUnitsForBattleSlot(slot, out ids) || ids == null) return r;
             for (int i = 0; i < ids.Count; i++)
             {
-                string id = us.GetUnit(ids[i])?.Identifier;
-                if (id != null) r[id] = r.TryGetValue(id, out int n) ? n + 1 : 1;
+                var u = us.GetUnit(ids[i]);
+                string id = u?.Identifier;
+                if (id == null) continue;
+                r[id] = r.TryGetValue(id, out int n) ? n + 1 : 1;
+                int now = u.MemberCount, key = (int)ids[i];
+                men += now;
+                bool known = _run.Men.TryGetValue(key, out var was);
+                if (known && now > was.Last) _run.Back[(int)slot] = (_run.Back.TryGetValue((int)slot, out int b) ? b : 0) + now - was.Last;
+                int most = known ? Math.Max(was.Most, now) : now;
+                _run.Men[key] = (now, most);
+                if (most > 1 && 2 * now <= most) low++;
             }
             return r;
         }
@@ -778,10 +844,9 @@ namespace AstraMilitarum.Testing
                     foreach (var id in seen.OrderBy(x => x, StringComparer.Ordinal))
                     {
                         int first = r.First.TryGetValue(p.Slot + "|" + id, out int f) ? f : -1;
-                        sb.Append($"{Id(r)},{p.Slot},{Short(p.Faction)},{id},{N(st.GetStatistic(StatisticType.EntityProduced, (BattleSlotId)p.Slot, id))},{N(st.GetStatistic(StatisticType.EntityLost, (BattleSlotId)p.Slot, id))},"
-                                  + $"{N(st.GetStatistic(StatisticType.EntityKilled, (BattleSlotId)p.Slot, id))},{N(st.GetStatistic(StatisticType.DamageDealt, (BattleSlotId)p.Slot, id))},{first}\n");
+                        sb.Append($"{Id(r)},{p.Slot},{Short(p.Faction)},{id},{N(st.GetStatistic(StatisticType.EntityProduced, (BattleSlotId)p.Slot, id))},{N(st.GetStatistic(StatisticType.EntityLost, (BattleSlotId)p.Slot, id))},{first}\n");   // kills and damage are not kept by id
                     }
-                    Append("units.csv", "id,slot,faction,identifier,produced,lost,killed,damage,first_tick\n", sb.ToString());
+                    Append("units.csv", "id,slot,faction,identifier,produced,lost,first_tick\n", sb.ToString());
                 }
                 long mem = System.Diagnostics.Process.GetCurrentProcess().PrivateMemorySize64 >> 20;
                 uint sum = r.Sums.Count > 0 ? r.Sums[r.Sums.Count - 1] : 0;

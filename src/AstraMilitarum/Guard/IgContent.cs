@@ -36,7 +36,13 @@ namespace AstraMilitarum.Guard
         internal static readonly List<string> Buildable = new List<string> { CadiansSource, ShockSource, Commander, Veteran, Enginseer };
 
         /// <summary>[P] The Chaplain and the Chief Librarian have 10.</summary>
-        private const int HeroRating = 10;
+        /// <summary>
+        /// What every skirmish AI thinks a Guard unit is worth (RatingForSkirmish), on the scale of the stock units: 30 to 50 requisition a point
+        /// (Rangers 3, Intercessors 8, a Dreadnought 17; 1 power counts as 3). The numbers of the prologue were about twice as high. So the Guard's
+        /// computer player saw 34 points of its own against 16 of the Orks in an even fight, attacked, and lost 19 squads in 8 minutes (M4).
+        /// </summary>
+        private const int HeroRating = 7, CadianRating = 3, ShockRating = 3, SwsRating = 4, KasrkinRating = 7, CommandRating = 4, SharpshooterRating = 4,
+            SentinelRating = 10, DornRating = 24, TankCommanderRating = 28;
 
         internal static bool Injected { get; private set; }
         /// <summary>VanillaUiPrint at the top of Inject (D16), compared in SelfTestNames.</summary>

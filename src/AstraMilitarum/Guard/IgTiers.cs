@@ -98,7 +98,7 @@ namespace AstraMilitarum.Guard
             if (t.SentinelVehicle != null && SentinelLaserDamage > 0f)
                 try { PinLaser(t); }
                 catch (Exception e) { Plugin.Logger.LogError("Scout Sentinel (M4): its multi-laser could not be copied; it keeps the vanilla weapon: " + e); }
-            t.Sentinel = VehicleUnit("unit_imp_sentinel_multilas_default", Sentinel, t.SentinelVehicle, 28f, 16, TypeRef<Tag.Type_Vehicle>());
+            t.Sentinel = VehicleUnit("unit_imp_sentinel_multilas_default", Sentinel, t.SentinelVehicle, 28f, SentinelRating, TypeRef<Tag.Type_Vehicle>());
             if (SentinelSwap)
             {
                 // M2.3, isolated inside the tiers: a failure leaves the Sentinel as in M2.2
@@ -109,7 +109,7 @@ namespace AstraMilitarum.Guard
                     t.Swap = null;
                 }
             }
-            t.Dorn = VehicleUnit("unit_imp_rogaldorntank_oppressor_default", RogalDorn, null, 53f, 22, TypeRef<Tag.Set_HeavyVehicles>());
+            t.Dorn = VehicleUnit("unit_imp_rogaldorntank_oppressor_default", RogalDorn, null, 53f, DornRating, TypeRef<Tag.Set_HeavyVehicles>());
             if (CastigatorOn)
             {
                 // M2.6, own isolation as the Swap: a failure leaves the Dorn as in M2.2 (its one write into t.Dorn is undone)
@@ -719,8 +719,8 @@ namespace AstraMilitarum.Guard
             }
 
             // balance values (not worth dropping M2.2 for)
-            var balance = new List<(string, float, int)> { (Sentinel, 28f, 16), (RogalDorn, 53f, 22) };
-            if (SentinelSwapReady) balance.AddRange(new[] { (SentinelMissile, 28f, 16), (SentinelPlasma, 28f, 16) });
+            var balance = new List<(string, float, int)> { (Sentinel, 28f, SentinelRating), (RogalDorn, 53f, DornRating) };
+            if (SentinelSwapReady) balance.AddRange(new[] { (SentinelMissile, 28f, SentinelRating), (SentinelPlasma, 28f, SentinelRating) });
             foreach (var (id, upkeep, rfs) in balance)
             {
                 UnitSimulationData u = null;

@@ -45,8 +45,8 @@ namespace AstraMilitarum.Guard
             var s = new SwapContent();
             s.MissileVehicle = VehicleClone("imp_sentinel_missile", SentinelMissileVehicle, 1300);
             s.PlasmaVehicle = VehicleClone("imp_sentinel_plasmacannon", SentinelPlasmaVehicle, 1300);
-            s.Missile = VehicleUnit("unit_imp_sentinel_missile", SentinelMissile, s.MissileVehicle, 28f, 16, TypeRef<Tag.Role_AntiVehicle>());
-            s.Plasma = VehicleUnit("unit_imp_sentinel_plasmacannon", SentinelPlasma, s.PlasmaVehicle, 28f, 16,
+            s.Missile = VehicleUnit("unit_imp_sentinel_missile", SentinelMissile, s.MissileVehicle, 28f, SentinelRating, TypeRef<Tag.Role_AntiVehicle>());
+            s.Plasma = VehicleUnit("unit_imp_sentinel_plasmacannon", SentinelPlasma, s.PlasmaVehicle, 28f, SentinelRating,
                 TypeRef<Tag.Type_Vehicle>(), TypeRef<Tag.Type_Walker>(), TypeRef<Tag.Role_AntiVehicle>(), TypeRef<Tag.Phase_Mid>());
             s.Plasma.SimulationData._rating = 15;  // [P] vanilla 0
             s.MultiUpg = SwapUpgrade(UpgSentinelMulti, t.Sentinel, "multilaser", Costs((ResourceType.Requisition, 40f)));
@@ -195,7 +195,7 @@ namespace AstraMilitarum.Guard
                 UnitSimulationData u = null;
                 Check(AbstractSimulationData<UnitSimulationData>.TryGetEntry(id, out u) && u != null, id + " has no simulation data");
                 string simVehicle = u.Vehicles != null && u.Vehicles.Length > 0 ? u.Vehicles[0]?.VehicleDataIdentifier : null;
-                Check(u.Faction == F.ImperialGuard && simVehicle == vehicle && u.RatingForSkirmish == 16 && u._requisitionUpkeep == 28f,
+                Check(u.Faction == F.ImperialGuard && simVehicle == vehicle && u.RatingForSkirmish == SentinelRating && u._requisitionUpkeep == 28f,
                     $"{id}: faction {u.Faction}, vehicle {simVehicle}, rating {u.RatingForSkirmish}, upkeep {u._requisitionUpkeep}");
                 CheckLoadoutSim(Get<UnitData>(id), upgrade);
             }

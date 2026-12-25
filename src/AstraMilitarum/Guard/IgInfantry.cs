@@ -272,7 +272,7 @@ namespace AstraMilitarum.Guard
             var s = u.SimulationData;
             s._armor = p.Armour = 1;        // [P] ROSTER 1.5; the source's value
             s._rangedCombatRange = 40f;     // [P] closes to melta range (the source's 50 leaves the meltas idle at 40-50)
-            s.RatingForSkirmish = p.Rating = 7;   // [P] AI rating (GetRatingForSkirmish 032C2680)
+            s.RatingForSkirmish = p.Rating = SwsRating;   // [P] AI rating (GetRatingForSkirmish 032C2680)
             SquadText(u, MeltaSquadSource, "IngameHUDAtlas$$Generic_Icon_ArmorPen");
             p.Option = InfantryOption(u, 15f, 120f, 15f, tactica: null);   // [P] ROSTER 1.5; T1
             p.SimCheck = CheckSwsSim;
@@ -325,7 +325,7 @@ namespace AstraMilitarum.Guard
             }
             var s = u.SimulationData;
             s._armor = p.Armour = p.Cloned ? 3 : 4;   // [P] ROSTER 1.5 armour 3; Flak +1 through the inherited gameplay tag Set_StarterUnits
-            s.RatingForSkirmish = p.Rating = 8;       // [P]
+            s.RatingForSkirmish = p.Rating = KasrkinRating;       // [P]
             SquadText(u, ShockSource, "IngameHUDAtlas$$Generic_Icon_HeavyRanged");
             p.Option = InfantryOption(u, 20f, 200f, 20f, t.Tactica);   // [P] ROSTER 1.5; T2
             p.SimCheck = CheckKasrkinSim;
@@ -466,7 +466,7 @@ namespace AstraMilitarum.Guard
 
             var s = u.SimulationData;
             s._armor = p.Armour = 2;              // [P] ROSTER 1.5
-            s.RatingForSkirmish = p.Rating = 6;   // [P]
+            s.RatingForSkirmish = p.Rating = CommandRating;   // [P]
             SquadText(u, CadiansSource, "IngameHUDAtlas$$Generic_Icon_Tactical");
             p.Option = InfantryOption(u, 18f, 160f, 15f, t.Tactica);   // [P] ROSTER 1.5; T2
             p.SimCheck = CheckCommandSquadSim;
