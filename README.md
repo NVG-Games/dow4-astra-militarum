@@ -46,8 +46,8 @@ already has, plus our own where nothing exists.
 | M0 | Loader for DoW4, plugin skeleton, game-build check, data enumeration | done, verified in game builds 6968.118629 and 6984.118777 |
 | M1 | Imperial Guard selectable in skirmish; starts with an HQ and units; playable against the stock AI | done, verified in game builds 7037.119288, 7087.119646 and 7153.120364 |
 | M2 | Full build tree with an Enginseer builder, economy, research, stratagems, interface | done, verified in game build 7153.120364: builder, Infantry Command, Tarantula, power and requisition points, tiers with research, Scout Sentinel and Rogal Dorn, stratagems and wargear, Kasrkin, Special Weapons and Command Squads, Lord Commissar, Field Ordnance Battery, Bunker, Aegis line, mines, Forward Command, Valkyrie Landing Pad, Cadian Sharpshooters, Tank Commander, Castigator, squad orders, Auspex skull, krak grenades, eight more research items, building colours, Maelstrom and two Defence maps |
-| M3 | An AI that plays the Imperial Guard | done, one full match at normal speed played; a longer series of test matches still to come |
-| M4 | Balance | first pass from calculations done, the vehicles' guns measured in the game; tuning after a series of test matches |
+| M3 | An AI that plays the Imperial Guard | done; in test matches on Hard it beat the Space Marines, the AdMech and the Orks and lost to the Necrons after 27 minutes |
+| M4 | Balance | set by about 160 test fights for the same money, beside the same fights of the Space Marines and the AdMech, and by full matches; other maps and difficulties still to come |
 | M5 | Multiplayer in private lobbies where every player has the same mod version | experimental, separate decision |
 | Models | Guard models from Dawn of War II: Retribution and Dawn of War Gold, converted on your PC; four more vehicles | done, verified in game build 7153.120364: converter, 19 models, four vehicles |
 
@@ -176,8 +176,8 @@ Dawn of War IV is developed by KING Art. This project is not affiliated with or 
 | M0 | Загрузчик для DoW4, каркас плагина, проверка версии игры, список данных | готово, проверено на сборках 6968.118629 и 6984.118777 |
 | M1 | Гвардию можно выбрать в скирмише; старт со штабом и войсками; игра против обычного ИИ | готово, проверено на сборках 7037.119288, 7087.119646 и 7153.120364 |
 | M2 | Полное дерево построек со строителем-техножрецом, экономика, исследования, стратагемы, интерфейс | готово, проверено на сборке 7153.120364: строитель, пехотное командование, «Тарантул», энергоузлы и точки реквизиции, уровни с исследованиями, «Часовой» и «Рогал Дорн», стратагемы и снаряжение, касркины, отделения спецоружия и командное, лорд-комиссар, батарея полевой артиллерии, бункер, «Эгида», мины, передовой КП, посадочная площадка, кадианские снайперы, танковый командир, «Кастигатор», приказы, сервочереп «Ауспекс», крак-гранаты, ещё восемь исследований, цвета построек, «Мальстрём» и две карты «Обороны» |
-| M3 | ИИ, который играет за Гвардию | готов, сыгран один полный матч на обычной скорости; длинная серия тестовых матчей впереди |
-| M4 | Баланс | первый проход по расчётам готов, орудия техники измерены в игре; доводка после серии тестовых матчей |
+| M3 | ИИ, который играет за Гвардию | готов; в тестовых матчах на сложном уровне победил космодесант, Механикус и орков и проиграл некронам на 27-й минуте |
+| M4 | Баланс | настроен по 160 тестовым стычкам за равные деньги, рядом с такими же стычками космодесанта и Механикус, и по полным матчам; другие карты и уровни сложности впереди |
 | M5 | Мультиплеер в приватных лобби, где у всех одна версия мода | эксперимент, отдельное решение |
 | Модели | Модели Гвардии из Dawn of War II: Retribution и Dawn of War Gold, конвертация на вашем ПК; ещё четыре машины | готово, проверено на сборке 7153.120364: конвертер, 19 моделей, четыре машины |
 
