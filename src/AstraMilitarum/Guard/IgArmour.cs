@@ -7,6 +7,7 @@ using KingArt.BattleLib.Data;
 using KingArt.BattleLib.Resources;
 using KingArt.Data;
 using F = KingArt.BattleLib.Config.Faction;
+using SimData = KingArt.BattleLib.Data;
 using SimCond = KingArt.BattleLib.Data.Conditions;
 using Tag = KingArt.BattleLib.Public.Tag;
 
@@ -28,7 +29,8 @@ namespace AstraMilitarum.Guard
         internal const string LemanRuss = "unit_imp_lemanruss_skm", Chimera = "unit_imp_chimera_skm", Hellhound = "unit_imp_hellhound_skm", Basilisk = "unit_imp_basilisk_skm";
         internal const string LemanRussVehicle = "imp_lemanruss_skm", ChimeraVehicle = "imp_chimera_skm", HellhoundVehicle = "imp_hellhound_skm", BasiliskVehicle = "imp_basilisk_skm";
         internal const string WpnRussCannon = "wpn_imp_lemanruss_battlecannon_skm", WpnHullBolter = "wpn_imp_tank_hullbolter_skm", WpnChimeraLaser = "wpn_imp_chimera_multilaser_skm",
-            WpnInferno = "wpn_imp_hellhound_inferno_skm", WpnEarthshaker = "wpn_imp_basilisk_earthshaker_skm";
+            WpnInferno = "wpn_imp_hellhound_inferno_skm", WpnEarthshaker = "wpn_imp_basilisk_earthshaker_skm", ShellRuss = "prjctl_imp_lemanruss_shell_skm",
+            ShellEarthshaker = "prjctl_imp_basilisk_shell_skm";
         private const string OppressorSource = "wpn_imp_rogaldorntank_oppressorcannon", BolterSource = "wpn_imp_rogaldorntank_heavybolter",
             LaserSource = "wpn_imp_sentinel_multilaser", InfernoSource = "wpn_bdg_spm_turretlarge_heavyflamer_flamer", BombastSource = "wpn_imp_ordnance_bombast";
         internal const int BasiliskLimit = 2;
@@ -100,10 +102,10 @@ namespace AstraMilitarum.Guard
         /// <summary>[P] the tuned copies: donor, id, what differs. A skirmish override of the donor would win over ours, so those go.</summary>
         private static readonly (string Source, string Id, Action<WeaponSharedData> Tune, Func<WeaponSharedData, bool> Good)[] ArmourWeapons =
         {
-            // the Oppressor cannon does 200 a shot at AP 15 and reaches 75 m in a skirmish. It is Triggerable: silent until the Dorn's ability
-            // fires it. The Leman Russ has no such ability, so its gun has to fire by itself (final test: not one shot before)
-            (OppressorSource, WpnRussCannon, w => { w.Damage = 140f; w.ArmorPenetration = 12; w.MaxRange = 60f; w.Extensions &= ~WeaponExtensionType.Triggerable; },
-                w => w.Damage == 140f && w.ArmorPenetration == 12 && w.MaxRange == 60f && w.MainWeapon),
+            // the Oppressor cannon reaches 75 m in a skirmish. It is Triggerable: silent until the Dorn's ability fires it. The Leman Russ has
+            // no such ability, so its gun has to fire by itself (final test: not one shot before)
+            (OppressorSource, WpnRussCannon, w => { w.Damage = 280f; w.ArmorPenetration = 10; w.MaxRange = 60f; w.Extensions &= ~WeaponExtensionType.Triggerable; },
+                w => w.Damage == 280f && w.ArmorPenetration == 10 && w.MaxRange == 60f && w.MainWeapon),
             // per minute; the Dorn's sponson does 350
             (BolterSource, WpnHullBolter, w => { w.Damage = 900f; w.ArmorPenetration = 6; }, w => w.Damage == 900f && w.ArmorPenetration == 6 && w.DamagePerMinute),
             // per minute; the Scout Sentinel's does 2600 with the M4 numbers
@@ -112,10 +114,20 @@ namespace AstraMilitarum.Guard
             // weapon with a range far beyond its cone; other flamers reach about as far as they shoot
             (InfernoSource, WpnInferno, w => { w.AreaBlastDamage = 1200f; w.ArmorPenetration = 5; w.MaxRange = 24f; w.AreaDamageRadius = 25f; w.MainWeapon = true; w.AttackConeAngle = 10f; },
                 w => w.AreaBlastDamage == 1200f && w.MaxRange == 24f && w.AreaDamageRadius == 25f && w.MainWeapon && w.DamagePerMinute),
-            // the towed Bombast does 100 a shot, deploys first and needs to see its target; no vehicle of the game deploys, and their artillery
+            // the towed Bombast deploys first and needs to see its target; no vehicle of the game deploys, and their artillery
             // (the Skorpius) fires without a line of sight
-            (BombastSource, WpnEarthshaker, w => { w.Damage = 130f; w.MinRange = 15f; w.MaxRange = 90f; w.SetupDuration = 0f; w.ResetCooldown = 6f; w.Extensions &= ~(WeaponExtensionType)NotOnVehicles; },
-                w => w.Damage == 130f && w.MinRange == 15f && w.MaxRange == 90f && w.MainWeapon && ((int)w.Extensions & NotOnVehicles) == 0),
+            (BombastSource, WpnEarthshaker, w => { w.Damage = 240f; w.ArmorPenetration = 9; w.MinRange = 15f; w.MaxRange = 90f; w.SetupDuration = 0f; w.ResetCooldown = 6f; w.Extensions &= ~(WeaponExtensionType)NotOnVehicles; },
+                w => w.Damage == 240f && w.ArmorPenetration == 9 && w.MinRange == 15f && w.MaxRange == 90f && w.MainWeapon && ((int)w.Extensions & NotOnVehicles) == 0),
+        };
+
+        /// <summary>[P] The shells. What a gun with a projectile does is in the projectile: the damage to what it hits, to everything within the radius,
+        /// and the penetration; the weapon's own damage is only shown (final test: 361 a hit instead of 140, and a hit every 0.6 s). Pause: the seconds
+        /// between two shots. Main guns of the game for comparison: Killkannon 350 every 3 to 7 s, Repulsor 280 every 5 s, Skorpius artillery 210
+        /// every 6 s, Rogal Dorn 350 each time its ability fires.</summary>
+        private static readonly (string Weapon, string Source, string Id, float Impact, float Blast, float Radius, int Penetration, float Pause)[] ArmourShells =
+        {
+            (WpnRussCannon, "prjctl_imp_rogaldorn_cannon", ShellRuss, 280f, 28f, 8f, 10, 5.5f),
+            (WpnEarthshaker, "prjctl_imp_ordnance_bombast", ShellEarthshaker, 240f, 30f, 12f, 9, 6.5f),
         };
 
         /// <summary>The weapon flags Setupable (262144) and LineOfSight (8192).</summary>
@@ -134,6 +146,7 @@ namespace AstraMilitarum.Guard
         private sealed class ArmourContent
         {
             internal readonly Dictionary<string, WeaponSharedData> Weapons = new Dictionary<string, WeaponSharedData>();
+            internal readonly Dictionary<string, ProjectileData> Shells = new Dictionary<string, ProjectileData>();   // by weapon
             internal readonly List<ArmourItem> Items = new List<ArmourItem>();
         }
 
@@ -160,6 +173,8 @@ namespace AstraMilitarum.Guard
                 foreach (string key in new[] { "Damage", "BlastDamage", "MaxRange", "RangedCombatRange" }) ClearOverride(w._skirmishOverrides, "OVERRIDE_KEY_" + key, isFloat: true);
                 ClearOverride(w._skirmishOverrides, "OVERRIDE_KEY_ArmorPenetration", isFloat: false);
                 Check(good(w), id + ": numbers not taken");
+                foreach (var shell in ArmourShells)
+                    if (shell.Weapon == id) c.Shells[id] = PrepareShell(w, v, shell);
                 c.Weapons[id] = w;
             }
             foreach (var spec in ArmourSpecs)
@@ -171,6 +186,39 @@ namespace AstraMilitarum.Guard
             // last, when nothing can fail any more: the cards after the Sentinel and the Rogal Dorn
             foreach (var item in c.Items) item.Host.UnitySystemData.Add(item.Option);
             return c;
+        }
+
+        /// <summary>A gun's own shell and rhythm: one shot, then the pause.</summary>
+        private static ProjectileData PrepareShell(WeaponSharedData w, WeaponSharedData v, (string Weapon, string Source, string Id, float Impact, float Blast, float Radius, int Penetration, float Pause) s)
+        {
+            Check(v.Projectile?._identifier == s.Source, $"{v._identifier} shoots {v.Projectile?._identifier}, expected {s.Source}");
+            var p = Copy<ProjectileData>(s.Source, s.Id);
+            SimData.ProjectileSimulationData sim = p.SimulationData, vsim = Get<ProjectileData>(s.Source).SimulationData;
+            CheckOwn(s.Id, (sim, vsim, "simulation data"), (sim?._skirmishOverrides, vsim?._skirmishOverrides, "override collection"));
+            foreach (string key in new[] { "ImpactDamage", "BlastDamage" }) ClearOverride(sim._skirmishOverrides, "OVERRIDE_KEY_" + key, isFloat: true);
+            ClearOverride(sim._skirmishOverrides, "OVERRIDE_KEY_ArmorPenetration", isFloat: false);
+            sim._impactDamage = s.Impact;
+            sim._blastDamage = s.Blast;
+            sim.ImpactRadius = s.Radius;
+            sim._armorPenetration = s.Penetration;
+            w.Projectile = p;   // the simulation takes its id at Register
+
+            var rhythm = w.BurstIntervalV2;
+            var vanilla = v.BurstIntervalV2;
+            Check(rhythm != null && rhythm.Count == 2 && vanilla.Count == 2, v._identifier + ": not one shot and one pause");
+            CheckOwn(s.Weapon, (rhythm, vanilla, "rhythm"), (rhythm[0], vanilla[0], "first interval"), (rhythm[1], vanilla[1], "second interval"));
+            void Set(int i, SimData.WeaponSharedSimulationData.IntervalType type, float seconds, string barrels)
+            {
+                var e = rhythm[i];   // a class
+                e.Type = type;
+                e.Min = e.Max = seconds;
+                e.Barrels = barrels;
+                e._cachedBarrelIds = null;
+            }
+            Set(0, SimData.WeaponSharedSimulationData.IntervalType.Shoot, 0f, "0");
+            Set(1, SimData.WeaponSharedSimulationData.IntervalType.Break, s.Pause, "");
+            Check(sim._impactDamage == s.Impact && rhythm[0].Type == SimData.WeaponSharedSimulationData.IntervalType.Shoot && rhythm[1].Min == s.Pause, s.Id + ": numbers not taken");
+            return p;
         }
 
         private static ArmourItem PrepareTank(ArmourSpec s, ArmourContent c, TierContent t)
@@ -275,7 +323,12 @@ namespace AstraMilitarum.Guard
             var bad = new HashSet<string>();
             foreach (var (id, w) in c.Weapons)
             {
-                try { Register(w); }
+                try
+                {
+                    if (c.Shells.TryGetValue(id, out var shell)) Register(shell);
+                    Register(w);
+                    if (shell != null) CheckShellSim(id);
+                }
                 catch (Exception e) { bad.Add(id); Plugin.Logger.LogError($"{id} could not be registered: {e}"); }
             }
             foreach (var item in c.Items.ToList())
@@ -294,6 +347,17 @@ namespace AstraMilitarum.Guard
                     c.Items.Remove(item);
                 }
             }
+        }
+
+        /// <summary>The simulation has the gun's own shell with our numbers (throws).</summary>
+        private static void CheckShellSim(string weapon)
+        {
+            var s = Array.Find(ArmourShells, x => x.Weapon == weapon);
+            WeaponSharedSimulationData w = null;
+            SimData.ProjectileSimulationData p = null;
+            Check(AbstractSimulationData<WeaponSharedSimulationData>.TryGetEntry(weapon, out w) && w?.ProjectileIdentifier == s.Id && (w.BurstInterval?.Count ?? 0) == 2, $"{weapon}: shoots {w?.ProjectileIdentifier}, {w?.BurstInterval?.Count} intervals");
+            Check(AbstractSimulationData<SimData.ProjectileSimulationData>.TryGetEntry(s.Id, out p) && p != null && p.ImpactDamage == s.Impact && p.BlastDamage == s.Blast && p.ImpactRadius == s.Radius && p.ArmorPenetration == s.Penetration,
+                $"{s.Id}: impact {p?.ImpactDamage}, blast {p?.BlastDamage} within {p?.ImpactRadius}, penetration {p?.ArmorPenetration}");
         }
 
         private static void DropTank(ArmourItem item)
@@ -332,6 +396,9 @@ namespace AstraMilitarum.Guard
         /// <summary>The registered result: what the buildings offer and what each option asks for (part of SelfTest).</summary>
         private static void SelfTestArmour(List<string> problems)
         {
+            foreach (var shell in ArmourShells)
+                try { CheckShellSim(shell.Weapon); }
+                catch (Exception e) { problems.Add(e.Message); }
             foreach (var s in ArmourSpecs)
             {
                 if (!ArmourUnits.Contains(s.Unit)) { problems.Add(s.Unit + " is not in the content"); continue; }
