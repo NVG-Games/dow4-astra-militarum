@@ -259,6 +259,8 @@ namespace AstraMilitarum
                 "Plan m26 only: every M2.6 research item takes this many seconds in this session (0 = their own durations). 10 for the m26 run.");
             var failScheme = Config.Bind("Test", "M27FailScheme", false,
                 "Plan m27 only: building the Guard's paint scheme fails in this session, to test that the buildings go back to their donors' colours.");
+            var modelRows = Config.Bind("Test", "M28Rows", "",
+                "Plan m28 only: the rows to play, by the first word of their names, e.g. V4,V7b,V7c for the landing pad and the Air Strike (empty = all).");
             // plan m3: a list of matches between computer players (Testing/M3Runner.cs), in both modes; started by tools/m3/run_m3.sh only
             var m3List = Config.Bind("Test", "M3List", "matches.tsv", "Plan m3: the match list, a path or a file in BepInEx/m3.");
             var m3Speed = Config.Bind("Test", "M3Speed", 5f, "Plan m3: game speed (1 to 5 as the game's own table; more raises its last entry). At most one tick per frame.");
@@ -335,6 +337,7 @@ namespace AstraMilitarum
                 Guard.IgContent.M26ResearchSeconds = researchSeconds.Value;
                 Log.LogInfo($"[Test] M26ResearchSeconds: every M2.6 research item takes {researchSeconds.Value} s in this session");
             }
+            Testing.M27Test.Only28 = modelRows.Value.Trim();
             if (TestDriver.Plan == "m27" && failScheme.Value)
             {
                 Guard.IgContent.GuardScheme.FailForTest = true;

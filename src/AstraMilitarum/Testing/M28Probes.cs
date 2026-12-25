@@ -26,6 +26,8 @@ namespace AstraMilitarum.Testing
     internal static partial class M27Test
     {
         internal static void StepModels(float t) => Run(t, Rows28);
+        /// <summary>[Test] M28Rows: the first words of the rows to play, with commas; empty: all.</summary>
+        internal static string Only28 = "";
 
         /// <summary>An open lane of that map (plans m24 and m26 shoot along it), its first point near the Guard's base.</summary>
         private static readonly Vector2D LaneStart = new Vector2D(-200f, -96f), LaneEnd = new Vector2D(-150f, -96f);
@@ -123,12 +125,17 @@ namespace AstraMilitarum.Testing
                 Row(0f, "V7 a Chimera from the Mechanized Command", Sim(0f, Produce), Sim(20f, () => Units(IgContent.Chimera).Exists(u => !_chimeras.Contains(u)), every: 1f, tries: 25),
                     Do(() => Expect(true, "the Mechanized Command built a Chimera"))),
                 // one craft takes the squad at the pad at once, another one brings it 25 s later
-                Row(0f, "V7b the Valkyrie", Sim(0f, PadTake), Sim(3f, PadIn, every: 1f, tries: 70), Sim(0f, PadFly, every: 1f, tries: 40),
+                Row(0f, "V7b the Valkyrie", Sim(0f, PadTake), Sim(3f, PadIn, every: 1f, tries: 70), Sim(0f, () => TestDriver.CameraFree, every: 0.5f, tries: 120), Sim(0f, PadFly, every: 1f, tries: 40),
                     After(0.3f, () => ShotAt(Pos(_flyPad), 0.9f, "the Valkyrie at the pad, 1 s")), After(1.6f, () => ShotAt(Pos(_flyPad), 0.9f, "the Valkyrie at the pad, 3 s")),
                     After(1.6f, () => ShotAt(Pos(_flyPad), 0.9f, "the Valkyrie at the pad, 5 s")), After(6f, () => { _flightsBefore = ModelSwap.Flights; ShotAt(FlyTo, 0.6f, "the landing zone"); }),
                     Sim(4f, () => ModelSwap.Flights > _flightsBefore, every: 0.25f, tries: 160),
                     After(0f, () => ShotAt(FlyTo, 0.9f, "the Valkyrie arrives")), After(1.6f, () => ShotAt(FlyTo, 0.9f, "the Valkyrie, 2 s later")), After(1.6f, () => ShotAt(FlyTo, 0.9f, "the Valkyrie, 4 s later")),
                     After(1.6f, () => ShotAt(FlyTo, 0.6f, "the Valkyrie, 6 s later")), After(1.6f, () => ShotAt(FlyTo, 0.8f, "the Valkyrie, 8 s later")), Sim(3f, PadJudge, every: 1f, tries: 30)),
+                Row(0f, "V7c the Air Strike", Do(() => ShotAt(FlyTo, 0.9f, "the target of the Air Strike")), Sim(2.5f, Strike),
+                    Sim(0f, () => ModelSwap.Flights > _flightsBefore, every: 0.1f, tries: 150),   // its flight starts 2.4 s later and passes 2 to 3 s after that
+                    After(1.4f, () => Passing("1.4 s")), After(0.35f, () => Passing("1.8 s")), After(0.35f, () => Passing("2.1 s")), After(0.35f, () => Passing("2.5 s")),
+                    After(0.35f, () => Passing("2.8 s")), After(0.35f, () => Passing("3.2 s")), After(0.35f, () => Passing("3.5 s")), After(0.7f, () => Passing("4.2 s")),
+                    After(3f, () => Expect(ModelSwap.Flights > _flightsBefore, $"the Valkyrie flew the Air Strike ({ModelSwap.Flights - _flightsBefore} flights showed it)"))),
                 Row(0f, "V8 an Infantry Command under construction", Sim(0f, Construct), Sim(1f, SiteStands, every: 0.5f, tries: 60),
                     After(6f, () => ShotAt(_keepAt, 0.6f, "under construction, 8 s")), After(8f, () => ShotAt(_keepAt, 0.6f, "under construction, 16 s"))),
                 Row(0f, "V9 an Infantry Command destroyed", Sim(4f, () =>
@@ -147,6 +154,12 @@ namespace AstraMilitarum.Testing
                     Log.LogInfo($"[M27] dressed so far: [{Join(ModelSwap.Dressed.OrderBy(d => d.Key).Select(d => $"{d.Key} x{d.Value}"))}]; muzzle points placed: {ModelSwap.MuzzlesPlaced}");
                 })),
             });
+            if (Only28 != "")
+            {
+                var only = Only28.Split(',').Select(n => n.Trim()).Where(n => n != "").Append("R0").ToHashSet(StringComparer.OrdinalIgnoreCase);
+                rows.RemoveAll(r => !only.Contains(r.Name.Split(' ')[0]));
+                Log.LogInfo($"[M27] M28Rows: only [{Join(rows.Select(r => r.Name))}]");
+            }
             rows.Add(On("end", () => true, Do(() =>
             {
                 Expect(_beats > 0, $"heartbeat: {_beats} samples, at least {(_beats > 0 ? _minBeat : 0)} ticks per sample ({TicksPerSecond:F0} needed)");
@@ -437,6 +450,19 @@ namespace AstraMilitarum.Testing
             ShotAt(FlyTo, 0.4f, "where the Valkyrie landed");
             return true;
         }
+
+        /// <summary>Costs and cooldown do not count here. The craft flies along the line, from west to east.</summary>
+        private static bool Strike()
+        {
+            _flightsBefore = ModelSwap.Flights;
+            var info = new KingArt.BattleLib.Stratagem.StratagemTargetInputInfo(-1, FlyTo, new Vector2D(1f, 0f), "");
+            var game = Svc.Get<KingArt.GameLib.Game>();
+            if (!Needs(game != null, "the Air Strike (no game object)")) return true;
+            game.TriggerStratagem((BattleSlotId)_slot, IgContent.StratAirStrike, info, true, false);
+            return true;
+        }
+
+        private static void Passing(string when) => TestDriver.ShotAt(float.NaN, float.NaN, float.NaN, "the Air Strike, " + when, settle: 0.05f);
 
         private static Vector2D? _ruinAt;
         private static int _victim = -1;
