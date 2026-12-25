@@ -36,19 +36,19 @@ namespace AstraMilitarum.Import
     /// <summary>Puts the pieces of an old model onto a new skeleton: every vertex moves with its old weights and gets new joints.</summary>
     internal sealed class Skinner
     {
-        private readonly Rig _rig;
+        public readonly Rig Rig;
         private readonly Func<string, BoneMove> _move;
         private readonly Func<string, (string Joint, float Share)[]> _joints;
         private readonly Dictionary<string, int> _table = new Dictionary<string, int>(StringComparer.Ordinal);
         /// <summary>The joints in use, in the order the vertices refer to them.</summary>
         public readonly List<string> Joints = new List<string>();
 
-        public Skinner(Rig rig, Func<string, BoneMove> move, Func<string, (string, float)[]> joints) { _rig = rig; _move = move; _joints = joints; }
+        public Skinner(Rig rig, Func<string, BoneMove> move, Func<string, (string, float)[]> joints) { Rig = rig; _move = move; _joints = joints; }
 
         private int JointIndex(string joint)
         {
             if (_table.TryGetValue(joint, out int i)) return i;
-            if (!_rig.Joints.ContainsKey(joint)) throw new InvalidDataException($"the {_rig.Name} skeleton has no {joint} here");
+            if (!Rig.Joints.ContainsKey(joint)) throw new InvalidDataException($"the {Rig.Name} skeleton has no {joint} here");
             _table[joint] = Joints.Count;
             Joints.Add(joint);
             return Joints.Count - 1;
@@ -81,6 +81,7 @@ namespace AstraMilitarum.Import
                 var (u, v) = uv(m.U[i], m.V[i]);
                 to.U.Add(u);
                 to.V.Add(1f - v);
+                if (share.Count == 0) continue;   // a rigid model
                 // the engine wants the weights sorted, largest first
                 var top = share.OrderByDescending(s => s.Value).Take(4).ToList();
                 float sum = top.Sum(s => s.Value);

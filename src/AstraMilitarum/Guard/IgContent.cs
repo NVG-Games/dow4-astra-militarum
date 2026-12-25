@@ -471,7 +471,7 @@ namespace AstraMilitarum.Guard
             string All(IEnumerable<string> l) => string.Join(",", l);
             return string.Join("\n",
                 $"switches {NodeConversion} {ForwardCommandIsHq} {BunkerLook} {AegisLook} {EmplacementOn} {TankCommanderHero} {MaelstromOn} {DefenceMapsOn} {AiOn}",
-                $"forms {TankCommanderIsHero} {SentinelCloned} {SwsCloned} {KasrkinCloned} {KasrkinSlots} {CommandSquadCloned} {CommandSquadMedic} {CommissarCloned} {AuspexReveal} {EntrenchBattery} {AiReady}",
+                $"forms {TankCommanderIsHero} {SentinelCloned} {SwsCloned} {KasrkinCloned} {KasrkinSlots} {All(_kasrkinCarriers)} {CommandSquadCloned} {CommandSquadMedic} {CommissarCloned} {AuspexReveal} {EntrenchBattery} {AiReady}",
                 "units " + All(Buildable), "buildings " + All(Constructions), "research " + All(Research), "upgrades " + All(Upgrades), "stratagems " + All(Stratagems),
                 "objects " + All(OwnObjects.ConvertAll(o => o.Type + ":" + o.Id)));
         }

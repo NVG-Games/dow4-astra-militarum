@@ -28,8 +28,8 @@ It is built as a BepInEx plugin and installed with [DoW4 Mod Manager](https://gi
 > Defence maps, Avenues of Steel and Chill Grave (M2.7). A computer player can take the Imperial Guard in the skirmish lobby, at
 > all five difficulties (M3; not tested in full matches yet). Four more vehicles are written and wait for their first test in the
 > game: the Chimera and the Hellhound at the Mechanized Command, the Leman Russ and the Basilisk at the Armoured Command. If you
-> own Dawn of War Gold and Dawn of War II: Retribution on Steam, they, most Guard buildings, the Kasrkin and the Lord Commissar
-> wear [models from those games](#models-from-the-older-dawn-of-war-games).
+> own Dawn of War Gold and Dawn of War II: Retribution on Steam, they, most Guard buildings, the Kasrkin, the Sharpshooters, the
+> Lord Commissar and the Valkyrie wear [models from those games](#models-from-the-older-dawn-of-war-games).
 
 ## Why this is possible
 
@@ -49,7 +49,7 @@ already has, plus our own where nothing exists.
 | M3 | An AI that plays the Imperial Guard | written, test matches still to come |
 | M4 | Balance | first pass from calculations done, tuning after the test matches |
 | M5 | Multiplayer in private lobbies where every player has the same mod version | experiment, written, never tried against KING Art's servers |
-| Models | Guard models from Dawn of War II: Retribution and Dawn of War Gold, converted on your PC; four more vehicles | converter and 15 models done, first test in the game still to come |
+| Models | Guard models from Dawn of War II: Retribution and Dawn of War Gold, converted on your PC; four more vehicles | converter and 19 models done, first test in the game still to come |
 
 ## Settings
 
@@ -73,10 +73,10 @@ your copies:
 | From | Models |
 |---|---|
 | Dawn of War Gold | Infantry Command, Tactica Control, Mechanized Command, Armoured Command, Vox Relay (three levels), Hellhound, Basilisk |
-| Dawn of War II: Retribution | Plasma Generator, landing pad, Kasrkin, Lord Commissar, Leman Russ, Chimera |
+| Dawn of War II: Retribution | Plasma Generator, landing pad, Kasrkin (also with meltagun and plasma gun), Cadian Sharpshooters, Lord Commissar, Leman Russ, Chimera, Valkyrie |
 
 There is nothing to set up. At the first start with the mod on, the plugin finds both games in your Steam libraries and converts the
-models in the background, which takes about 20 seconds and 150 MB in `BepInEx/plugins/AstraMilitarum/imported/`. It only reads the
+models in the background, which takes about 20 seconds and 165 MB in `BepInEx/plugins/AstraMilitarum/imported/`. It only reads the
 older games. What it makes stays on your PC: the models belong to their publishers, so neither this repository nor the mod's releases
 contain them.
 
@@ -85,6 +85,8 @@ contain them.
 - Looks do not affect the simulation, so players with and without the older games can play together.
 - Soldiers and vehicles are put on DoW4 skeletons and move with DoW4 animations. Tracks do not roll, and side guns fire without
   turning.
+- The Valkyrie takes the place of the Space Marine Thunderhawk when it flies for the Guard: from the landing pad and in the Air
+  Strike. Space Marines keep their Thunderhawk.
 - The unit cards and building icons are drawn from the same models.
 
 ## Multiplayer
@@ -166,7 +168,7 @@ Dawn of War IV is developed by KING Art. This project is not affiliated with or 
 > могила» (M2.7). За Имперскую Гвардию может играть и компьютер, на всех пяти уровнях сложности (M3; полных тестовых матчей
 > ещё не было). Написаны и ждут первой проверки в игре ещё четыре машины: «Химера» и «Адская гончая» в механизированном
 > командовании, «Леман Русс» и «Василиск» в бронетанковом. Если у вас в Steam есть Dawn of War Gold и Dawn of War II:
-> Retribution, эти машины, почти все постройки Гвардии, касркины и лорд-комиссар получают
+> Retribution, эти машины, почти все постройки Гвардии, касркины, снайперы, лорд-комиссар и «Валькирия» получают
 > [модели из тех игр](#модели-из-старых-dawn-of-war).
 
 ## Почему это возможно
@@ -186,7 +188,7 @@ Dawn of War IV is developed by KING Art. This project is not affiliated with or 
 | M3 | ИИ, который играет за Гвардию | написан, тестовые матчи впереди |
 | M4 | Баланс | первый проход по расчётам готов, доводка после тестовых матчей |
 | M5 | Мультиплеер в приватных лобби, где у всех одна версия мода | эксперимент, написан, на серверах KING Art ещё не проверялся |
-| Модели | Модели Гвардии из Dawn of War II: Retribution и Dawn of War Gold, конвертация на вашем ПК; ещё четыре машины | конвертер и 15 моделей готовы, первая проверка в игре впереди |
+| Модели | Модели Гвардии из Dawn of War II: Retribution и Dawn of War Gold, конвертация на вашем ПК; ещё четыре машины | конвертер и 19 моделей готовы, первая проверка в игре впереди |
 
 ## Настройки
 
@@ -210,10 +212,10 @@ Dawn of War IV is developed by KING Art. This project is not affiliated with or 
 | Откуда | Модели |
 |---|---|
 | Dawn of War Gold | пехотное командование, тактический центр, механизированное и бронетанковое командование, вокс-ретранслятор (три уровня), «Адская гончая», «Василиск» |
-| Dawn of War II: Retribution | плазменный генератор, посадочная площадка, касркины, лорд-комиссар, «Леман Русс», «Химера» |
+| Dawn of War II: Retribution | плазменный генератор, посадочная площадка, касркины (и с мелтой, и с плазмой), кадианские снайперы, лорд-комиссар, «Леман Русс», «Химера», «Валькирия» |
 
 Настраивать ничего не нужно. При первом запуске с включённым модом плагин сам находит обе игры в библиотеках Steam и в фоне
-конвертирует модели. Это занимает около 20 секунд и 150 МБ в папке `BepInEx/plugins/AstraMilitarum/imported/`. Старые игры
+конвертирует модели. Это занимает около 20 секунд и 165 МБ в папке `BepInEx/plugins/AstraMilitarum/imported/`. Старые игры
 он только читает. Результат остаётся на вашем ПК: модели принадлежат их издателям, поэтому их нет ни в этом репозитории, ни
 в релизах мода.
 
@@ -222,6 +224,8 @@ Dawn of War IV is developed by KING Art. This project is not affiliated with or 
 - Внешний вид не влияет на симуляцию, так что игроки со старыми играми и без них могут играть вместе.
 - Солдаты и техника посажены на скелеты DoW4 и двигаются её анимациями. Гусеницы не крутятся, а бортовые орудия стреляют
   не поворачиваясь.
+- «Валькирия» заменяет «Тандерхок» космодесанта, когда он летит за Гвардию: с посадочной площадки и в авиаударе. У самих
+  космодесантников остаётся «Тандерхок».
 - Карточки юнитов и иконки построек нарисованы с этих же моделей.
 
 ## Мультиплеер

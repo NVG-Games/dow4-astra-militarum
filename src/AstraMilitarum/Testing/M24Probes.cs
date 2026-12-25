@@ -465,7 +465,7 @@ namespace AstraMilitarum.Testing
             FindBuildings();
             // (a) the parts
             Log.LogInfo($"[M24] parts: SWS {IgContent.SwsReady} (cloned {IgContent.SwsCloned}), Kasrkin {IgContent.KasrkinReady} (cloned " +
-                        $"{IgContent.KasrkinCloned}, slots {IgContent.KasrkinSlots}, trooper listed {IgContent.KasrkinTrooperListed}), Command Squad " +
+                        $"{IgContent.KasrkinCloned}, slots {IgContent.KasrkinSlots}, armed {IgContent.KasrkinArmed}), Command Squad " +
                         $"{IgContent.CommandSquadReady} (cloned {IgContent.CommandSquadCloned}, medic {IgContent.CommandSquadMedic}), Lord Commissar " +
                         $"{IgContent.CommissarReady} (cloned {IgContent.CommissarCloned}), battery {IgContent.BatteryReady} (weapon {IgContent.BatteryWeaponReady}); " +
                         $"tiers {IgContent.TiersReady}, wargear {IgContent.WargearReady}, stratagems {IgContent.StratagemsReady} [{string.Join(", ", IgContent.Stratagems)}]");
@@ -1356,11 +1356,18 @@ namespace AstraMilitarum.Testing
             var installed = EquipmentInstalled(_kasrkin);
             Expect(installed.SetEquals(new[] { _plasmaUpgrade }), $"Kasrkin #{_kasrkin} equipment [{string.Join(", ", installed)}] (expected {_plasmaUpgrade})");
             var members = Members(_kasrkin);
-            string special = IgContent.Carrier(_plasmaUpgrade.Replace("upg_imp_guardsman_", "").Replace("_skm", ""));
+            string weapon = _plasmaUpgrade.Replace("upg_imp_guardsman_", "").Replace("_skm", "");
+            string special = IgContent.KasrkinCloned ? IgContent.KasrkinCarrier(weapon) : IgContent.Carrier(weapon);
             string trooper = IgContent.KasrkinCloned ? IgContent.MdlKasrkin : IgContent.Trooper;
             string sgt = IgContent.KasrkinCloned ? IgContent.MdlKasrkinSgt : IgContent.SergeantModel;
             Expect(Count(members, special) == 1 && Count(members, sgt) == 1 && Count(members, trooper) == 8,
                 $"Kasrkin #{_kasrkin} members after the purchase [{string.Join(", ", members)}] (expected 1 x {special}, 1 x {sgt}, 8 x {trooper})");
+            if (IgContent.KasrkinCloned && special == IgContent.KasrkinCarrierId(weapon))
+            {
+                bool known = Stats(_kasrkin, out float _, out float health);
+                float hp = SquadHp(10, 70f, 700f);
+                Expect(known && Math.Abs(health - hp) <= 1f, $"Kasrkin #{_kasrkin}: max health {health} after the purchase (expected {hp}: the gunner stays a Kasrkin)");
+            }
             ShotAt(Pos(_kasrkin), 0.3f, "Kasrkin with a plasma gun");
         }
 

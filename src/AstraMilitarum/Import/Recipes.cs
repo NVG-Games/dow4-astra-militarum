@@ -37,13 +37,18 @@ namespace AstraMilitarum.Import
             // the landing pad beside the second game's headquarters, without the tower and the parked Valkyrie; its deck at the height units walk on
             new Recipe { Name = "landing_pad", Game = 2, Make = w => w.Building2("landing_pad", M34.Scale(1.3f).At(new V3(13.27f * 1.3f, 0.35f, 0)), PadOnly, Guard2 + "structures/ig_base/ig_base"), Icon = new Portrait.Pose(25, 34, 1.05f, 0.5f, 0.5f) },
             // ---- people --------------------------------------------------------------------------------------------------
-            new Recipe { Name = "kasrkin", Game = 2, Make = Kasrkin, Tall = new Portrait.Pose(28, 4, 1.75f, 0.4f, 0.7f), Square = new Portrait.Pose(28, 4, 2.3f, 0.4f, 0.8f) },
+            new Recipe { Name = "kasrkin", Game = 2, Make = w => Kasrkin(w, "kasrkin", "hellgun/hellgun", 0.85f), Tall = new Portrait.Pose(28, 4, 1.75f, 0.4f, 0.7f), Square = new Portrait.Pose(28, 4, 2.3f, 0.4f, 0.8f) },
+            new Recipe { Name = "kasrkin_meltagun", Game = 2, Make = w => Kasrkin(w, "kasrkin_meltagun", "meltagun_common/meltagun_common", 0.85f) },
+            new Recipe { Name = "kasrkin_plasmagun", Game = 2, Make = w => Kasrkin(w, "kasrkin_plasmagun", "plasma_gun_common/plasma_gun_common", 0.85f) },
+            new Recipe { Name = "sharpshooter", Game = 2, Make = Sharpshooter, Tall = new Portrait.Pose(28, 4, 1.75f, 0.4f, 0.7f), Square = new Portrait.Pose(28, 4, 2.3f, 0.4f, 0.8f) },
             new Recipe { Name = "commissar", Game = 2, Make = Commissar, Tall = new Portrait.Pose(20, 2, 1.9f, 0.5f, 0.72f), Square = new Portrait.Pose(20, 2, 2.7f, 0.5f, 0.84f), CardWithout = p => p.X < -0.42f && p.Y > 1.2f },
             // ---- vehicles, on the joints of the Rogal Dorn --------------------------------------------------------------
             new Recipe { Name = "leman_russ", Game = 2, Make = LemanRuss, Tall = new Portrait.Pose(38, 12, 2.3f, 0.64f, 0.5f), Square = new Portrait.Pose(38, 12, 1.35f, 0.6f, 0.55f) },
             new Recipe { Name = "chimera", Game = 2, Make = Chimera, Tall = new Portrait.Pose(38, 12, 2.3f, 0.64f, 0.5f), Square = new Portrait.Pose(38, 12, 1.35f, 0.6f, 0.55f) },
             new Recipe { Name = "hellhound", Game = 1, Make = Hellhound, Tall = new Portrait.Pose(38, 12, 2.3f, 0.64f, 0.5f), Square = new Portrait.Pose(38, 12, 1.35f, 0.6f, 0.55f) },
             new Recipe { Name = "basilisk", Game = 1, Make = Basilisk, Tall = new Portrait.Pose(38, 12, 2.3f, 0.62f, 0.5f), Square = new Portrait.Pose(38, 12, 1.35f, 0.6f, 0.55f) },
+            // ---- in the air: hangs on the joint of the Space Marine Thunderhawk that flies for every faction ------------------
+            new Recipe { Name = "valkyrie", Game = 2, Make = Valkyrie },
         };
 
         private static Recipe Building1(string name, string model, float scale, float yaw, Func<string, string> parts) =>
@@ -63,26 +68,41 @@ namespace AstraMilitarum.Import
         }
 
         /// <summary>The rifle frame of the second game on the new right hand: the barrel stays on -X, the other two axes swap.</summary>
-        private static BoneMove Rifle(SourceModel old, float scale)
+        /// <param name="lies">How the gun lies to its bone, when it is not along it.</param>
+        private static BoneMove Rifle(SourceModel old, string bone, float scale, M34? lies = null)
         {
             var swap = new M34(new V3(1, 0, 0), new V3(0, 0, -1), new V3(0, 1, 0), new V3(0, 0.0785f, -0.0035f));
-            return BoneMove.Rigid(Rig.GuardsmanRightHand * swap * M34.Scale(scale) * old.Bones["bip01 r weapon"].World.Inverse());
+            return BoneMove.Rigid(Rig.GuardsmanRightHand * swap * M34.Scale(scale) * (lies ?? M34.Scale(1)) * old.Bones[bone].World.Inverse());
         }
 
-        private static void Kasrkin(Workshop w)
+        /// <param name="weapon">The gun's file in the second game's Guard armoury.</param>
+        private static void Kasrkin(Workshop w, string name, string weapon, float scale)
         {
             var old = Dow2Model.Load(w.Dow2, Guard2 + "troops/gaurdsman/guardsman", Gear2 + "armour/stormtrooper_armour/stormtrooper_armour",
-                                     Gear2 + "heads/stormtrooper/stormtrooper", Gear2 + "weapons_ranged/hellgun/hellgun");
+                                     Gear2 + "heads/stormtrooper/stormtrooper", Gear2 + "weapons_ranged/" + weapon);
             var r = new BipedRetarget(old, Rig.Guardsman);
-            BoneMove gun = Rifle(old, 0.85f), back = r.Move("bip01 spine3");
+            BoneMove gun = Rifle(old, "bip01 r weapon", scale), back = r.Move("bip01 spine3");
             r.Set("bip01 r weapon", gun, ("att_R_hand", 1f));
-            // the hose from the gun to the power pack hangs between the hand and the back
+            // the hose from the hellgun to the power pack hangs between the hand and the back
             string[] hose = { "bip01_hellgun_chain_01", "bip01_hellgun_chain_02", "bip01_hellgun_chain_03", "bip01_hellgun_chain_04", "bip01_hellgun_chain_nub", "bip01_hellgun_chain_06" };
             float[] toBack = { 0f, 0.25f, 0.5f, 0.75f, 0.9f, 1f };
             for (int i = 0; i < hose.Length; i++) r.Set(hose[i], BoneMove.Between(gun, back, toBack[i]), ("att_R_hand", 1 - toBack[i]), ("spline03_JNT", toBack[i]));
             // the spare magazine is only for the old reload animation; the armour is near black there and gets the Guard's drab here
             var pieces = old.Meshes.Select(m => m.Where(v => m.MainBone(v) != "bip01_hellgun_piece"));
-            w.Unit("kasrkin", Rig.Guardsman, r.Skinner(), pieces, m => Surface.FromDow2(w.Dow2, old.Materials[m]).Tinted(2.1f, new V3(0.96f, 1f, 0.8f)), Workshop.Olive, Workshop.Khaki, 1024, r.PlantFeet);
+            w.Unit(name, Rig.Guardsman, r.Skinner(), pieces, m => m.Contains("stormtrooper") || m.Contains("hellgun")
+                       ? Surface.FromDow2(w.Dow2, old.Materials[m]).Tinted(2.1f, new V3(0.96f, 1f, 0.8f)) : Surface.FromDow2(w.Dow2, old.Materials[m]),
+                   Workshop.Olive, Workshop.Khaki, 1024, r.PlantFeet);
+        }
+
+        private static void Sharpshooter(Workshop w)
+        {
+            const string rifle = Gear2 + "weapons_ranged/sniper_rifle/ig_sniper_rifle", hand = "bip01 l weapon";
+            var old = Dow2Model.Load(w.Dow2, Guard2 + "troops/gaurdsman/guardsman", Gear2 + "armour/cadian_armour_camo_1/cadian_armour_camo_1",
+                                     Gear2 + "heads/cadian_trooper/cadian_trooper", rifle);
+            var r = new BipedRetarget(old, Rig.Guardsman);
+            // the old marksman holds it left-handed and askew to the bone; in its own file it lies like the other guns
+            r.Set(hand, Rifle(old, hand, 0.85f, Dow2Model.Load(w.Dow2, rifle).Bones[hand].World), ("att_R_hand", 1f));
+            w.Unit("sharpshooter", Rig.Guardsman, r.Skinner(), old.Meshes, m => Surface.FromDow2(w.Dow2, old.Materials[m]), Workshop.Olive, Workshop.Khaki, 1024, r.PlantFeet);
         }
 
         private static void Commissar(Workshop w)
@@ -131,6 +151,16 @@ namespace AstraMilitarum.Import
             }
             var skinner = new Skinner(Rig.RogalDorn, b => BoneMove.Rigid(rig(b).Place), b => new[] { (rig(b).Joint, 1f) });
             w.Unit(name, Rig.RogalDorn, skinner, old.Meshes, surface, Workshop.Olive, Workshop.Khaki, 2048, null, points);
+        }
+
+        private static void Valkyrie(Workshop w)
+        {
+            var old = Dow2Model.Load(w.Dow2, Vehicles2 + "valkyrie/valkyrie");
+            old.Meshes.RemoveAll(m => m.Material.EndsWith("crate", StringComparison.Ordinal));   // the old game drops a crate with it
+            // the Thunderhawk is 41 m wide here, so this one is a fifth larger than the old tanks. On the ground the joint is 6.21 m up and 5.05 m
+            // behind the middle; the landing gear stands on the ground then, and the hull lies over the middle
+            const float s = 1.2f, gear = 3.06f;
+            w.Rigid("valkyrie", old, M34.Scale(s).At(new V3(0, -6.206f - gear * s, 5.6f)), m => Surface.FromDow2(w.Dow2, old.Materials[m]), Workshop.Olive, Workshop.Khaki, 1024);
         }
 
         private static M34 Moved(float scale, float x, float z) => M34.Scale(scale).At(new V3(x, 0, z));

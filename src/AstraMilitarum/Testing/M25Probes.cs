@@ -125,6 +125,7 @@ namespace AstraMilitarum.Testing
         private static bool _skipTrigger, _padOrdered, _emplOrdered;
         private static Vector2D _deployAt;
         private static KingArt.BattleLib.Production.DeployableReservistId _reservist;
+        private static int _flights;
         private static readonly List<int> _cadiansBefore = new List<int>(), _fcCadiansBefore = new List<int>(), _padSquads = new List<int>();
         private static int _fourth = -1;
         /// <summary>R16: the Cadians' health just before the Self-Destruct order.</summary>
@@ -596,6 +597,7 @@ namespace AstraMilitarum.Testing
                     }, every: 1f, tries: 80),   // run 3: 16 s from the Aegis to the stop; + two 8 s stalls and the walk back
                     Do(PadReservist),
                     Retry(0f, PadDeploy, every: 1f, tries: PadDeployTries + 2),   // PadDeploy itself deploys at its PadDeployTries-th call
+                    Do(() => { _flights = Models.ModelSwap.Flights; ShotAt(_deployAt, float.NaN, "the craft on its way"); }),
                     Retry(1f, () =>
                     {
                         if (Battle.ReserveSystem.IsUnitInReserve(_shock)) return false;
@@ -610,7 +612,8 @@ namespace AstraMilitarum.Testing
                             $"Shock Troops #{_shock} delivered at the target: {Dist(Pos(_shock), _deployAt):F1} away, health {hp}/{max}");
                         // fix3: read after the delivery, not when the reserve lets go (the deployed message may come later [I])
                         ExpectI(!PadOccupant(_shock), $"the pad frees Shock Troops #{_shock}'s place on deployment (007CF7E0): occupants [{Occupants(PadState())}]");
-                        ShotAt(_deployAt, float.NaN, "Thunderhawk delivery");
+                        if (Models.ModelSwap.Loaded.Contains("valkyrie")) ExpectI(Models.ModelSwap.Flights > _flights, $"a Valkyrie brings Shock Troops #{_shock} ({Models.ModelSwap.Flights - _flights} flights seen)");
+                        ShotAt(_deployAt, float.NaN, "delivered by air");
                     })),
                 On("R14b pad capacity", () => true,
                     Do(() => { if (Needs(IgContent.PadReady && _pad >= 0 && Finished(_pad), "the finished pad")) { _emptyTries = 0; _shockAwayAt = -1f; } }),

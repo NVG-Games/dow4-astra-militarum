@@ -91,7 +91,18 @@ namespace AstraMilitarum.Import
         public void Unit(string name, Rig rig, Skinner skinner, IEnumerable<SourceMesh> pieces, Func<string, Surface> surface, V3 first, V3 second, int largest = 2048, Action<MeshData> finish = null,
                          IEnumerable<(string Name, V3 At)> points = null)
         {
-            var list = pieces.ToList();
+            var file = new ModelFile { Rig = rig.Name, RigBones = rig.Bones };
+            Atlased(name, file, skinner, pieces.ToList(), surface, first, second, largest, finish, points);
+        }
+
+        /// <summary>A model without a skeleton of its own but with a unit's pictures: one atlas, and the colours are in it.</summary>
+        /// <param name="place">Its place in the space of the joint it hangs on.</param>
+        public void Rigid(string name, SourceModel old, M34 place, Func<string, Surface> surface, V3 first, V3 second, int largest) =>
+            Atlased(name, new ModelFile(), new Skinner(null, _ => BoneMove.Rigid(place), _ => Array.Empty<(string, float)>()), old.Meshes, surface, first, second, largest, null, null);
+
+        private void Atlased(string name, ModelFile file, Skinner skinner, List<SourceMesh> list, Func<string, Surface> surface, V3 first, V3 second, int largest, Action<MeshData> finish,
+                             IEnumerable<(string Name, V3 At)> points)
+        {
             var surfaces = list.Select(p => p.Material).Distinct(StringComparer.Ordinal).Select(m => (m, surface(m))).ToList();
             var atlas = new Atlas(surfaces, first, second, largest);
             var mesh = new MeshData();
@@ -101,10 +112,9 @@ namespace AstraMilitarum.Import
                 skinner.Add(mesh, Tiles.Cut(p, 6f / s.Base.W, 6f / s.Base.H), "", (u, v) => atlas.Place(p.Material, u, v));
             }
             finish?.Invoke(mesh);
-            var file = new ModelFile { Rig = rig.Name, RigBones = rig.Bones };
             foreach (string j in skinner.Joints)
             {
-                var (index, t) = rig.Joints[j];
+                var (index, t) = skinner.Rig.Joints[j];
                 file.Joints.Add(new ModelFile.Joint { Name = j, Index = index, X = t.X, Y = t.Y, Z = t.Z });
             }
             if (points != null) foreach (var (point, at) in points) file.Points.Add((point, at.X, at.Y, at.Z));
