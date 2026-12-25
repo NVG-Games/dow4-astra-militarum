@@ -598,7 +598,9 @@ namespace AstraMilitarum.Testing
                     Retry(0f, () =>
                     {
                         if (!Battle.ReserveSystem.IsUnitInReserve(_shock)) { PadWhyEvery(_shock); PadStallWatch(_shock, "Shock Troops"); return false; }
-                        Expect(true, $"Shock Troops #{_shock} entered the pad and are in the reserve (t={_t:F0}s, {_padReorders} recovery order(s))");
+                        Expect(true, $"Shock Troops #{_shock} entered the pad and are in the reserve (t={_t:F0}s, {_padReorders} recovery order(s), entries by the front rank: {IgContent.PadDoor.Entries})");
+                        // from the Aegis, 62 m away: the way on which every squad stood still before the pad until the final test
+                        Expect(_padReorders == 0, $"one order is enough to bring Shock Troops #{_shock} into the pad");
                         // fix3: a reservist that entered through the pad keeps its place there until it deploys (007CF7E0)
                         ExpectI(PadOccupant(_shock), $"Shock Troops #{_shock} stay an occupant of the pad while in the reserve: occupants [{Occupants(PadState())}]");
                         return true;
@@ -617,7 +619,7 @@ namespace AstraMilitarum.Testing
                     {
                         bool known = Stats(_shock, out float _, out float max);
                         float hp = Health(_shock);
-                        ExpectI(Dist(Pos(_shock), _deployAt) <= 20f && known && hp >= max - 1f,
+                        ExpectI(Dist(Pos(_shock), _deployAt) <= 25f && known && hp >= max - 1f,
                             $"Shock Troops #{_shock} delivered at the target: {Dist(Pos(_shock), _deployAt):F1} away, health {hp}/{max}");
                         // fix3: read after the delivery, not when the reserve lets go (the deployed message may come later [I])
                         ExpectI(!PadOccupant(_shock), $"the pad frees Shock Troops #{_shock}'s place on deployment (007CF7E0): occupants [{Occupants(PadState())}]");

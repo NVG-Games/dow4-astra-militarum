@@ -179,6 +179,13 @@ namespace AstraMilitarum
                         Log.LogInfo("Imperial Guard placement hook installed: build limits hold with the queue key (Shift) held, too");
                     }
                     catch (Exception e) { Log.LogError("Imperial Guard placement hook failed; with the queue key (Shift) held a build limit can be passed, as in vanilla: " + e); }
+                    // the same: without it a squad ordered into the landing pad from afar stops in front of it
+                    try
+                    {
+                        harmony.CreateClassProcessor(typeof(Guard.IgContent.PadDoor)).Patch();
+                        Log.LogInfo("Imperial Guard landing pad hook installed: squads enter when their front rank arrives");
+                    }
+                    catch (Exception e) { Log.LogError("Imperial Guard landing pad hook failed; a squad ordered in from afar may stop in front of the pad: " + e); }
                     // the same: without it a language change during a Guard match shows raw keys until the next match
                     try
                     {
