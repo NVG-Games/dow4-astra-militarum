@@ -100,8 +100,10 @@ namespace AstraMilitarum.Guard
         /// <summary>[P] the tuned copies: donor, id, what differs. A skirmish override of the donor would win over ours, so those go.</summary>
         private static readonly (string Source, string Id, Action<WeaponSharedData> Tune, Func<WeaponSharedData, bool> Good)[] ArmourWeapons =
         {
-            // the Oppressor cannon does 200 a shot at AP 15 and reaches 75 m in a skirmish
-            (OppressorSource, WpnRussCannon, w => { w.Damage = 140f; w.ArmorPenetration = 12; w.MaxRange = 60f; }, w => w.Damage == 140f && w.ArmorPenetration == 12 && w.MaxRange == 60f && w.MainWeapon),
+            // the Oppressor cannon does 200 a shot at AP 15 and reaches 75 m in a skirmish. It is Triggerable: silent until the Dorn's ability
+            // fires it. The Leman Russ has no such ability, so its gun has to fire by itself (final test: not one shot before)
+            (OppressorSource, WpnRussCannon, w => { w.Damage = 140f; w.ArmorPenetration = 12; w.MaxRange = 60f; w.Extensions &= ~WeaponExtensionType.Triggerable; },
+                w => w.Damage == 140f && w.ArmorPenetration == 12 && w.MaxRange == 60f && w.MainWeapon),
             // per minute; the Dorn's sponson does 350
             (BolterSource, WpnHullBolter, w => { w.Damage = 900f; w.ArmorPenetration = 6; }, w => w.Damage == 900f && w.ArmorPenetration == 6 && w.DamagePerMinute),
             // per minute; the Scout Sentinel's does 2600 with the M4 numbers
@@ -259,6 +261,7 @@ namespace AstraMilitarum.Guard
             var s = i.Spec;
             Check(i.Vehicle.SimulationData._maxHealth == s.Hp && i.Vehicle.SimulationData.MotionSpeed == s.Speed && i.Unit.Vehicles[0].Vehicle?.Pointer == i.Vehicle.Pointer, s.Unit + ": vehicle");
             Check(Mounts(i.Vehicle).Count(m => m.SimulationData.Enabled) == s.Guns.Length && Mounts(i.Vehicle).Any(m => m.SimulationData.Enabled && m.WeaponSharedData.MainWeapon), s.Unit + ": guns, or none is the main one");
+            Check(Mounts(i.Vehicle).All(m => !m.SimulationData.Enabled || (m.WeaponSharedData.Extensions & WeaponExtensionType.Triggerable) == 0), s.Unit + ": a gun waits for an ability it does not have");
             Check(i.Unit.SimulationData._armor == s.Armour && i.Unit.SimulationData._rangedCombatRange == s.Combat && i.Unit.SpawnlordTags.Count == 0 && Find<UpgradeSlotsData>(i.Unit.UnitySystemData) == null
                   && Find<PopulationCostOptionData>(i.Unit.UnitySystemData).SimulationData._amount == s.Population, s.Unit + ": armour, combat range, tags, slots or population");
             var o = i.Option.SimulationData;

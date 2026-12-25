@@ -29,7 +29,9 @@ namespace AstraMilitarum.Testing
 
         /// <summary>An open lane of that map (plans m24 and m26 shoot along it), its first point near the Guard's base.</summary>
         private static readonly Vector2D LaneStart = new Vector2D(-200f, -96f), LaneEnd = new Vector2D(-150f, -96f);
-        private static readonly string[] RangeTargets = { "unit_ork_deffdread_dummy", "unit_ork_deffdread_melee" };
+        /// <summary>The target: a building of the enemy. It stands still, has no guns, and its end hurts nobody (a Deff Dread walks up, binds the
+        /// vehicle in a melee and takes it along when it explodes).</summary>
+        private const string RangeTarget = "bdg_spm_production3_s1";
         private const float East = (float)(Math.PI / 2);   // radians from (0, -1)
         private const int EnemySlot = 2;
 
@@ -37,9 +39,10 @@ namespace AstraMilitarum.Testing
         private sealed class Trial
         {
             internal string Unit, What;
-            internal float Distance, Facing = East, Wait = 14f;
+            /// <summary>Punch: the least a hit of its main gun takes, for guns that fire single shots.</summary>
+            internal float Distance, Facing = East, Wait = 14f, Punch;
             internal int Mine = -1, Target = -1;
-            internal HashSet<int> MineBefore, TargetBefore;
+            internal HashSet<int> MineBefore;
             internal float Since, HpAtFirst = -1f, Hp, FirstHit = -1f, MovedFrom;
             internal Vector2D? From;
             internal int Shots;
@@ -54,7 +57,7 @@ namespace AstraMilitarum.Testing
         {
             ReadMatch();
             _look = !IgContent.GuardColours ? Look.Off : Look.Guard;
-            _endAt = 540f;
+            _endAt = 700f;
             var rows = new List<Seq>
             {
                 Row(2f, "R0 the Enginseer and the HUD", Sim(0f, () =>
@@ -80,16 +83,18 @@ namespace AstraMilitarum.Testing
             };
             foreach (var trial in new[]
                      {
-                         new Trial { Unit = IgContent.Chimera, What = "Chimera", Distance = 34f },
-                         new Trial { Unit = IgContent.Hellhound, What = "Hellhound", Distance = 19f },
-                         new Trial { Unit = IgContent.LemanRuss, What = "Leman Russ", Distance = 34f },
+                         new Trial { Unit = IgContent.Chimera, What = "Chimera", Distance = 44f },
+                         new Trial { Unit = IgContent.Hellhound, What = "Hellhound", Distance = 28f },
+                         new Trial { Unit = IgContent.LemanRuss, What = "Leman Russ", Distance = 44f, Punch = 90f },
                          // it has to turn first: its gun reaches 12 degrees to each side
-                         new Trial { Unit = IgContent.Basilisk, What = "Basilisk", Distance = 64f, Facing = 0f, Wait = 30f },
+                         new Trial { Unit = IgContent.Basilisk, What = "Basilisk", Distance = 64f, Facing = 0f, Wait = 30f, Punch = 90f },
+                         new Trial { Unit = IgContent.RogalDorn, What = "Rogal Dorn", Distance = 44f },   // the yardstick
                      })
             {
                 var x = trial;
                 rows.Add(Row(0f, $"V2 {x.What} on the range",
                     Sim(0f, () => TrialSpawn(x)),
+                    Sim(1f, () => TrialOrder(x), every: 0.5f, tries: 12),
                     Sim(0.3f, () => TrialRun(x), every: 0.25f, tries: 400),
                     Sim(0f, () => TrialJudge(x)),
                     Sim(1.5f, () => TrialDrive(x)),
@@ -115,6 +120,13 @@ namespace AstraMilitarum.Testing
                     Sim(1.5f, () => Panel(IgContent.ArmCommand, IgContent.RogalDorn, IgContent.LemanRuss, IgContent.Basilisk), every: 1f, tries: 6)),
                 Row(0f, "V7 a Chimera from the Mechanized Command", Sim(0f, Produce), Sim(20f, () => Units(IgContent.Chimera).Exists(u => !_chimeras.Contains(u)), every: 1f, tries: 25),
                     Do(() => Expect(true, "the Mechanized Command built a Chimera"))),
+                // one craft takes the squad at the pad at once, another one brings it 25 s later
+                Row(0f, "V7b the Valkyrie", Sim(0f, PadTake), Sim(3f, PadIn, every: 1f, tries: 70), Sim(0f, PadFly, every: 1f, tries: 40),
+                    After(0.3f, () => ShotAt(Pos(_flyPad), 0.55f, "the Valkyrie at the pad, 1 s")), After(1.6f, () => ShotAt(Pos(_flyPad), 0.55f, "the Valkyrie at the pad, 3 s")),
+                    After(1.6f, () => ShotAt(Pos(_flyPad), 0.55f, "the Valkyrie at the pad, 5 s")), After(6f, () => { _flightsBefore = ModelSwap.Flights; ShotAt(FlyTo, 0.6f, "the landing zone"); }),
+                    Sim(4f, () => ModelSwap.Flights > _flightsBefore, every: 0.25f, tries: 160),
+                    After(0f, () => ShotAt(FlyTo, 0.6f, "the Valkyrie arrives")), After(1.6f, () => ShotAt(FlyTo, 0.6f, "the Valkyrie, 2 s later")), After(1.6f, () => ShotAt(FlyTo, 0.6f, "the Valkyrie, 4 s later")),
+                    After(1.6f, () => ShotAt(FlyTo, 0.6f, "the Valkyrie, 6 s later")), After(1.6f, () => ShotAt(FlyTo, 0.8f, "the Valkyrie, 8 s later")), Sim(3f, PadJudge, every: 1f, tries: 30)),
                 Row(0f, "V8 an Infantry Command under construction", Sim(0f, Construct), Sim(1f, SiteStands, every: 0.5f, tries: 60),
                     After(6f, () => ShotAt(_keepAt, 0.6f, "under construction, 8 s")), After(8f, () => ShotAt(_keepAt, 0.6f, "under construction, 16 s"))),
                 Row(0f, "V9 an Infantry Command destroyed", Sim(4f, () =>
@@ -180,29 +192,44 @@ namespace AstraMilitarum.Testing
             Log.LogInfo($"[M27] spawning {unit} for slot {slot} at ({at.X:F0}, {at.Y:F0})");
         }
 
-        private static string RangeTarget => RangeTargets.FirstOrDefault(id => KingArt.Data.AbstractScriptableData<KingArt.Data.UnitData>.DataByName.ContainsKey(id));
+        /// <summary>What the content set; the Rogal Dorn's numbers are the game's.</summary>
+        private static (string Vehicle, int Hp, int Armour, float Speed) Facts(Trial x) => x.Unit == IgContent.RogalDorn ? ("", 4000, 9, 5.5f) : IgContent.ArmourFacts(x.Unit);
 
         private static bool TrialSpawn(Trial x)
         {
-            if (!Needs(IgContent.ArmourUnits.Contains(x.Unit), x.What + " (not in the content)") || !Needs(RangeTarget != null, "a target for the range")) return true;
+            if (!Needs(x.Unit == IgContent.RogalDorn || IgContent.ArmourUnits.Contains(x.Unit), x.What + " (not in the content)")) return true;
             x.MineBefore = new HashSet<int>(Units(x.Unit));
-            x.TargetBefore = new HashSet<int>(Units(RangeTarget, EnemySlot));
             _rangeOpen = true;
             x.Since = _t;
+            Battle.Instance.RequestSpawnStructure(RangeTarget, (BattleSlotId)EnemySlot, StructurePhaseSpawnOption.LastPhase, new Vector2D(LaneStart.X + x.Distance, LaneStart.Y), 0f);
             Spawn28(x.Unit, _slot, LaneStart, x.Facing);
-            Spawn28(RangeTarget, EnemySlot, new Vector2D(LaneStart.X + x.Distance, LaneStart.Y), 0f);
             return true;
         }
 
         private static int Newest(IEnumerable<int> now, HashSet<int> before) => now.Where(u => !before.Contains(u)).DefaultIfEmpty(-1).First();
 
-        /// <summary>True once the vehicle has hit the target for a few seconds, or its time is up.</summary>
+        /// <summary>Points the vehicle at the building.</summary>
+        private static bool TrialOrder(Trial x)
+        {
+            if (x.MineBefore == null) return true;
+            if (x.Mine < 0) x.Mine = Newest(Units(x.Unit), x.MineBefore);
+            if (x.Target < 0)
+            {
+                int e = StructureAt(new Vector2D(LaneStart.X + x.Distance, LaneStart.Y), out string id, out int _);
+                if (id == RangeTarget) x.Target = e;
+            }
+            if (x.Mine < 0 || x.Target < 0) return false;
+            Select(x.Mine);
+            Quiet(0.8f);
+            Battle.Instance.RequestAttack(x.Target, false);
+            return true;
+        }
+
+        /// <summary>True once the vehicle has hit the target for a while, or its time is up.</summary>
         private static bool TrialRun(Trial x)
         {
-            if (x.Mine < 0) x.Mine = Newest(Units(x.Unit), x.MineBefore);
-            if (x.Target < 0) x.Target = Newest(Units(RangeTarget, EnemySlot), x.TargetBefore);
             float hp = Hp28(x.Target), mine = Hp28(x.Mine);
-            if (x.Mine < 0 || x.Target < 0 || hp < 0f) return _t - x.Since > 6f;
+            if (x.Mine < 0 || x.Target < 0 || hp < 0f) return _t - x.Since > 9f;
             if (x.Curve.Count == 0 || Math.Abs(x.Curve[^1].Target - hp) > 0.5f || Math.Abs(x.Curve[^1].Mine - mine) > 0.5f) x.Curve.Add((_t - x.Since, hp, mine));
             if (x.HpAtFirst < 0f)
             {
@@ -216,21 +243,27 @@ namespace AstraMilitarum.Testing
                 x.Shots = 1;
                 ShotAt(Pos(x.Mine), 0.3f, x.What + " firing");
             }
-            return x.FirstHit >= 0f ? _t - x.FirstHit > 8f : _t - x.Since > x.Wait;
+            return x.FirstHit >= 0f ? _t - x.FirstHit > 16f || hp < 60f : _t - x.Since > x.Wait;
         }
 
         private static bool TrialJudge(Trial x)
         {
-            var spec = IgContent.ArmourFacts(x.Unit);
+            var spec = Facts(x);
             var m = Model28(x.Mine);
             float armour = m == DamageModelId.Invalid ? -1f : Battle.CombatSystem.GetArmor(m), health = m == DamageModelId.Invalid ? -1f : Battle.CombatSystem.GetMaxHealthWithCurrentMembers(m);
             Expect(x.Mine >= 0 && Math.Abs(health - spec.Hp) <= 1f && Math.Abs(armour - spec.Armour) < 0.01f, $"{x.What} #{x.Mine}: health {health:F0}, armour {armour:F0} (expected {spec.Hp}, {spec.Armour})");
-            Expect(Dressed28(spec.Vehicle), $"{x.What} wears its own model");
+            if (x.Unit != IgContent.RogalDorn) Expect(Dressed28(spec.Vehicle), $"{x.What} wears its own model");
             float seconds = Math.Max(0.25f, _t - x.FirstHit), loss = x.HpAtFirst - Math.Max(0f, x.Hp);
             Expect(x.FirstHit >= 0f, $"{x.What} hits a target {x.Distance:F0} m away" +
                    (x.FirstHit >= 0f ? $": first hit {x.FirstHit - x.Since:F1} s after the spawn, then {loss:F0} health in {seconds:F1} s ({loss / seconds * 60f:F0} a minute) off {x.HpAtFirst:F0}" : $" within {x.Wait:F0} s (target #{x.Target}, health {x.Hp:F0})"));
             Log.LogInfo($"[M27] {x.What}, seconds: target/own health: {string.Join("  ", x.Curve.Select(c => $"{c.At:F1}: {c.Target:F0}/{c.Mine:F0}"))}");
-            if (UnitAt(x.Target) != null) Battle.Instance.RequestKillEntity(EntityType.Unit, x.Target);
+            if (x.Punch > 0f)
+            {
+                float best = 0f;
+                for (int i = 1; i < x.Curve.Count; i++) best = Math.Max(best, x.Curve[i - 1].Target - x.Curve[i].Target);
+                Expect(best >= x.Punch, $"{x.What}: its main gun fires (the biggest hit took {best:F0}, at least {x.Punch:F0})");
+            }
+            if (x.Target >= 0) Battle.Instance.RequestKillEntity(EntityType.Structure, x.Target);
             return true;
         }
 
@@ -245,7 +278,7 @@ namespace AstraMilitarum.Testing
 
         private static bool TrialSpeed(Trial x)
         {
-            float speed = x.From.HasValue && Pos(x.Mine) is { } now ? Dist(now, x.From.Value) / Math.Max(0.1f, _t - x.MovedFrom) : 0f, wanted = IgContent.ArmourFacts(x.Unit).Speed;
+            float speed = x.From.HasValue && Pos(x.Mine) is { } now ? Dist(now, x.From.Value) / Math.Max(0.1f, _t - x.MovedFrom) : 0f, wanted = Facts(x).Speed;
             Expect(speed > 1f, $"{x.What} drives");
             ExpectI(Math.Abs(speed - wanted) <= 0.35f * wanted, $"{x.What}: {speed:F1} m/s on the lane (its data says {wanted:F1})");
             return true;
@@ -347,6 +380,55 @@ namespace AstraMilitarum.Testing
             Cheats.AddResource(ResourceType.Requisition, 3000f);
             Cheats.AddResource(ResourceType.Power, 600f);
             ProductionProbe.LogAndQueueAt(Log, _slot, mech, IgContent.Chimera);
+            return true;
+        }
+
+        private static readonly Vector2D FlyTo = new Vector2D(-168f, -100f);
+        private static HashSet<int> _flyBefore = new HashSet<int>();
+        private static KingArt.BattleLib.Production.DeployableReservistId _flyId;
+        private static int _flyPad = -1, _flySquad = -1, _flyTries, _flightsBefore;
+
+        /// <summary>A squad next to the showcase's landing pad.</summary>
+        private static bool PadTake()
+        {
+            var pad = _show.Find(x => x.Id == IgContent.ValkyriePad && x.Entity >= 0);
+            if (!Needs(pad != null && Pos(pad.Entity).HasValue, "the flight (no landing pad stands)")) { _stopRow = true; return true; }
+            _flyPad = pad.Entity;
+            var at = Pos(_flyPad).Value;
+            _flyBefore = new HashSet<int>(Units(IgContent.Cadians));
+            Spawn28(IgContent.Cadians, _slot, new Vector2D(at.X, at.Y - 14f), 0f);
+            return true;
+        }
+
+        private static bool PadIn()
+        {
+            if (_flySquad < 0) _flySquad = Newest(Units(IgContent.Cadians), _flyBefore);
+            if (_flySquad < 0) return false;
+            if (Battle.ReserveSystem.IsUnitInReserve(_flySquad)) { _flyTries = 0; return true; }
+            if (_flyTries++ % 12 == 0)
+            {
+                Select(_flySquad);
+                Quiet(1.5f);
+                Battle.Instance.RequestEnterStructure(_flyPad);
+            }
+            return false;
+        }
+
+        private static bool PadFly()
+        {
+            KingArt.BattleLib.Production.DeployableReservistModel m = null;
+            _flyId = Battle.ReserveSystem.GetDeployableForUnitEntityId(_flySquad);
+            if (!Battle.ReserveSystem.TryGetDeployableReservistModel(_flyId, out m) || m == null || (!m.ReadyToDeploy && ++_flyTries < 35)) return false;
+            Battle.Instance.RequestDeployReservist(_flyId, FlyTo, 0f);
+            Log.LogInfo($"[M27] Cadians #{_flySquad} fly to ({FlyTo.X:F0}, {FlyTo.Y:F0})");
+            return true;
+        }
+
+        private static bool PadJudge()
+        {
+            if (Battle.ReserveSystem.IsUnitInReserve(_flySquad)) return false;
+            Expect(ModelSwap.Flights > _flightsBefore, $"the Valkyrie brought the Cadians ({ModelSwap.Flights - _flightsBefore} flights showed it)");
+            ShotAt(FlyTo, 0.4f, "where the Valkyrie landed");
             return true;
         }
 
