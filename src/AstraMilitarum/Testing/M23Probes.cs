@@ -150,7 +150,7 @@ namespace AstraMilitarum.Testing
             internal readonly float At;
             private readonly Func<bool> _trigger;
             private readonly (float Delay, Func<bool> Act)[] _steps;
-            private int _next = -1, _tries;
+            private int _next = -1, _tries, _raced;
             private float _at;
             internal float DoneAt = -1;
             /// <summary>This sequence's payment baseline (Snapshot): a parallel sequence (the hero chain beside a row) has
@@ -183,6 +183,14 @@ namespace AstraMilitarum.Testing
                 _stopRow = false;
                 bool ok;
                 try { ok = _steps[_next].Act(); }
+                // the simulation changed a list while this step read it: read it again (at most three times a row)
+                catch (Exception e) when (_raced < 3 && e.Message.Contains("Collection was modified"))
+                {
+                    _raced++;
+                    _at = t + 0.3f;
+                    Log.LogInfo($"[M23] t={t:F0}s {Name}: step {_next + 1} read a list that was changing; once more");
+                    return;
+                }
                 catch (Exception e)
                 {
                     Expect(false, $"{Name}: step {_next + 1} threw: {e}");
