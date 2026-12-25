@@ -35,14 +35,14 @@ namespace AstraMilitarum.Guard
         /// initializers in different files of a partial class run in no guaranteed order.</summary>
         internal static readonly List<string> Buildable = new List<string> { CadiansSource, ShockSource, Commander, Veteran, Enginseer };
 
-        /// <summary>[P] The Chaplain and the Chief Librarian have 10.</summary>
         /// <summary>
-        /// What every skirmish AI thinks a Guard unit is worth (RatingForSkirmish), on the scale of the stock units: 30 to 50 requisition a point
-        /// (Rangers 3, Intercessors 8, a Dreadnought 17; 1 power counts as 3). The numbers of the prologue were about twice as high. So the Guard's
-        /// computer player saw 34 points of its own against 16 of the Orks in an even fight, attacked, and lost 19 squads in 8 minutes (M4).
+        /// What every skirmish AI thinks a Guard unit is worth (RatingForSkirmish). It decides by the ratio of the ratings whether to attack and when a
+        /// group falls back (from 1:1 on, fully at 1:4), so a number that is too high makes squads stand until the last man. These are the results of the
+        /// test fights (plan m3's duels) on the scale of the Orks (a squad of boys 2, a Deff Dread 15) times 1.2: the Space Marines rate themselves
+        /// 1.3 times as high as they fight, the AdMech 1.8 times. The vehicles' ratings are in IgArmour.cs.
         /// </summary>
-        private const int HeroRating = 10, CadianRating = 3, ShockRating = 2, SwsRating = 4, KasrkinRating = 5, CommandRating = 4, SharpshooterRating = 4,
-            SentinelRating = 8, DornRating = 20, TankCommanderRating = 22;
+        private const int HeroRating = 6, CadianRating = 2, ShockRating = 1, SwsRating = 3, KasrkinRating = 4, CommandRating = 3, SharpshooterRating = 3,
+            SentinelRating = 5, DornRating = 20, TankCommanderRating = 21;
 
         internal static bool Injected { get; private set; }
         /// <summary>VanillaUiPrint at the top of Inject (D16), compared in SelfTestNames.</summary>
