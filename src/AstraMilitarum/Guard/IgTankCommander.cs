@@ -12,7 +12,7 @@ namespace AstraMilitarum.Guard
 {
     /// <summary>
     /// Milestone M2.6 part C (build 7087, research notes m26, final recipe section 6): the Tank Commander, a Rogal Dorn led by a
-    /// veteran tank ace (4500 HP) with the order Armoured Fist (+2 armour for vehicles nearby, BuildOrder), built at the Armoured
+    /// veteran tank ace (TankCommanderHp) with the order Armoured Fist (+2 armour for vehicles nearby, BuildOrder), built at the Armoured
     /// Command after Armoured Regiment Mobilisation. H2 (TankCommanderHero, the default): a second registered hero of the Guard
     /// slot (Skirmish.SecondHero), hidden while he lives or lies downed, revivable. H3: a limit-1 elite tank; also the automatic
     /// fallback when the hero form fails to prepare. HeroData in both forms (its readers act only for a registered hero [V xref]),
@@ -144,7 +144,7 @@ namespace AstraMilitarum.Guard
         {
             var u = c.Unit;
             Check(c.Vehicle.SimulationData._maxHealth == TankCommanderHp && c.Vehicle.Pointer != Get<VehicleData>(DornVehicle).Pointer
-                  && u.Vehicles[0].Vehicle?.Pointer == c.Vehicle.Pointer, TankCommander + ": not on its own 4500 HP vehicle");
+                  && u.Vehicles[0].Vehicle?.Pointer == c.Vehicle.Pointer, TankCommander + $": not on its own vehicle with {TankCommanderHp} health");
             var slots = HeroSlots(u);
             Check(slots.Count == 2 && slots[0]?.PreInstalledUpgradeData?._identifier == CannonShotUpgrade && slots[1]?.PreInstalledUpgradeData?.Pointer == c.Order.Upgrade.Pointer,
                 TankCommander + ": slots are not [cannon shot, Armoured Fist]");

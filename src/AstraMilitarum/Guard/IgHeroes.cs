@@ -10,6 +10,8 @@ namespace AstraMilitarum.Guard
     /// minute and a plasma gun for about 900; the heroes the other factions buy for the same 400 to 500 requisition have 1600 to 3500 health
     /// and do 2000 to 5000. A computer player's Commander walks alone (the skirmish AI never attaches a hero) and died within a minute of every
     /// purchase. Prefab, portrait, colours, clips and the ability weapon stay the source's, as with the Lord Commissar.
+    /// Their Plasma Supercharge silences the normal gun by its id (TriggerWeaponAbilityData.WeaponsToDisable). So both get a copy of that ability that
+    /// names the new guns, too: the Commander through his wargear, the Veteran through a copy of his pre-installed upgrade.
     /// </summary>
     internal static partial class IgContent
     {
@@ -20,11 +22,19 @@ namespace AstraMilitarum.Guard
         private const float HeroSwordDamage = 1500f;                            // a minute; vanilla 300, penetration 1
         private const float CommanderGunDamage = 44f, VeteranGunDamage = 60f;   // a shot, about 37 a minute; vanilla 24, penetration 5
         internal static bool HeroModelsReady { get; private set; }
+        private const string PlasmaSource = "abi_imp_commander_plasma_overcharge", PlasmaUpgradeSource = "upg_imp_commander_plasma_supercharge",
+            AbiPlasma = "abi_imp_commander_plasma_overcharge_skm", UpgVeteranPlasma = "upg_imp_veteran_plasma_skm";
+        /// <summary>The supercharge of both heroes and the Veteran's pre-installed upgrade with it: ours, or the vanilla ones without them.</summary>
+        internal static string PlasmaAbility { get; private set; } = PlasmaSource;
+        internal static string VeteranPlasma { get; private set; } = PlasmaUpgradeSource;
 
         private sealed class HeroModels
         {
             internal readonly List<WeaponSharedData> Weapons = new List<WeaponSharedData>();
             internal readonly List<(UnitData Unit, ModelData Own, ModelData Vanilla)> Heroes = new List<(UnitData, ModelData, ModelData)>();
+            internal AbstractAbilityData Plasma;
+            internal UpgradeData VeteranUpgrade, CommanderUpgrade;   // CommanderUpgrade: the wargear's, LinkCommanderPlasma
+            internal UpgradeSlotData VeteranSlot;
         }
 
         /// <summary>While both heroes are unregistered. Never throws; null: they keep the vanilla models.</summary>
@@ -45,12 +55,80 @@ namespace AstraMilitarum.Guard
                     h.Heroes.Add((unit, m, unit.Models[0].Model));
                 }
                 foreach (var (unit, own, _) in h.Heroes) unit.Models[0].Model = own;   // ModelAmount is a class of the unit's own
+                try { PreparePlasma(h, veteran, gun, better); }
+                catch (Exception e)
+                {
+                    h.Plasma = null;
+                    Plugin.Logger.LogError("Commander and Veteran (M4): no Plasma Supercharge of their own; their normal gun goes on firing beside it: " + e);
+                }
                 return h;
             }
             catch (Exception e)
             {
                 Plugin.Logger.LogError("Commander and Veteran (M4): their own models could not be prepared; they keep 700 health: " + e);
                 return null;
+            }
+        }
+
+        private static void PreparePlasma(HeroModels h, UnitData veteran, params WeaponSharedData[] guns)
+        {
+            var v = Get<AbstractAbilityData>(PlasmaSource).Cast<TriggerWeaponAbilityData>();
+            var a = Copy<AbstractAbilityData>(PlasmaSource, AbiPlasma).Cast<TriggerWeaponAbilityData>();
+            CheckOwn(AbiPlasma, (a.SimulationData, v.SimulationData, "simulation data"));
+            Check(v.WeaponsToDisable?.Count == 1 && v.WeaponsToDisable[0]?._identifier == "wpn_imp_commander_plasmagun", PlasmaSource + " silences other weapons now");
+            var off = new Il2CppSystem.Collections.Generic.List<WeaponSharedData>();   // a class list
+            off.Add(v.WeaponsToDisable[0]);                                            // for a hero who has to keep his vanilla model
+            foreach (var g in guns) off.Add(g);
+            a.WeaponsToDisable = off;                                                  // the simulation takes the ids at Register (00EBA450)
+            if (string.IsNullOrEmpty(a.ToolTipLocaKeyNameOverride)) a.ToolTipLocaKeyNameOverride = PlasmaSource;
+            if (string.IsNullOrEmpty(a.ToolTipLocaKeyDescriptionOverride)) a.ToolTipLocaKeyDescriptionOverride = PlasmaSource;
+
+            var source = Get<UpgradeData>(PlasmaUpgradeSource);
+            var up = Copy<UpgradeData>(PlasmaUpgradeSource, UpgVeteranPlasma);
+            AssignAbilityActionConfigData fx = FirstEffect<AssignAbilityActionConfigData>(up), theirs = FirstEffect<AssignAbilityActionConfigData>(source);
+            Check(fx != null && fx.Ability?._identifier == PlasmaSource, PlasmaUpgradeSource + " changed shape");
+            CheckOwn(UpgVeteranPlasma, (fx, theirs, "effect"), (up.SimulationData, source.SimulationData, "simulation data"));
+            if (string.IsNullOrEmpty(up.LocaKeyNameOverride)) up.LocaKeyNameOverride = PlasmaUpgradeSource;
+            if (string.IsNullOrEmpty(up.LocaKeyDescriptionOverride)) up.LocaKeyDescriptionOverride = PlasmaUpgradeSource;
+            UpgradeSlotData slot = null;
+            foreach (var s in HeroSlots(veteran)) if (s?.PreInstalledUpgradeData?._identifier == PlasmaUpgradeSource) slot = s;
+            Check(slot != null, Veteran + " has no Plasma Supercharge slot");
+            foreach (var s in HeroSlots(Get<UnitData>("unit_imp_veteran_default"))) Check(s == null || s.Pointer != slot.Pointer, Veteran + ": slot shared with the vanilla Veteran");
+            fx.Ability = a.Cast<AbstractAbilityData>();
+            slot.PreInstalledUpgradeData = up;
+            h.Plasma = fx.Ability;
+            h.VeteranUpgrade = up;
+            h.VeteranSlot = slot;
+        }
+
+        /// <summary>The Commander buys the ability (M2.3's wargear, still unregistered).</summary>
+        private static void LinkCommanderPlasma(HeroModels h, WargearContent w)
+        {
+            var fx = h?.Plasma != null && w?.CmdPlasma != null ? FirstEffect<AssignAbilityActionConfigData>(w.CmdPlasma) : null;
+            if (fx == null) return;
+            fx.Ability = h.Plasma;
+            h.CommanderUpgrade = w.CmdPlasma;
+        }
+
+        /// <summary>Before the wargear and the heroes that name it. A failure gives them the vanilla ability back.</summary>
+        private static void RegisterHeroPlasma(HeroModels h)
+        {
+            if (h?.Plasma == null) return;
+            try
+            {
+                Register(h.Plasma);
+                var sim = AbilitySim<TriggerWeaponAbilitySimulationData>(AbiPlasma);
+                Check(sim?.WeaponIdentifiersToDisable?.Count == 3, $"{AbiPlasma}: silences {sim?.WeaponIdentifiersToDisable?.Count} weapons, expected 3");
+                Register(h.VeteranUpgrade);
+                PlasmaAbility = AbiPlasma;
+                VeteranPlasma = UpgVeteranPlasma;
+                if (!Upgrades.Contains(UpgVeteranPlasma)) Upgrades.Add(UpgVeteranPlasma);   // a pre-install needs its whitelist entry (0335FCF0)
+            }
+            catch (Exception e)
+            {
+                h.VeteranSlot.PreInstalledUpgradeData = Get<UpgradeData>(PlasmaUpgradeSource);
+                if (h.CommanderUpgrade != null) FirstEffect<AssignAbilityActionConfigData>(h.CommanderUpgrade).Ability = Get<AbstractAbilityData>(PlasmaSource);
+                Plugin.Logger.LogError("Commander and Veteran (M4): their Plasma Supercharge did not register; the normal gun goes on firing beside the vanilla one: " + e);
             }
         }
 

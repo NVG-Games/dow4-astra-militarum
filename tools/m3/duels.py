@@ -23,14 +23,15 @@ for p in sys.argv[1:]:
 by = collections.defaultdict(list)
 for r in rows:
     by[r["duel"].split(".")[1]].append(r)
-units = collections.defaultdict(dict)
+units = collections.defaultdict(lambda: collections.defaultdict(list))
+mean = lambda v: math.exp(sum(math.log(x) for x in v) / len(v))
 for foe, l in by.items():
     print(f"\nagainst {foe} ({l[0]['b'].split('*')[0]})")
     for r in sorted(l, key=k, reverse=True):
-        units[r["a"].split("*")[0] + ("+" if "+" in r["a"] else "")][foe] = k(r)
+        units[r["a"].split("*")[0] + ("+" if "+" in r["a"] else "")][foe].append(k(r))
         print(f"  {k(r):5.2f}  {r['a'][:52]:52s} {float(r['worth_a']):5.0f} : {float(r['worth_b']):5.0f}   left {float(r['left_a']):4.0%} : {float(r['left_b']):4.0%}   {float(r['seconds']):4.0f} s {r['end']}")
 foes = list(by)
 print("\n" + f"{'strength for the money':42s}" + "".join(f"{f:>8s}" for f in foes) + f"{'mean':>8s}")
-mean = lambda d: math.exp(sum(math.log(v) for v in d.values()) / len(d))
-for u, d in sorted(units.items(), key=lambda x: -mean(x[1])):
-    print(f"{u:42s}" + "".join(f"{d[f]:8.2f}" if f in d else " " * 8 for f in foes) + f"{mean(d):8.2f}")
+table = {u: {f: mean(v) for f, v in d.items()} for u, d in units.items()}   # a duel fought in several series counts with its mean
+for u, d in sorted(table.items(), key=lambda x: -mean(x[1].values())):
+    print(f"{u:42s}" + "".join(f"{d[f]:8.2f}" if f in d else " " * 8 for f in foes) + f"{mean(d.values()):8.2f}")

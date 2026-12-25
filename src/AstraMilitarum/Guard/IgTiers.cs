@@ -56,7 +56,7 @@ namespace AstraMilitarum.Guard
         internal const string SentinelLaser = "wpn_imp_sentinel_multilaser_skm";
         /// <summary>[P] M4: the multi-laser's damage per minute; 0 keeps the vanilla weapon. Build 7153 raised it from 1820 to 4500 in skirmish,
         /// so the free weapon beat the plasma cannon (2840 to 3860) and the krak missile (4110 against vehicles) a player pays for. 2600 is the
-        /// Ironstrider's 3500 scaled by the prices (280 to 370).</summary>
+        /// Ironstrider's 3500 scaled by the prices of that time (280 to 370); the duels of plan m3 found both about equal for the money.</summary>
         internal static float SentinelLaserDamage = 2600f;
 
         internal static bool TiersReady { get; private set; }
@@ -117,7 +117,8 @@ namespace AstraMilitarum.Guard
                     t.Swap = null;
                 }
             }
-            t.DornVehicle = VehicleClone(DornVehicle, DornHull, DornHp);
+            try { t.DornVehicle = VehicleClone(DornVehicle, DornHull, DornHp); }
+            catch (Exception e) { Plugin.Logger.LogError("Rogal Dorn (M4): no vehicle of its own; it keeps the vanilla one (4000 health), without the Castigator: " + e); }
             t.Dorn = VehicleUnit("unit_imp_rogaldorntank_oppressor_default", RogalDorn, t.DornVehicle, 53f, DornRating, TypeRef<Tag.Set_HeavyVehicles>());
             if (CastigatorOn)
             {
@@ -234,7 +235,7 @@ namespace AstraMilitarum.Guard
             }
             // the swap's own objects first; on failure the (unregistered) Sentinel drops its slot and stays as in M2.2
             if (t.Swap != null && !RegisterSwap(t.Swap)) DropSwap(t);
-            try { Register(t.DornVehicle); }
+            if (t.DornVehicle != null) try { Register(t.DornVehicle); }
             catch (Exception e)
             {
                 Plugin.Logger.LogError("Rogal Dorn vehicle clone failed; using the vanilla vehicle (4000 health), without the Castigator: " + e);

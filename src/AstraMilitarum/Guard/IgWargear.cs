@@ -455,7 +455,7 @@ namespace AstraMilitarum.Guard
                 Check(string.Join(",", found) == tags, $"{squad.Identifier}: slots [{string.Join(", ", found)}]");
             }
             if (w.CmdArtillery == null) return;
-            foreach (var (id, r, p, ability) in new[] { (UpgCmdArtillery, 150f, 30f, ArtilleryAbility), (UpgCmdPlasma, 75f, 15f, "abi_imp_commander_plasma_overcharge") })
+            foreach (var (id, r, p, ability) in new[] { (UpgCmdArtillery, 150f, 30f, ArtilleryAbility), (UpgCmdPlasma, 75f, 15f, PlasmaAbility) })
             {
                 UpgradeSimulationData s = null;
                 Check(AbstractSimulationData<UpgradeSimulationData>.TryGetEntry(id, out s) && s != null, id + " has no simulation data");
@@ -535,7 +535,7 @@ namespace AstraMilitarum.Guard
                 string layout = string.Join("; ", text);
                 string expected = hero == Commander
                     ? "ability: upg_imp_commander_areabuff_ability"
-                    : "ability: upg_imp_commander_areabuff_ability; ability: upg_imp_commander_plasma_supercharge";
+                    : "ability: upg_imp_commander_areabuff_ability; ability: " + VeteranPlasma;
                 if (hero == Commander && CommanderWargearReady)
                 {
                     if (!equipment) problems.Add($"{hero}: no equipment slot with {UpgCmdArtillery}, {UpgCmdPlasma} ({layout})");

@@ -2883,7 +2883,7 @@ namespace AstraMilitarum.Testing
         // The hit: impact 10 x 20 vs Vehicle = 200, AP 7 against the gunwagon's armour 7. The blast (2 x 20) does not add to it: a unit hit
         // directly gets no splash (ApplyAreaEffectDirectHitDamage 0324C780 +0x206 [V]; the recipe's (10 + 2) x 20 was wrong). The throw is
         // never a "miss" (SpawnProjectileBySize passes isMiss false) and its precision roll moves the impact by 4 m at most, inside the 5 m blast.
-        // Ten hellguns (180 a minute each, 0.76 a shot with AP 4 vs 7) make about 23 a second: a full volley moves the rate by 8.
+        // Ten hellguns (270 a minute each, 0.84 a shot with AP 5 vs 7) make about 38 a second: a full volley moves the rate by 14.
         private const float KrakHit = 200f, KrakJump = 120f;   // a sample is 3-4 ticks: the hit shows as 165-200; 7 ticks old it is still 127
         /// <summary>One entry per poll (0.2 s): the gunwagon's health loss, the change of the Kasrkin's own damage rate, the seconds covered.</summary>
         private static readonly List<(float Drop, float Jump, float Gap)> _krakPre = new List<(float, float, float)>(), _krakPost = new List<(float, float, float)>();

@@ -44,19 +44,26 @@ namespace AstraMilitarum.Guard
             return found ?? throw new InvalidOperationException($"{u.Identifier}: no order runs {ability}");
         }
 
-        /// <summary>While every clone is unregistered. A squad that fails keeps the common reinforcement; never throws.</summary>
-        private static void GiveRefill(params UnitData[] clones)
+        private sealed class RefillContent
+        {
+            internal AbstractAbilityData Ability, Vanilla;
+            internal readonly List<(UnitData Unit, ExecuteAbilityOrder Order)> Squads = new List<(UnitData, ExecuteAbilityOrder)>();
+        }
+
+        /// <summary>While every clone is unregistered. A squad that fails keeps the common reinforcement; never throws, null: they all do.</summary>
+        private static RefillContent PrepareRefill(params UnitData[] clones)
         {
             RefillUnits.Clear();
             try
             {
-                var v = Get<AbstractAbilityData>(RefillSource).Cast<AidAbilityData>();
+                var c = new RefillContent { Vanilla = Get<AbstractAbilityData>(RefillSource) };
+                var v = c.Vanilla.Cast<AidAbilityData>();
                 var a = Copy<AbstractAbilityData>(RefillSource, AbiRefill).Cast<AidAbilityData>();
                 CheckOwn(AbiRefill, (a.SimulationData, v.SimulationData, "simulation data"));
                 a.SpawnInterval = RefillSeconds;
                 a.SimulationData.CostPercent = RefillCost;
                 a.ToolTipLocaKeyNameOverride = a.ToolTipLocaKeyDescriptionOverride = RefillSource;   // the vanilla texts, as the AdMech's copy has it
-                var work = new List<(UnitData Unit, ExecuteAbilityOrder Order)>();
+                c.Ability = a.Cast<AbstractAbilityData>();
                 foreach (var u in clones)
                 {
                     if (u == null) continue;
@@ -65,26 +72,40 @@ namespace AstraMilitarum.Guard
                         string src = Array.Find(PadEnterers, x => x.Id == u.Identifier).Source ?? throw new InvalidOperationException("no source known");
                         ExecuteAbilityOrder mine = RefillOrder(u, RefillSource), theirs = RefillOrder(Get<UnitData>(src), RefillSource);
                         CheckOwn(u.Identifier, (mine, theirs, "reinforcement order"));
-                        work.Add((u, mine));
+                        c.Squads.Add((u, mine));
                     }
                     catch (Exception e) { Plugin.Logger.LogError($"{u.Identifier} keeps the common reinforcement (M4): {e.Message}"); }
                 }
-                Check(work.Count > 0, "no squad to give it to");
-                Register<AbstractAbilityData>(a);
+                Check(c.Squads.Count > 0, "no squad to give it to");
+                foreach (var (_, order) in c.Squads) order.Ability = c.Ability;
+                return c;
+            }
+            catch (Exception e)
+            {
+                Plugin.Logger.LogError("Imperial Guard reinforcement (M4) could not be prepared; the squads keep the common one: " + e);
+                return null;
+            }
+        }
+
+        /// <summary>Before the first squad that names it. A failure gives them all the common one back.</summary>
+        private static void RegisterRefill(RefillContent c)
+        {
+            if (c == null) return;
+            try
+            {
+                Register(c.Ability);
                 var sim = AbilitySim<AidAbilitySimulationData>(AbiRefill);
-                Check(sim != null && sim.SpawnInterval == RefillSeconds && sim.CostPercent == RefillCost && v.SpawnInterval != RefillSeconds,
-                    $"{AbiRefill}: a man every {sim?.SpawnInterval} s at {sim?.CostPercent}; the common one {v.SpawnInterval} s");
-                foreach (var (unit, order) in work)
-                {
-                    order.Ability = a.Cast<AbstractAbilityData>();
-                    RefillUnits.Add(unit.Identifier);
-                }
+                float common = c.Vanilla.Cast<AidAbilityData>().SpawnInterval;
+                Check(sim != null && sim.SpawnInterval == RefillSeconds && sim.CostPercent == RefillCost && common != RefillSeconds,
+                    $"{AbiRefill}: a man every {sim?.SpawnInterval} s at {sim?.CostPercent}; the common one {common} s");
+                foreach (var (unit, _) in c.Squads) RefillUnits.Add(unit.Identifier);
                 Plugin.Logger.LogInfo($"Imperial Guard reinforcement (M4): a man every {RefillSeconds:0.#} s at {RefillCost:P0} of his price for [{string.Join(", ", RefillUnits)}]");
             }
             catch (Exception e)
             {
+                foreach (var (_, order) in c.Squads) order.Ability = c.Vanilla;
                 RefillUnits.Clear();
-                Plugin.Logger.LogError("Imperial Guard reinforcement (M4) could not be set up; the squads keep the common one: " + e);
+                Plugin.Logger.LogError("Imperial Guard reinforcement (M4) could not be registered; the squads keep the common one: " + e);
             }
         }
 
@@ -125,7 +146,7 @@ namespace AstraMilitarum.Guard
             foreach (string id in RefillUnits)
             {
                 UnitSimulationData u = null;
-                if (!AbstractSimulationData<UnitSimulationData>.TryGetEntry(id, out u) || u == null) { problems.Add(id + " is not registered (reinforcement)"); continue; }
+                if (!AbstractSimulationData<UnitSimulationData>.TryGetEntry(id, out u) || u == null) continue;   // dropped afterwards; its own part has said so
                 int mine = 0, common = 0;
                 var ui = Find<UIEntityData>(Get<UnitData>(id).UnitySystemData)?.SimulationData;
                 for (int i = 0; ui?.CommandGridElements != null && i < ui.CommandGridElements.Count; i++)

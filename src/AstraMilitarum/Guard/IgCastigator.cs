@@ -15,7 +15,7 @@ namespace AstraMilitarum.Guard
     /// the Oppressor and Castigator patterns, the Tech-Archeologist's single-vehicle pattern: each option replaces the member's
     /// VehicleData inside the same unit (UnitSystem.ReplaceVehicle 032A06C0), so the M2.2 limit of 2 on the one unit id stays
     /// exact. The Castigator vehicle clone has the co-axial autocannon off and the hull gatling on a clone (5250 per minute, its
-    /// skirmish overrides cleared); the Oppressor option points back at the vanilla vehicle (referenced, never written). Inside
+    /// skirmish overrides cleared); the Oppressor option points back at the Dorn's own vehicle (IgTiers.DornHull). Inside
     /// the M2.2 tiers with its own isolation, as the Sentinel swap: a failure leaves the Dorn as in M2.2.
     /// </summary>
     internal static partial class IgContent
@@ -40,6 +40,7 @@ namespace AstraMilitarum.Guard
 
         private static CastigatorContent PrepareCastigator(TierContent t)
         {
+            Check(t.DornVehicle != null, "the Dorn has no vehicle of its own to come back to");
             string vanilla = VanillaDornPrint();
             var c = new CastigatorContent();
             // the gatling clone: no AoE bit (extensions 8233 [V]); both skirmish overrides would win over our numbers

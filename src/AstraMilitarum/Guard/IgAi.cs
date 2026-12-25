@@ -109,7 +109,8 @@ namespace AstraMilitarum.Guard
         }
 
         /// <summary>A shopping list of the AI. It starts one only if every unit in it can be produced now; Weights: per phase, 0 = not
-        /// listed there. Tier 3 needs one list without a limited unit (t3_elite, t3_lemanruss), or the tier has none while both Dorns live.</summary>
+        /// listed there. Phase 3 has no tier 2 list it can start yet (they need the Mechanized Command of phase 4); the ones that are listed there raise
+        /// the wish for that building. Tier 3 needs one list without a limited unit (t3_elite, t3_lemanruss), or the tier has none while both Dorns live.</summary>
         private sealed class AiComp
         {
             internal string Id;
@@ -135,7 +136,7 @@ namespace AstraMilitarum.Guard
             Add(TiersReady, "comp_imp_t2_sentinels", CompTier.Tier2, W(0f, 0f, 0.8f, 0.7f, 0.5f, 0.4f), (Sentinel, 2, 1));
             Add(TiersReady, "comp_imp_t2_linesupport", CompTier.Tier2, W(0f, 0f, 1f, 0.8f, 0.5f, 0.4f), (Sentinel, 1, 1), (cad, 1, 2));
             Add(KasrkinReady, "comp_imp_t2_kasrkin", CompTier.Tier2, W(0f, 0f, 0f, 1f, 0.9f, 0.7f), (Kasrkin, 2, 1));
-            Add(CommandSquadReady, "comp_imp_t2_command", CompTier.Tier2, W(0f, 0f, 0.2f, 0.2f, 0.2f, 0.2f), (CommandSquad, 1, 1), (cad, 1, 2));
+            Add(CommandSquadReady, "comp_imp_t2_command", CompTier.Tier2, W(0f, 0f, 0f, 0.2f, 0.2f, 0.2f), (CommandSquad, 1, 1), (cad, 1, 2));
             Add(SharpshootersReady, "comp_imp_t2_marksmen", CompTier.Tier2, W(0f, 0f, 0f, 0.2f, 0.2f, 0.2f), (Sharpshooters, 1, 1), (shock, 1, 2));
             bool Has(string unit) => ArmourUnits.Contains(unit);
             Add(Has(Chimera), "comp_imp_t2_chimera", CompTier.Tier2, W(0f, 0f, 1f, 1f, 0.7f, 0.4f), (Chimera, 1, 1), (cad, 1, 2));
@@ -388,7 +389,8 @@ namespace AstraMilitarum.Guard
             }
 
             // one infantry weapon only: with two in the list a full slot always offers the other one, and the AI keeps swapping. It must not cost
-            // power: the AI saves for its most wanted purchase and buys nothing meanwhile (plasma guns for 5 power left 2000 requisition unspent)
+            // power: the AI saves for its most wanted purchase and buys nothing meanwhile (plasma guns for 5 power left 2000 requisition unspent).
+            // The Commander's upgrade does cost some, but phase 4 has the income for it and he buys it once
             var upgrades = p.RequiredUnitUpgrades = Emptied(p.RequiredUnitUpgrades, donor.RequiredUnitUpgrades, row.Id + ": unit upgrades");
             if (WargearReady) upgrades.Add(Get<UpgradeData>(WeaponUpgrade(AiWeapon)));
             if (CommanderWargearReady) upgrades.Add(Get<UpgradeData>(UpgCmdPlasma));

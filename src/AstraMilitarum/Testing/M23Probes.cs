@@ -977,7 +977,7 @@ namespace AstraMilitarum.Testing
             After(12f, () =>
             {
                 ExpectSet($"Commander #{_heroUnit} equipment after the swap", EquipmentInstalled(_heroUnit), IgContent.UpgCmdPlasma);
-                Expect(HasAbilityAny(_heroUnit, "abi_imp_commander_plasma_overcharge"), $"Commander #{_heroUnit} has abi_imp_commander_plasma_overcharge");
+                Expect(HasAbilityAny(_heroUnit, IgContent.PlasmaAbility), $"Commander #{_heroUnit} has {IgContent.PlasmaAbility}");
                 Expect(!HasAbilityAny(_heroUnit, IgContent.ArtilleryAbility), $"Commander #{_heroUnit} lost {IgContent.ArtilleryAbility} with the replace [I]");
             }));
 
@@ -991,7 +991,7 @@ namespace AstraMilitarum.Testing
                 Expect(!slots.Exists(s => s.SlotTag == "equipment"), $"Veteran #{_heroUnit} has no equipment slot");
                 Expect(!installed.Contains("upg_imp_commander_orkbonus_ability") && !slots.Exists(s => OptionNames(s).Contains("orkbonus")),
                     $"Veteran #{_heroUnit} has no Ork War Veteran upgrade");
-                Expect(installed.Contains("upg_imp_commander_areabuff_ability") && installed.Contains("upg_imp_commander_plasma_supercharge"),
+                Expect(installed.Contains("upg_imp_commander_areabuff_ability") && installed.Contains(IgContent.VeteranPlasma),
                     $"Veteran #{_heroUnit} installed [{string.Join(", ", installed)}]");
             }));
 
@@ -1053,8 +1053,8 @@ namespace AstraMilitarum.Testing
         /// (StartUpgradeAction.Execute 034C00D0); only the income of the window lowers the drop. The band's income
         /// allowance is the rate read at the snapshot (at least 6 requisition / 0.7 power per second, above the 5.05..7.22 /
         /// 0.25..0.67 seen in the m21 runs, in case the rate reads low) over the elapsed time plus 0.5 s, plus a small
-        /// slack. A refused or free purchase (drop about 0 or below) and the vanilla prices (flamer 20, grenade launcher 30,
-        /// plasma gun 40 requisition, no power) fall outside it. For a replace, a refund of the replaced upgrade's price
+        /// slack. A refused or free purchase (drop about 0 or below) and the vanilla plasma gun's price (40) fall outside it; the flamer and the
+        /// grenade launcher cost what they cost in the prologue (20, 30), so there only the upgrade's id tells ours from the game's. For a replace, a refund of the replaced upgrade's price
         /// (refundR/refundP) is allowed as well: the refund rule is not known [I].
         /// </summary>
         private static void ExpectPaid(string what, float requisition, float power, float refundR = 0f, float refundP = 0f)

@@ -79,7 +79,7 @@ namespace AstraMilitarum.Guard
             var vpop = Find<PopulationCostOptionData>(Get<UnitData>(CadiansSource).UnitySystemData);
             Check(pop?.SimulationData != null, CadiansSource + " has no population cost");
             CheckOwn(Sharpshooters, (pop, vpop, "population cost"), (pop.SimulationData, vpop?.SimulationData, "population simulation data"));
-            pop.SimulationData._amount = 1;                               // [P] ROSTER 1.5 (Cadians 2)
+            pop.SimulationData._amount = 1;                               // [P] ROSTER 1.5 (Cadians 4)
 
             // Aimed Shot: ability, upgrade and a one-cell slot holder (all built before the unit's lists are touched again)
             TriggerWeaponAbilityData abi = null;

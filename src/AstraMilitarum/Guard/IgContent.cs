@@ -124,7 +124,8 @@ namespace AstraMilitarum.Guard
             var pad = tiers != null ? TryPart("Valkyrie Landing Pad", () => PreparePad(tiers), "M2.5") : null;
             var mines = MineField ? TryPart("Mine Field", PrepareMines, "M2.5") : null;
             // M4: every squad clone exists and nothing is registered yet
-            GiveRefill(wargear?.Cadians, wargear?.Shock, sws?.Unit, kasrkin?.Unit, cmd?.Unit, snipers?.Unit);
+            LinkCommanderPlasma(heroModels, wargear);
+            var refill = PrepareRefill(wargear?.Cadians, wargear?.Shock, sws?.Unit, kasrkin?.Unit, cmd?.Unit, snipers?.Unit);
             SetPopulation(wargear?.Cadians, wargear?.Shock, sws?.Unit, kasrkin?.Unit, cmd?.Unit);
             // m25 run 1 fix: the Guard clones that may enter the pad get EntererData and ReservableData; without them every enter
             // order ends at once (Unit.CanEnterStructure, IgPad). Here every unit clone exists and nothing is registered; a
@@ -217,8 +218,10 @@ namespace AstraMilitarum.Guard
             StratContent strats = null;
             try { strats = PrepareStratagems(commander, veteran, commissar?.Unit, tiers); }
             catch (Exception e) { Plugin.Logger.LogError("Imperial Guard stratagems (M2.3) could not be prepared; the Guard has none: " + e); }
-            // Everything is built: the first Register. M2.5's T1 fortifications go first: they depend on nothing, and the Dome
-            // bunker's garrison points must still be removable from the unit clones (DropBunker) when it fails.
+            // Everything is built: the first Register. Two abilities of M4 that the squads and heroes name, then M2.5's T1 fortifications: they depend
+            // on nothing, and the Dome bunker's garrison points must still be removable from the unit clones (DropBunker) when it fails.
+            RegisterRefill(refill);
+            RegisterHeroPlasma(heroModels);
             if (bunker != null && !RegisterBunker(bunker)) { DropBunker(bunker, enginseer); bunker = null; }
             if (aegis != null && !RegisterAegis(aegis)) { DropConstruction(aegis.Con, enginseer, Aegis); aegis = null; }
             // the M2.3 wargear next: the barracks, the HQ and the Commander point at its clones while they are still

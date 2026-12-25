@@ -67,7 +67,7 @@ namespace AstraMilitarum.Guard
             if (CommissarModelClone) TryModels("Lord Commissar", () =>   // a failure keeps imp_commander_base
             {
                 // Cassius's own melee weapon (EnablingState -1 as every hero melee weapon: the SPM sergeant sword's 3 would
-                // deal no damage while charging) with the SPM power sword's numbers
+                // deal no damage while charging) with numbers of our own
                 var sword = WeaponClone("wpn_imp_commander_melee", WpnCommissarSword, CommissarSwordDamage, 4);   // [P] per minute
                 // the vanilla "Float|OVERRIDE_KEY_Damage|300.0" would win over ours in skirmish; CopyFrom (032CA160) copies
                 // this collection to the sim at Register and clears first
@@ -127,10 +127,9 @@ namespace AstraMilitarum.Guard
             // the unit: armour, texts, card, slots
             u.SimulationData._armor = 5;                          // [P] ROSTER 1.5 (source 6)
             // M4: Cassius fights as a marksman (50 m, no charge). The Commissar's pistol is a melee fighter's and stays silent in that style: he stood
-            // before Ork shootas until he fell and did no damage at all (plan m3's duels). Now he fights as its owners, the Bladeguard, do.
-            u.SimulationData.DefaultStyle = CombatStyle.Melee;
-            u.SimulationData.IsMeleeSpecialist = true;
-            u.SimulationData._rangedCombatRange = 35f;
+            // before Ork shootas until he fell and did no damage at all (plan m3's duels). Now he fights as its owners, the Bladeguard, do; on Cassius's
+            // model, with Cassius's gun, he keeps Cassius's style.
+            FightInMelee(u, c.Cloned);
             var ui = Find<UIEntityData>(u.UnitySystemData) ?? throw new InvalidOperationException(Commissar + " has no UIEntityData");
             OwnText(ui, Commissar);
             ui.LocaKeyRoleOverride = Commissar;                   // unit_imp_commissar_skm_role
@@ -151,6 +150,13 @@ namespace AstraMilitarum.Guard
             ValidateCommissar(c);
             Check(VanillaCommissarPrint() == vanilla, "a Commissar edit reached vanilla data");
             return c;
+        }
+
+        private static void FightInMelee(UnitData u, bool melee)
+        {
+            u.SimulationData.DefaultStyle = melee ? CombatStyle.Melee : CombatStyle.Ranged;
+            u.SimulationData.IsMeleeSpecialist = melee;
+            u.SimulationData._rangedCombatRange = melee ? 35f : Get<UnitData>("unit_imp_commander_default").SimulationData._rangedCombatRange;
         }
 
         // ---- validation (throws: the Commissar is left out) ----------------------------------------------------
@@ -259,6 +265,7 @@ namespace AstraMilitarum.Guard
                         Plugin.Logger.LogError("Lord Commissar: model clone failed; he keeps imp_commander_base (700 HP, Cassius's weapons): " + e);
                         c.Unit.Models[0].Model = Get<ModelData>(CommanderModel);
                         c.Cloned = false;
+                        FightInMelee(c.Unit, false);
                     }
                 }
                 Register(c.Execution);
@@ -307,7 +314,7 @@ namespace AstraMilitarum.Guard
             string model = u.Models != null && u.Models.Length == 1 ? u.Models[0]?.ModelDataIdentifier : null;
             Check(u.Faction == F.ImperialGuard && u.IsHeroUnit && u._armor == 5 && model == (c.Cloned ? CommissarModel : CommanderModel),
                 $"{Commissar}: faction {u.Faction}, hero {u.IsHeroUnit}, armour {u._armor}, model {model}");
-            Check(u.DefaultStyle == CombatStyle.Melee && u.IsMeleeSpecialist && u._rangedCombatRange == 35f, $"{Commissar}: style {u.DefaultStyle}, specialist {u.IsMeleeSpecialist}, range {u._rangedCombatRange}");
+            Check((u.DefaultStyle == CombatStyle.Melee) == c.Cloned && u.IsMeleeSpecialist == c.Cloned && (u._rangedCombatRange == 35f) == c.Cloned, $"{Commissar}: style {u.DefaultStyle}, specialist {u.IsMeleeSpecialist}, range {u._rangedCombatRange}");
             if (c.Cloned)
             {
                 ModelSimulationData m = null;

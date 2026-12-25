@@ -213,7 +213,7 @@ namespace AstraMilitarum.Testing
             Log.LogInfo($"[M27] spawning {unit} for slot {slot} at ({at.X:F0}, {at.Y:F0})");
         }
 
-        /// <summary>What the content set; the Rogal Dorn's numbers are the game's.</summary>
+        /// <summary>What the content set; the Rogal Dorn's armour and speed are the game's.</summary>
         private static (string Vehicle, int Hp, int Armour, float Speed) Facts(Trial x) => x.Unit == IgContent.RogalDorn ? ("", IgContent.DornHp, 9, 5.5f) : IgContent.ArmourFacts(x.Unit);
 
         private static bool TrialSpawn(Trial x)

@@ -64,7 +64,7 @@ namespace AstraMilitarum.Testing
         private static Duel _now;
         private static int _since, _changed;
         private static float _sum;
-        private static bool _alongY;
+        private static bool _alongY, _arming;
         private static Vector2D _centre;
 
         /// <summary>After every tick of the match. True when its list is done.</summary>
@@ -92,7 +92,8 @@ namespace AstraMilitarum.Testing
                     foreach (var p in players) foreach (var u in UnitsOf(p.Slot)) Before.Add(u.EntityId);
                     // a side that buys weapons gets the time for it: the other one comes afterwards
                     Late.Clear();
-                    if (_now.Sides.Any(s => s.Arms.Count > 0)) Late.AddRange(_now.Sides.Where(s => s.Arms.Count == 0));
+                    _arming = _now.Sides.Any(s => s.Arms.Count > 0);
+                    if (_arming) Late.AddRange(_now.Sides.Where(s => s.Arms.Count == 0));
                     foreach (var s in _now.Sides) if (!Late.Contains(s)) Line(s);
                     Wait(S.Gather, tick, 2 * Second);
                     return false;
@@ -104,7 +105,8 @@ namespace AstraMilitarum.Testing
                         Sweep(tick);
                         return false;
                     }
-                    if (Late.Count == 0) { Start(tick); return false; }
+                    if (!_arming) { Start(tick); return false; }
+                    _arming = false;
                     foreach (var s in _now.Sides) if (!Late.Contains(s)) Buy(s);
                     Wait(S.Arm, tick, Second);
                     return false;
