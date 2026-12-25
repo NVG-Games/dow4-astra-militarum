@@ -122,7 +122,7 @@ namespace AstraMilitarum
                     if (allowNan) r.Add(float.NaN);
                     else Plugin.Logger.LogWarning($"[Test] {setting}: 'nan' is not allowed here, ignored");
                 }
-                else if (float.TryParse(part, NumberStyles.Float, CultureInfo.InvariantCulture, out float v)) r.Add(v);
+                else if (float.TryParse(part, NumberStyles.Float, CultureInfo.InvariantCulture, out float v) && float.IsFinite(v)) r.Add(v);
                 else
                 {
                     Plugin.Logger.LogWarning($"[Test] {setting}: '{part}' is not a number, {(allowNan ? "read as nan" : "ignored")}");
@@ -194,7 +194,7 @@ namespace AstraMilitarum
                 }
                 if (_phase == Phase.Done || now < _nextPoll) return;
                 _nextPoll = now + 0.2f;
-                if (_phase != _phaseSeen) { _phaseSeen = _phase; _phaseSince = now; }
+                if (_phase != _phaseSeen || now < StartupGrace) { _phaseSeen = _phase; _phaseSince = now; }
                 if ((M1 || Observer27) && _phase < Phase.InBattle && now - _phaseSince > PhaseLimit)
                 {
                     GiveUp($"nothing moves for {PhaseLimit:F0} s in phase {_phase}");

@@ -117,12 +117,14 @@ namespace AstraMilitarum.Testing
                     Cheats.AddResource(ResourceType.Requisition, 500f);
                     Cheats.AddResource(ResourceType.Power, 100f);
                 }), Sim(3f, InfantryLooks, every: 1f, tries: 8), Sim(1f, () => Arm("meltagun")), Sim(1f, () => Arm("plasmagun")), Sim(20f, GunnerLooks, every: 2f, tries: 15)),
-                Row(0f, "V4 the buildings", Sim(0f, PlaceShowcase), Sim(2f, ShowcaseStands, every: 1f, tries: 40), After(3f, BuildingLooks), Sim(0f, Pictures)),
+                Row(0f, "V4 the buildings", Sim(0f, PlaceShowcase), Sim(2f, ShowcaseStands, every: 1f, tries: 40), After(1.5f, BuildByHand), Sim(1f, ShowcaseComplete, every: 1f, tries: 240),
+                    After(3f, BuildingLooks), Sim(0f, Pictures)),
                 Row(0f, "V5 the Mechanized Command's panel", Sim(0f, () => Open(IgContent.MechCommand)),
                     Sim(1.5f, () => Panel(IgContent.MechCommand, IgContent.Sentinel, IgContent.Chimera, IgContent.Hellhound), every: 1f, tries: 6)),
                 Row(0f, "V6 the Armoured Command's panel", Sim(0f, () => Open(IgContent.ArmCommand)),
                     Sim(1.5f, () => Panel(IgContent.ArmCommand, IgContent.RogalDorn, IgContent.LemanRuss, IgContent.Basilisk), every: 1f, tries: 6)),
-                Row(0f, "V7 a Chimera from the Mechanized Command", Sim(0f, Produce), Sim(20f, () => Units(IgContent.Chimera).Exists(u => !_chimeras.Contains(u)), every: 1f, tries: 25),
+                // a tick runs the orders before it adds resources, so these come a second earlier
+                Row(0f, "V7 a Chimera from the Mechanized Command", Do(() => { Cheats.AddResource(ResourceType.Requisition, 3000f); Cheats.AddResource(ResourceType.Power, 600f); }), Sim(1f, Produce), Sim(20f, () => Units(IgContent.Chimera).Exists(u => !_chimeras.Contains(u)), every: 1f, tries: 25),
                     Do(() => Expect(true, "the Mechanized Command built a Chimera"))),
                 // one craft takes the squad at the pad at once, another one brings it 25 s later
                 Row(0f, "V7b the Valkyrie", Sim(0f, PadTake), Sim(3f, PadIn, every: 1f, tries: 70), Sim(0f, () => TestDriver.CameraFree, every: 0.5f, tries: 120), Sim(0f, PadFly, every: 1f, tries: 40),
@@ -151,6 +153,10 @@ namespace AstraMilitarum.Testing
                 Row(0f, "V10 the cards", Do(() =>
                 {
                     Expect(Cards.Shown.Count >= 6, $"pictures of ours on the screen so far: {Cards.Shown.Count} [{Join(Cards.Shown.OrderBy(c => c))}]");
+                    // Dressed counts what was prepared; this is what the game has drawn
+                    var units = new[] { "chimera", "hellhound", "leman_russ", "basilisk", "kasrkin", "kasrkin_meltagun", "kasrkin_plasmagun", "sharpshooter", "commissar" };
+                    var never = units.Where(u => !ModelSwap.Drawn.Contains(u)).ToList();
+                    Expect(never.Count == 0 && ModelSwap.GivenUp.Count == 0, $"{units.Length - never.Count} of {units.Length} unit models were drawn (never: [{Join(never)}]), given up: [{Join(ModelSwap.GivenUp)}]");
                     Log.LogInfo($"[M27] dressed so far: [{Join(ModelSwap.Dressed.OrderBy(d => d.Key).Select(d => $"{d.Key} x{d.Value}"))}]; muzzle points placed: {ModelSwap.MuzzlesPlaced}");
                 })),
             });
@@ -357,8 +363,17 @@ namespace AstraMilitarum.Testing
             return true;
         }
 
+        /// <summary>What the debug spawn left out stands, too: the Enginseer has built it.</summary>
+        private static bool ShowcaseComplete()
+        {
+            if (_byHand.Count == 0) return true;
+            FindShowcase();
+            return _byHand.TrueForAll(x => x.Entity >= 0);
+        }
+
         private static void BuildingLooks()
         {
+            Expect(_show.TrueForAll(x => x.Entity >= 0), $"every building of the showcase stands (missing: [{Join(_show.Where(x => x.Entity < 0).Select(x => x.What))}])");
             var bare = _show.Where(x => x.Entity >= 0 && ModelSwap.HasLook(x.Id) && !Dressed28(x.Id)).Select(x => x.What).ToList();
             int worn = _show.Count(x => x.Entity >= 0 && ModelSwap.HasLook(x.Id));
             Expect(worn > 0 && bare.Count == 0, $"{worn - bare.Count} of {worn} buildings wear their own models (not: [{Join(bare)}])");
@@ -396,8 +411,6 @@ namespace AstraMilitarum.Testing
             int mech = _show.Find(x => x.Id == IgContent.MechCommand && x.Entity >= 0)?.Entity ?? -1;
             if (!Needs(mech >= 0 && IgContent.ArmourUnits.Contains(IgContent.Chimera), "production (no Mechanized Command, or no Chimera)")) return true;
             _chimeras = new HashSet<int>(Units(IgContent.Chimera));
-            Cheats.AddResource(ResourceType.Requisition, 3000f);
-            Cheats.AddResource(ResourceType.Power, 600f);
             ProductionProbe.LogAndQueueAt(Log, _slot, mech, IgContent.Chimera);
             return true;
         }

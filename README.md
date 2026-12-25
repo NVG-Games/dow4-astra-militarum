@@ -26,10 +26,10 @@ It is built as a BepInEx plugin and installed with [DoW4 Mod Manager](https://gi
 > items are spread over the Guard's buildings (M2.6). The buildings borrowed from other factions wear the Guard's colours,
 > olive drab and khaki, and you can choose three colours of your own; the Guard can also play Maelstrom and two of the four
 > Defence maps, Avenues of Steel and Chill Grave (M2.7). A computer player can take the Imperial Guard in the skirmish lobby, at
-> all five difficulties (M3; not tested in full matches yet). Four more vehicles are written and wait for their first test in the
-> game: the Chimera and the Hellhound at the Mechanized Command, the Leman Russ and the Basilisk at the Armoured Command. If you
-> own Dawn of War Gold and Dawn of War II: Retribution on Steam, they, most Guard buildings, the Kasrkin, the Sharpshooters, the
-> Lord Commissar and the Valkyrie wear [models from those games](#models-from-the-older-dawn-of-war-games).
+> all five difficulties (M3). The Mechanized Command also builds the Chimera and the Hellhound, the Armoured Command the Leman Russ
+> and the Basilisk. If you own Dawn of War Gold and Dawn of War II: Retribution on Steam, these four vehicles, most Guard buildings,
+> the Kasrkin, the Sharpshooters, the Lord Commissar and the Valkyrie wear
+> [models from those games](#models-from-the-older-dawn-of-war-games). All of this was tested in game build 7153.120364.
 
 ## Why this is possible
 
@@ -45,11 +45,11 @@ already has, plus our own where nothing exists.
 |---|---|---|
 | M0 | Loader for DoW4, plugin skeleton, game-build check, data enumeration | done, verified in game builds 6968.118629 and 6984.118777 |
 | M1 | Imperial Guard selectable in skirmish; starts with an HQ and units; playable against the stock AI | done, verified in game builds 7037.119288, 7087.119646 and 7153.120364 |
-| M2 | Full build tree with an Enginseer builder, economy, research, stratagems, interface | done, last full test in the game still to come: builder, Infantry Command, Tarantula, power and requisition points, tiers with research, Scout Sentinel and Rogal Dorn, stratagems and wargear, Kasrkin, Special Weapons and Command Squads, Lord Commissar, Field Ordnance Battery, Bunker, Aegis line, mines, Forward Command, Valkyrie Landing Pad, Cadian Sharpshooters, Tank Commander, Castigator, squad orders, Auspex skull, krak grenades, eight more research items, building colours, Maelstrom and two Defence maps done |
-| M3 | An AI that plays the Imperial Guard | written, test matches still to come |
-| M4 | Balance | first pass from calculations done, tuning after the test matches |
+| M2 | Full build tree with an Enginseer builder, economy, research, stratagems, interface | done, verified in game build 7153.120364: builder, Infantry Command, Tarantula, power and requisition points, tiers with research, Scout Sentinel and Rogal Dorn, stratagems and wargear, Kasrkin, Special Weapons and Command Squads, Lord Commissar, Field Ordnance Battery, Bunker, Aegis line, mines, Forward Command, Valkyrie Landing Pad, Cadian Sharpshooters, Tank Commander, Castigator, squad orders, Auspex skull, krak grenades, eight more research items, building colours, Maelstrom and two Defence maps |
+| M3 | An AI that plays the Imperial Guard | done, one full match at normal speed played; a longer series of test matches still to come |
+| M4 | Balance | first pass from calculations done, the vehicles' guns measured in the game; tuning after a series of test matches |
 | M5 | Multiplayer in private lobbies where every player has the same mod version | experimental, separate decision |
-| Models | Guard models from Dawn of War II: Retribution and Dawn of War Gold, converted on your PC; four more vehicles | converter and 19 models done, first test in the game still to come |
+| Models | Guard models from Dawn of War II: Retribution and Dawn of War Gold, converted on your PC; four more vehicles | done, verified in game build 7153.120364: converter, 19 models, four vehicles |
 
 ## Settings
 
@@ -156,11 +156,11 @@ Dawn of War IV is developed by KING Art. This project is not affiliated with or 
 > «Вперёд!») и запускает сервочереп «Ауспекс»; касркины могут купить крак-гранаты; в зданиях Гвардии появилось ещё восемь
 > исследований (M2.6). Постройки, взятые у других фракций, окрашены в цвета Гвардии, оливковый и хаки, и можно задать три
 > своих цвета; Гвардия может играть и в «Мальстрём», и на двух из четырёх карт «Обороны»: «Стальные улицы» и «Холодная
-> могила» (M2.7). За Имперскую Гвардию может играть и компьютер, на всех пяти уровнях сложности (M3; полных тестовых матчей
-> ещё не было). Написаны и ждут первой проверки в игре ещё четыре машины: «Химера» и «Адская гончая» в механизированном
-> командовании, «Леман Русс» и «Василиск» в бронетанковом. Если у вас в Steam есть Dawn of War Gold и Dawn of War II:
-> Retribution, эти машины, почти все постройки Гвардии, касркины, снайперы, лорд-комиссар и «Валькирия» получают
-> [модели из тех игр](#модели-из-старых-dawn-of-war).
+> могила» (M2.7). За Имперскую Гвардию может играть и компьютер, на всех пяти уровнях сложности (M3). Механизированное
+> командование производит ещё «Химеру» и «Адскую гончую», бронетанковое — «Леман Русс» и «Василиск». Если у вас в Steam есть
+> Dawn of War Gold и Dawn of War II: Retribution, эти четыре машины, почти все постройки Гвардии, касркины, снайперы,
+> лорд-комиссар и «Валькирия» получают [модели из тех игр](#модели-из-старых-dawn-of-war). Всё это проверено на сборке
+> игры 7153.120364.
 
 ## Почему это возможно
 
@@ -175,11 +175,11 @@ Dawn of War IV is developed by KING Art. This project is not affiliated with or 
 |---|---|---|
 | M0 | Загрузчик для DoW4, каркас плагина, проверка версии игры, список данных | готово, проверено на сборках 6968.118629 и 6984.118777 |
 | M1 | Гвардию можно выбрать в скирмише; старт со штабом и войсками; игра против обычного ИИ | готово, проверено на сборках 7037.119288, 7087.119646 и 7153.120364 |
-| M2 | Полное дерево построек со строителем-техножрецом, экономика, исследования, стратагемы, интерфейс | готово, последняя полная проверка в игре впереди: строитель, пехотное командование, «Тарантул», энергоузлы и точки реквизиции, уровни с исследованиями, «Часовой» и «Рогал Дорн», стратагемы и снаряжение, касркины, отделения спецоружия и командное, лорд-комиссар, батарея полевой артиллерии, бункер, «Эгида», мины, передовой КП, посадочная площадка, кадианские снайперы, танковый командир, «Кастигатор», приказы, сервочереп «Ауспекс», крак-гранаты ещё восемь исследований, цвета построек, «Мальстрём» и две карты «Обороны» готовы |
-| M3 | ИИ, который играет за Гвардию | написан, тестовые матчи впереди |
-| M4 | Баланс | первый проход по расчётам готов, доводка после тестовых матчей |
+| M2 | Полное дерево построек со строителем-техножрецом, экономика, исследования, стратагемы, интерфейс | готово, проверено на сборке 7153.120364: строитель, пехотное командование, «Тарантул», энергоузлы и точки реквизиции, уровни с исследованиями, «Часовой» и «Рогал Дорн», стратагемы и снаряжение, касркины, отделения спецоружия и командное, лорд-комиссар, батарея полевой артиллерии, бункер, «Эгида», мины, передовой КП, посадочная площадка, кадианские снайперы, танковый командир, «Кастигатор», приказы, сервочереп «Ауспекс», крак-гранаты, ещё восемь исследований, цвета построек, «Мальстрём» и две карты «Обороны» |
+| M3 | ИИ, который играет за Гвардию | готов, сыгран один полный матч на обычной скорости; длинная серия тестовых матчей впереди |
+| M4 | Баланс | первый проход по расчётам готов, орудия техники измерены в игре; доводка после серии тестовых матчей |
 | M5 | Мультиплеер в приватных лобби, где у всех одна версия мода | эксперимент, отдельное решение |
-| Модели | Модели Гвардии из Dawn of War II: Retribution и Dawn of War Gold, конвертация на вашем ПК; ещё четыре машины | конвертер и 19 моделей готовы, первая проверка в игре впереди |
+| Модели | Модели Гвардии из Dawn of War II: Retribution и Dawn of War Gold, конвертация на вашем ПК; ещё четыре машины | готово, проверено на сборке 7153.120364: конвертер, 19 моделей, четыре машины |
 
 ## Настройки
 

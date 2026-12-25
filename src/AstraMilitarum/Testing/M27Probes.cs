@@ -1375,7 +1375,7 @@ namespace AstraMilitarum.Testing
             by.TryGetValue(GuardDrop, out int ours);
             Expect(_drops.Count >= 5 && _drops.Count > ours, $"drops come, and not only the Guard's (the reader works): {text}");
             // the picker favours the team that had none: none for us by t=900 s is a chance of 0.9 % in a team match, less in a duel
-            Expect(ours > 0, $"at least one drop for the Guard (by chance none in at most 1 of 100 matches: run it again before you look for a fault): {text}");
+            ExpectI(ours > 0, $"at least one drop for the Guard (by chance none in at most 1 of 100 matches: run it again before you look for a fault): {text}");
         }
 
         /// <summary>Two more squads: the crates come down halfway to the enemy.</summary>

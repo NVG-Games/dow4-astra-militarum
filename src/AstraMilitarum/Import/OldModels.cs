@@ -228,9 +228,10 @@ namespace AstraMilitarum.Import
                     V3 t = r.Vec();
                     locals.Add((parent, M34.FromQuaternion(r.F32(), r.F32(), r.F32(), r.F32(), t)));
                 }
+                const int Deepest = 200;   // far more than any skeleton has; a loop must not run until the stack is used up
                 M34 World(int i, int depth)
                 {
-                    if (depth > names.Count) throw new InvalidDataException("the skeleton has a loop");
+                    if (depth > Deepest) throw new InvalidDataException("the skeleton has a loop");
                     return locals[i].Parent < 0 ? locals[i].Local : World(locals[i].Parent, depth + 1) * locals[i].Local;
                 }
                 for (int i = 0; i < names.Count; i++)

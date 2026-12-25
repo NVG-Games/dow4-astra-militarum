@@ -16,7 +16,7 @@ namespace AstraMilitarum.Models
     {
         private const string Atlas = "UnitCardSpriteAtlas$$", Mark = "Astra_";
 
-        private sealed class Card { public string File, Vanilla; public Sprite Sprite; public bool Broken; }
+        private sealed class Card { public string File, Vanilla; public Sprite Sprite; public DateTime Bad; }
 
         /// <summary>By sprite name, without the atlas.</summary>
         private static readonly Dictionary<string, Card> Known = new Dictionary<string, Card>(StringComparer.Ordinal);
@@ -54,9 +54,11 @@ namespace AstraMilitarum.Models
         {
             if (c.Sprite != null) return c.Sprite;
             string path = Path.Combine(_folder, c.File);
-            if (c.Broken || !File.Exists(path)) return null;
+            if (!File.Exists(path)) return null;
+            DateTime written = default;
             try
             {
+                if ((written = File.GetLastWriteTimeUtc(path)) == c.Bad) return null;   // until the converter writes it again
                 var f = TextureFile.Read(path);
                 var t = MeshBuilder.Texture(f, c.File);
                 t.wrapMode = TextureWrapMode.Clamp;
@@ -67,7 +69,7 @@ namespace AstraMilitarum.Models
             catch (IOException) { return null; }   // still being written
             catch (Exception e)
             {
-                c.Broken = true;
+                c.Bad = written;
                 Plugin.Logger.LogError($"Card {c.File} cannot be used; the game's picture stays: {e}");
                 return null;
             }

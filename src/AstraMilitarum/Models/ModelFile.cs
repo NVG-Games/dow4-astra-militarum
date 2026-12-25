@@ -5,6 +5,32 @@ using System.Text;
 
 namespace AstraMilitarum.Models
 {
+    /// <summary>A file that is complete or not there: it is written beside its place and gets its name at the end. Without Done nothing is left
+    /// of it. A PC that goes down in the middle of a conversion leaves no half picture behind.</summary>
+    internal sealed class WholeFile : IDisposable
+    {
+        private readonly string _path;
+        private bool _done;
+
+        public FileStream Stream { get; }
+
+        public WholeFile(string path)
+        {
+            _path = path;
+            Stream = File.Create(path + ".part");
+        }
+
+        public void Done() => _done = true;
+
+        public void Dispose()
+        {
+            if (_done) Stream.Flush(true);   // on the disk before it gets its name
+            Stream.Dispose();
+            if (_done) File.Move(_path + ".part", _path, overwrite: true);
+            else File.Delete(_path + ".part");
+        }
+    }
+
     /// <summary>
     /// A converted model (".amsh", version 2, little-endian). The importer writes it on the player's PC from the player's own copy of an older
     /// Dawn of War; it never ships with the mod.
@@ -50,7 +76,8 @@ namespace AstraMilitarum.Models
 
         public void Write(string path)
         {
-            using var w = new BinaryWriter(File.Create(path), Encoding.UTF8);
+            using var whole = new WholeFile(path);
+            var w = new BinaryWriter(whole.Stream, Encoding.UTF8);
             w.Write(Encoding.ASCII.GetBytes("AMSH"));
             w.Write(Version);
             Text(w, Rig);
@@ -83,6 +110,8 @@ namespace AstraMilitarum.Models
                     foreach (uint i in index) w.Write(i);
                 }
             }
+            w.Flush();
+            whole.Done();
         }
 
         public static ModelFile Read(string path)
@@ -179,11 +208,14 @@ namespace AstraMilitarum.Models
 
         public void Write(string path)
         {
-            using var w = new BinaryWriter(File.Create(path));
+            using var whole = new WholeFile(path);
+            var w = new BinaryWriter(whole.Stream);
             w.Write(Encoding.ASCII.GetBytes("ATEX"));
             w.Write(Version);
             foreach (int v in new[] { Format, Width, Height, Mips, Linear ? 1 : 0, Data.Length }) w.Write(v);
             w.Write(Data);
+            w.Flush();
+            whole.Done();
         }
 
         public static TextureFile Read(string path)

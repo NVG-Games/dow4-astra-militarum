@@ -317,6 +317,8 @@ namespace AstraMilitarum
                 Log.LogWarning("[Test] Hero = " + Guard.IgContent.Commissar + " ignored for m23 (the lobby default plays; plan m24 tests him)");
                 TestDriver.Hero = "";
             }
+            if (TestDriver.Plan == "m21" && quit.Value && string.IsNullOrWhiteSpace(shots.Value))
+                Log.LogWarning("[Test] Plan = m21 has no end of its own: without ScreenshotDelays the game closes before its checks have run");
             TestDriver.ProbeEvery = probeEvery.Value;
             TestDriver.KillAt = killAt.Value;
             if ((TestDriver.Plan == "m25" || TestDriver.Plan == "m26" || TestDriver.Plan == "m28" || TestDriver.Plan.StartsWith("m27")) && killAt.Value >= 0)

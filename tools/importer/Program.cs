@@ -20,6 +20,12 @@ Folders of the games: DOW4_GAME_DIR (finds its Steam library) and STEAM_DIR.";
         var clock = Stopwatch.StartNew();
         if (args.Length >= 2 && args[0] == "convert")
         {
+            var unknown = args.Skip(2).Where(a => Recipes.All.All(r => r.Name != a)).ToList();
+            if (unknown.Count > 0)
+            {
+                Console.Error.WriteLine($"no such recipe: {string.Join(", ", unknown)}\nrecipes: {string.Join(", ", Recipes.All.Select(r => r.Name))}");
+                return 2;
+            }
             using var games = OldGames.Open(OldGames.Libraries(Environment.GetEnvironmentVariable("DOW4_GAME_DIR"), Environment.GetEnvironmentVariable("STEAM_DIR")), Console.WriteLine);
             var wanted = args.Length == 2 ? Importer.Missing(args[1]) : Recipes.All.Where(r => args.Skip(2).Contains(r.Name)).ToList();
             int made = Importer.Run(games, wanted, args[1], Console.WriteLine);

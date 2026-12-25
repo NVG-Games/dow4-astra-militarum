@@ -10,8 +10,8 @@ namespace AstraMilitarum.Import
     /// Reads the archives of the older Dawn of War games (".sga"): version 2 is Dawn of War, versions 4 and 5 are Dawn of War II.
     /// <code>
     /// "_ARCHIVE" u16 major u16 minor md5[16] wchar name[64] md5[16]
-    /// v2:   u32 headerSize u32 dataOffset;                              table of contents at 180
-    /// v4/5: u32 headerSize u32 dataOffset u32 tocOffset u32 platform;   table of contents at tocOffset
+    /// v2:   u32 tocSize u32 dataOffset;                              table of contents at 180
+    /// v4/5: u32 tocSize u32 dataOffset u32 tocOffset u32 platform;   table of contents at tocOffset
     /// table of contents: (u32 offset, u16 count) for sections, folders, files, names, relative to its start
     /// folder 12 bytes: u32 name, u16 firstSub, lastSub, firstFile, lastFile
     /// file v2 20 bytes: u32 name, flags, offset, packed, size;   v4/5 22 bytes: u32 name, offset, packed, size, time, u16 flags
@@ -38,7 +38,12 @@ namespace AstraMilitarum.Import
             Path = path;
             _stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 16);
             try { ReadContents(); }
-            catch { _stream.Dispose(); throw; }
+            catch (Exception e)
+            {
+                _stream.Dispose();
+                if (e is ArgumentException || e is IndexOutOfRangeException || e is OverflowException) throw new InvalidDataException($"{path}: bad table of contents", e);
+                throw;
+            }
         }
 
         private void ReadContents()
@@ -47,10 +52,9 @@ namespace AstraMilitarum.Import
             if (Encoding.ASCII.GetString(head, 0, 8) != "_ARCHIVE") throw new InvalidDataException($"{Path} is not an SGA archive");
             int version = BitConverter.ToUInt16(head, 8);
             if (version != 2 && version != 4 && version != 5) throw new InvalidDataException($"{Path}: SGA version {version} is not supported");
-            long data = BitConverter.ToUInt32(head, 176), toc = version == 2 ? 180 : BitConverter.ToUInt32(head, 180);
-            long end = version == 2 ? data : _stream.Length;
-            if (toc >= end || end - toc > MaxFile) throw new InvalidDataException($"{Path}: bad table of contents");
-            byte[] b = Read(toc, (int)(end - toc));
+            long size = BitConverter.ToUInt32(head, 172), data = BitConverter.ToUInt32(head, 176), toc = version == 2 ? 180 : BitConverter.ToUInt32(head, 180);
+            if (size < 24 || size > MaxFile || toc + size > _stream.Length) throw new InvalidDataException($"{Path}: bad table of contents");
+            byte[] b = Read(toc, (int)size);
             int folderAt = (int)BitConverter.ToUInt32(b, 6), folders = BitConverter.ToUInt16(b, 10);
             int fileAt = (int)BitConverter.ToUInt32(b, 12), files = BitConverter.ToUInt16(b, 16), nameAt = (int)BitConverter.ToUInt32(b, 18);
 

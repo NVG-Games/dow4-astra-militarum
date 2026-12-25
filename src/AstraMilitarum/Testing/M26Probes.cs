@@ -130,7 +130,9 @@ namespace AstraMilitarum.Testing
                 if (t >= EndAt)
                 {
                     // R27 by the clock (final recipe §15.4): rows still open have reported themselves at GiveUpAt
-                    Log.LogWarning($"[M26] t={t:F0}s the plan ends by its time limit (row {(_row < _rows.Count ? _rows[_row].Name : "-")} still open)");
+                    var open = _side.FindAll(s => s.Started && !s.Done).ConvertAll(s => s.Name);
+                    if (_row < _rows.Count) open.Insert(0, _rows[_row].Name);
+                    Expect(open.Count == 0, $"nothing is still running at the time limit (t={t:F0}s): [{string.Join(", ", open)}]");
                     End();
                     return;
                 }
@@ -407,7 +409,7 @@ namespace AstraMilitarum.Testing
                 After(1f, () => { Snapshot(); Build("the Armoured Command", IgContent.ConArmCommand, IgContent.ArmCommand, _c, ArmAt); }),
                 After(1.5f, () => ExpectPaid("Armoured Command", 450f, 50f)));
             _side.Add(r12b);
-            var r14b = On("R14b Munitorum Supply Lines II", () => Full && Researched(IgContent.ResSupply1) && Finished(_mech),
+            var r14b = On("R14b Munitorum Supply Lines II", () => Full && r9.Done && Researched(IgContent.ResSupply1) && Finished(_mech),   // R9 has measured the income by then
                 Do(() => SupplyStart(IgContent.ResSupply2)),
                 After(1.5f, () => ExpectPaid("Supply Lines II (free)", 0f, 0f)),
                 Retry(0f, () => Researched(IgContent.ResSupply2), every: 1f, tries: IgContent.Secs(IgContent.ResSupply2) + 20),
