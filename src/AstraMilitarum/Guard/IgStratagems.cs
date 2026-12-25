@@ -437,7 +437,7 @@ namespace AstraMilitarum.Guard
             var m = new StratMember { Id = StratKnight, Gate = resArmoured };
             var knight = Copy<UnitData>(knightSrc, Knight);
             knight.SimulationData.Faction = F.ImperialGuard;
-            knight.SimulationData._requisitionUpkeep = KnightUpkeep;  // [P] per minute (UpkeepIncomeModifier 03687770); vanilla 75
+            knight.SimulationData._requisitionUpkeep = KnightUpkeep;  // [P] per minute (UpkeepIncomeModifier.UpdateTick 03688240); vanilla 75
             knight.SpawnlordTags.Clear();
             ShowTextOf(Find<UIEntityData>(knight.UnitySystemData), Find<UIEntityData>(Get<UnitData>(knightSrc).UnitySystemData), knightSrc);
             var keep = GuardStructure("bdg_adm_production4_s1", KnightDrop, null);  // faction 5 -> Guard faction tag (031B7CF6); keeps its phases
