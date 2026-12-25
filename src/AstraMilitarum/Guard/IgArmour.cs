@@ -40,6 +40,7 @@ namespace AstraMilitarum.Guard
         {
             internal string Mount, Weapon;   // Weapon: a vanilla id or one of ArmourWeapons
             internal float Arc = -1f;        // degrees to each side; negative: as on the Dorn
+            internal bool Quiet;             // no recoil: the Dorn's animation kicks the gun with every shot, and this one fires without a pause
             internal string Point, Follow;   // the muzzle in the converted model and what it moves with
         }
 
@@ -48,7 +49,8 @@ namespace AstraMilitarum.Guard
             internal string Unit, Vehicle, MainIcon, Model;
             internal bool Tier3;
             internal int Hp, Armour, Population, Rating, Limit;
-            internal float Speed, Length, Width, BarHeight, Upkeep, Requisition, Power, Seconds;
+            /// <summary>Combat: at 5 m less the vehicle stops and fights, so all its guns have to reach that far.</summary>
+            internal float Combat, Speed, Length, Width, BarHeight, Upkeep, Requisition, Power, Seconds;
             internal Gun[] Guns;
         }
 
@@ -58,23 +60,23 @@ namespace AstraMilitarum.Guard
             new ArmourSpec
             {
                 Unit = Chimera, Vehicle = ChimeraVehicle, Model = "chimera", MainIcon = "IngameHUDAtlas$$Generic_Icon_LightRanged",
-                Hp = 1700, Armour = 6, Population = 6, Rating = 11, Speed = 7.5f, Length = 7.3f, Width = 5.2f, BarHeight = 5.4f, Upkeep = 22f, Requisition = 240f, Power = 15f, Seconds = 22f,
+                Hp = 1700, Armour = 6, Population = 6, Rating = 11, Combat = 50f, Speed = 7.5f, Length = 7.3f, Width = 5.2f, BarHeight = 5.4f, Upkeep = 22f, Requisition = 240f, Power = 15f, Seconds = 22f,
                 Guns = new[]
                 {
-                    new Gun { Mount = MainGun, Weapon = WpnChimeraLaser, Point = "main", Follow = MainGun },
+                    new Gun { Mount = MainGun, Weapon = WpnChimeraLaser, Quiet = true, Point = "main", Follow = MainGun },
                     new Gun { Mount = BowGun, Weapon = WpnHullBolter, Point = "hull", Follow = "root_JNT" },
                 },
             },
             new ArmourSpec
             {
                 Unit = Hellhound, Vehicle = HellhoundVehicle, Model = "hellhound", MainIcon = "IngameHUDAtlas$$Generic_Icon_HeavyRanged",
-                Hp = 1900, Armour = 7, Population = 8, Rating = 14, Speed = 7f, Length = 7.3f, Width = 5.2f, BarHeight = 5.2f, Upkeep = 28f, Requisition = 320f, Power = 40f, Seconds = 28f,
-                Guns = new[] { new Gun { Mount = MainGun, Weapon = WpnInferno, Point = "main", Follow = MainGun } },
+                Hp = 1900, Armour = 7, Population = 8, Rating = 14, Combat = 27f, Speed = 7f, Length = 7.3f, Width = 5.2f, BarHeight = 5.2f, Upkeep = 28f, Requisition = 320f, Power = 40f, Seconds = 28f,
+                Guns = new[] { new Gun { Mount = MainGun, Weapon = WpnInferno, Quiet = true, Point = "main", Follow = MainGun } },
             },
             new ArmourSpec
             {
                 Unit = LemanRuss, Vehicle = LemanRussVehicle, Model = "leman_russ", MainIcon = "IngameHUDAtlas$$Generic_Icon_ArmorPen", Tier3 = true,
-                Hp = 2600, Armour = 8, Population = 11, Rating = 18, Speed = 5.5f, Length = 8.4f, Width = 5.8f, BarHeight = 5.6f, Upkeep = 38f, Requisition = 420f, Power = 70f, Seconds = 34f,
+                Hp = 2600, Armour = 8, Population = 11, Rating = 18, Combat = 50f, Speed = 5.5f, Length = 8.4f, Width = 5.8f, BarHeight = 5.6f, Upkeep = 38f, Requisition = 420f, Power = 70f, Seconds = 34f,
                 Guns = new[]
                 {
                     new Gun { Mount = MainGun, Weapon = WpnRussCannon, Point = "main", Follow = MainGun },
@@ -86,7 +88,7 @@ namespace AstraMilitarum.Guard
             new ArmourSpec
             {
                 Unit = Basilisk, Vehicle = BasiliskVehicle, Model = "basilisk", MainIcon = "IngameHUDAtlas$$Generic_Icon_Shell", Tier3 = true, Limit = BasiliskLimit,
-                Hp = 1300, Armour = 5, Population = 10, Rating = 15, Speed = 5.5f, Length = 7.4f, Width = 5.2f, BarHeight = 6f, Upkeep = 34f, Requisition = 380f, Power = 90f, Seconds = 36f,
+                Hp = 1300, Armour = 5, Population = 10, Rating = 15, Combat = 90f, Speed = 5.5f, Length = 7.4f, Width = 5.2f, BarHeight = 6f, Upkeep = 34f, Requisition = 380f, Power = 90f, Seconds = 36f,
                 Guns = new[]
                 {
                     new Gun { Mount = MainGun, Weapon = WpnEarthshaker, Arc = 12f, Point = "main", Follow = "root_JNT" },
@@ -197,6 +199,7 @@ namespace AstraMilitarum.Guard
                 Check(used.Add(point), $"{s.Vehicle}: two mounts fire from {point}");
                 m.WeaponSharedData = c.Weapons.TryGetValue(gun.Weapon, out var own) ? own : Get<WeaponSharedData>(gun.Weapon);
                 if (gun.Arc >= 0) m.SimulationData.AimLeftAngle = m.SimulationData.AimRightAngle = gun.Arc;
+                if (gun.Quiet) NoRecoil(m, s.Vehicle);
                 if (!ModelSwap.MuzzlesOn) continue;
                 var muzzle = new ModelSwap.Muzzle { Point = gun.Point, Follow = gun.Follow, Stand = gun.Mount };
                 Check(m.EffectBones.Pointer != theirs[i].EffectBones.Pointer, $"{s.Vehicle}: mount {i} shares its effect points with vanilla");
@@ -210,6 +213,8 @@ namespace AstraMilitarum.Guard
             CheckOwnUnitLists(u, DornSource);
             CheckOwn(s.Unit, (u.SimulationData, Get<UnitData>(DornSource).SimulationData, "unit simulation data"));
             u.SimulationData._armor = s.Armour;
+            u.SimulationData._rangedCombatRange = s.Combat;   // the Dorn's 50 would keep the Hellhound out of its own reach
+            ClearOverride(u.SimulationData._skirmishOverrides, "OVERRIDE_KEY_RangedCombatRange", isFloat: true);
             // the Dorn's one upgrade slot is the Oppressor cannon's special shot
             RemoveAll(u.UnitySystemData, i => i?.TryCast<UpgradeSlotsData>() != null);
             var pop = Find<PopulationCostOptionData>(u.UnitySystemData) ?? throw new InvalidOperationException(s.Unit + " has no population cost");
@@ -234,13 +239,28 @@ namespace AstraMilitarum.Guard
             return item;
         }
 
+        /// <summary>Takes the shoot trigger out of the mount's animator names; the game skips an empty one (AnimatorVisualWeaponAnimationModule.StartAttack
+        /// 00BA1F30). Looks only, so a failure is no reason to lose the vehicle.</summary>
+        private static void NoRecoil(WeaponData mount, string owner)
+        {
+            try
+            {
+                var names = mount.AnimCtrl;   // a boxed copy of the struct
+                string aim = names.AimH;
+                names.Shoot = "";
+                mount.AnimCtrl = names;
+                Check(mount.AnimCtrl.Shoot == "" && mount.AnimCtrl.AimH == aim, "it did not read back");
+            }
+            catch (Exception e) { Plugin.Logger.LogWarning($"{owner}: its gun keeps the Rogal Dorn's recoil: {e.Message}"); }
+        }
+
         private static void ValidateTank(ArmourItem i)
         {
             var s = i.Spec;
             Check(i.Vehicle.SimulationData._maxHealth == s.Hp && i.Vehicle.SimulationData.MotionSpeed == s.Speed && i.Unit.Vehicles[0].Vehicle?.Pointer == i.Vehicle.Pointer, s.Unit + ": vehicle");
             Check(Mounts(i.Vehicle).Count(m => m.SimulationData.Enabled) == s.Guns.Length && Mounts(i.Vehicle).Any(m => m.SimulationData.Enabled && m.WeaponSharedData.MainWeapon), s.Unit + ": guns, or none is the main one");
-            Check(i.Unit.SimulationData._armor == s.Armour && i.Unit.SpawnlordTags.Count == 0 && Find<UpgradeSlotsData>(i.Unit.UnitySystemData) == null
-                  && Find<PopulationCostOptionData>(i.Unit.UnitySystemData).SimulationData._amount == s.Population, s.Unit + ": armour, tags, slots or population");
+            Check(i.Unit.SimulationData._armor == s.Armour && i.Unit.SimulationData._rangedCombatRange == s.Combat && i.Unit.SpawnlordTags.Count == 0 && Find<UpgradeSlotsData>(i.Unit.UnitySystemData) == null
+                  && Find<PopulationCostOptionData>(i.Unit.UnitySystemData).SimulationData._amount == s.Population, s.Unit + ": armour, combat range, tags, slots or population");
             var o = i.Option.SimulationData;
             Check(i.Option.Unit?.Pointer == i.Unit.Pointer && o._buildTime == s.Seconds && CostOf(o._buildCost, ResourceType.Requisition) == s.Requisition
                   && CostOf(o._buildCost, ResourceType.Power) == s.Power && CondCount(i.Option.Conditions) == (s.Limit > 0 ? 2 : 1), s.Unit + " option: unit, time, cost or conditions");
@@ -288,8 +308,8 @@ namespace AstraMilitarum.Guard
             UnitSimulationData u = null;
             Check(AbstractSimulationData<UnitSimulationData>.TryGetEntry(s.Unit, out u) && u != null, s.Unit + " has no simulation data");
             string vehicle = u.Vehicles != null && u.Vehicles.Length > 0 ? u.Vehicles[0]?.VehicleDataIdentifier : null;
-            Check(u.Faction == F.ImperialGuard && vehicle == s.Vehicle && u._armor == s.Armour && u.RatingForSkirmish == s.Rating && u._requisitionUpkeep == s.Upkeep,
-                $"{s.Unit}: faction {u.Faction}, vehicle {vehicle}, armour {u._armor}, rating {u.RatingForSkirmish}, upkeep {u._requisitionUpkeep}");
+            Check(u.Faction == F.ImperialGuard && vehicle == s.Vehicle && u._armor == s.Armour && u._rangedCombatRange == s.Combat && u.RatingForSkirmish == s.Rating && u._requisitionUpkeep == s.Upkeep,
+                $"{s.Unit}: faction {u.Faction}, vehicle {vehicle}, armour {u._armor}, combat range {u._rangedCombatRange}, rating {u.RatingForSkirmish}, upkeep {u._requisitionUpkeep}");
             foreach (var g in s.Guns)
             {
                 WeaponSharedSimulationData w = null;

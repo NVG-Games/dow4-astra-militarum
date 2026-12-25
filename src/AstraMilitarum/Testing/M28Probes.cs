@@ -97,7 +97,7 @@ namespace AstraMilitarum.Testing
                 Row(0f, "V5 the Mechanized Command's panel", Sim(0f, () => Open(IgContent.MechCommand)),
                     Sim(1.5f, () => Panel(IgContent.MechCommand, IgContent.Sentinel, IgContent.Chimera, IgContent.Hellhound), every: 1f, tries: 6)),
                 Row(0f, "V6 the Armoured Command's panel", Sim(0f, () => Open(IgContent.ArmCommand)),
-                    Sim(1.5f, () => Panel(IgContent.ArmCommand, IgContent.RogalDorn, IgContent.TankCommander, IgContent.LemanRuss, IgContent.Basilisk), every: 1f, tries: 6)),
+                    Sim(1.5f, () => Panel(IgContent.ArmCommand, IgContent.RogalDorn, IgContent.LemanRuss, IgContent.Basilisk), every: 1f, tries: 6)),
                 Row(0f, "V7 a Chimera from the Mechanized Command", Sim(0f, Produce), Sim(20f, () => Units(IgContent.Chimera).Exists(u => !_chimeras.Contains(u)), every: 1f, tries: 25),
                     Do(() => Expect(true, "the Mechanized Command built a Chimera"))),
                 Row(0f, "V8 an Infantry Command under construction", Sim(0f, Construct), Sim(1f, SiteStands, every: 0.5f, tries: 60),
@@ -272,6 +272,7 @@ namespace AstraMilitarum.Testing
             var units = IgHud.ContextMenu?.ProductionModule?.ProductionUnits;
             var got = new List<ProductionUnitsViewModel>();
             for (int i = 0; units != null && i < units.Count; i++) if (units[i]?.TryCast<ProductionUnitsViewModel>() is { } p) got.Add(p);
+            got.RemoveAll(p => p.Identifier == IgContent.TankCommander);   // his card is hidden before the T3 research
             if (got.Count == 0) return false;   // the panel fills a moment after the selection
             Expect(string.Join(",", got.Select(p => p.Identifier)) == string.Join(",", wanted), $"{building} offers [{Join(got.Select(p => p.Identifier))}] (expected [{Join(wanted)}])");
             var raw = got.Where(p => string.IsNullOrEmpty(p.Title) || p.Title.EndsWith("_name")).Select(p => p.Identifier).ToList();
