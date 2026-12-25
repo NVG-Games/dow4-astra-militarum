@@ -1,218 +1,408 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
+using System.Threading;
+using AstraMilitarum.Import;
 using HarmonyLib;
+using Il2CppInterop.Runtime;
+using Il2CppInterop.Runtime.InteropTypes.Arrays;
 using KingArt.Dow.Pool;
 using KingArt.Rendering.DecalBaker;
 using UnityEngine;
+using Object = UnityEngine.Object;
 
 namespace AstraMilitarum.Models
 {
     /// <summary>
-    /// Puts imported meshes on units every time the game binds a model LOD.
+    /// Dresses the Guard's own units and buildings in the converted models. Only looks change: the simulation never sees any of this, so players
+    /// with and without the older games can play together.
     ///
-    /// What the game does (decoded from build 6984): ModelLODController.Rebind calls
-    /// ModelLODMeshEntry.Bind(material, mesh, renderTexture), which stores _material and _renderTexture, writes the
-    /// donor's baked painter textures into a live _override, and then tail-jumps into Bind(_override or _material,
-    /// mesh); that one sets renderer.sharedMaterial and SkinnedMeshRenderer.sharedMesh. Unbind passes (null, null,
-    /// null). Hit/dissolve effects call ModelLODMeshEntry.Override(material), which copies the effect material,
-    /// writes the donor's painter textures into the copy and puts it on the renderer.
+    /// The game takes every model from a pool whose key is "identifier + prefab", so an instance belongs to one unit or building for life.
+    /// ModelInstance.Bind calls SetupModelLODController once per new instance, after the identifier is known and before the outline collects the
+    /// renderers it highlights and paints. That is where we step in.
     ///
-    /// So: swap mesh and material together in the 3-argument Bind (our material becomes _material, which
-    /// Override(null) restores); in the 2-argument Bind swap a donor mesh that still arrives and fix an effect copy;
-    /// after Bind and Override write our textures into a live effect copy, because the game just filled it with the
-    /// donor's. Every hook is idempotent and leaves meshes it does not know alone.
+    /// Buildings: the game's renderers are switched off (forceRenderingOff, which the game itself never touches) and ours are added below the joint
+    /// that drops from orbit while the building is set up. All stages are covered: the ghost under the cursor, construction, the finished
+    /// building and its destruction.
     ///
-    /// Caches use stable keys (donor name + vertex count, material name) and hold our objects strongly: native
-    /// addresses of game objects are reused after the game unloads them, so they must not be keys.
-    /// Imported files live in BepInEx/plugins/AstraMilitarum/imported/ and are made on the player's PC.
+    /// Units: a skinned renderer gets its mesh and material anew at every change of the level of detail, in ModelLODMeshEntry.Bind, so the swap
+    /// happens there, for the entries that were noted when the instance was made. Hit and dissolve effects copy the material and write the
+    /// game's textures into the copy (Override); ours go in after that.
+    ///
+    /// Anything that fails is logged once and leaves the stand-in model.
     /// </summary>
     internal static class ModelSwap
     {
-        private sealed class Import
+        /// <summary>How one of the Guard's things wears a converted model.</summary>
+        private sealed class Look
+        {
+            public string Model;
+            /// <summary>The joint that brings a building down from orbit while it is set up.</summary>
+            public string Follow = "root_JNT";
+            /// <summary>Renderers below an object of this name stay: the ground plate of a requisition point.</summary>
+            public string Keep;
+        }
+
+        /// <summary>By the identifier of the structure or model data.</summary>
+        private static readonly Dictionary<string, Look> Looks = new Dictionary<string, Look>(StringComparer.Ordinal)
+        {
+            [Guard.IgContent.Barracks] = new Look { Model = "infantry_command" },
+            [Guard.IgContent.TacticaControl] = new Look { Model = "tactica_control" },
+            [Guard.IgContent.MechCommand] = new Look { Model = "mechanized_command" },
+            [Guard.IgContent.ArmCommand] = new Look { Model = "armoured_command" },
+            [Guard.IgContent.Generator] = new Look { Model = "plasma_generator" },
+            [Guard.IgContent.ListeningPosts[0]] = new Look { Model = "vox_relay_1", Keep = "bdg_com_requisition" },
+            [Guard.IgContent.ListeningPosts[1]] = new Look { Model = "vox_relay_2", Keep = "bdg_com_requisition" },
+            [Guard.IgContent.ListeningPosts[2]] = new Look { Model = "vox_relay_3", Keep = "bdg_com_requisition" },
+            [Guard.IgContent.ValkyriePad] = new Look { Model = "landing_pad" },
+            [Guard.IgContent.MdlKasrkin] = new Look { Model = "kasrkin" },
+            [Guard.IgContent.MdlKasrkinSgt] = new Look { Model = "kasrkin" },
+            [Guard.IgContent.CommissarModel] = new Look { Model = "commissar" },
+        };
+
+        /// <summary>A converted model and the Unity objects made from it, which live until the game closes.</summary>
+        private sealed class Converted
         {
             public string Name;
-            public AmshFile File;
-            public string AlbedoPath, NormalPath, MaskPath;
-            public Texture2D Albedo, Normal, Mask;
+            public ModelFile File;
+            public Dictionary<string, TextureFile> Pictures;   // null once they are on the graphics card
+            public readonly Dictionary<string, Texture2D> Textures = new Dictionary<string, Texture2D>(StringComparer.Ordinal);
             public readonly Dictionary<string, Material> Materials = new Dictionary<string, Material>(StringComparer.Ordinal);
-            public bool Broken, TexturesLoaded;
+            public Mesh[] Meshes;   // one per part of a building
+            public Mesh Skinned;
+            public bool Broken;
+
+            public void Fail(string what, Exception e)
+            {
+                Broken = true;
+                Plugin.Logger.LogError($"Model {Name}: {what}; the stand-in stays: {e}");
+            }
+
+            public void Upload()
+            {
+                if (Pictures == null) return;
+                foreach (var (file, picture) in Pictures) Textures[file] = MeshBuilder.Texture(picture, Name + "/" + file);
+                Pictures = null;
+            }
         }
 
-        private static readonly Dictionary<string, Import> ByDonorKey = new Dictionary<string, Import>(StringComparer.Ordinal);
-        private static readonly Dictionary<string, Mesh> BuiltByKey = new Dictionary<string, Mesh>(StringComparer.Ordinal);
-        // our own meshes and materials, which BuiltByKey / Import.Materials keep alive, so their addresses are stable
-        private static readonly Dictionary<IntPtr, Import> OurMeshes = new Dictionary<IntPtr, Import>();
-        private static readonly Dictionary<IntPtr, Import> OurMaterials = new Dictionary<IntPtr, Import>();
-        private static readonly HashSet<string> Logged = new HashSet<string>();
+        private sealed class Worn { public ModelLODMeshEntry Entry; public Converted Model; public List<Renderer> Others; }
 
-        internal static bool Enabled;
-        internal static bool LogBinds;
-        internal static MeshWrite Mode = MeshWrite.CloneMeshData;
+        private sealed class Collapse { public GameObject Instance; public Transform Body; public float Height, Start; public bool Shown; }
 
-        public static void Load(string folder)
+        private static readonly object Gate = new object();   // guards Ready: the converter works on its own thread
+        private static readonly Dictionary<string, Converted> Ready = new Dictionary<string, Converted>(StringComparer.Ordinal);
+        /// <summary>Entries of unit models that wear ours. The value holds the entry, so its address cannot be used for another one.</summary>
+        private static readonly Dictionary<IntPtr, Worn> Entries = new Dictionary<IntPtr, Worn>();
+        private static readonly Dictionary<IntPtr, Converted> OurMeshes = new Dictionary<IntPtr, Converted>(), OurMaterials = new Dictionary<IntPtr, Converted>();
+        private static readonly List<Collapse> Collapses = new List<Collapse>();
+        private static readonly HashSet<string> Logged = new HashSet<string>(StringComparer.Ordinal);
+
+        /// <summary>Models that are loaded and not broken, for the test plans.</summary>
+        internal static List<string> Loaded { get { lock (Gate) return Ready.Values.Where(m => !m.Broken).Select(m => m.Name).OrderBy(n => n, StringComparer.Ordinal).ToList(); } }
+        /// <summary>What was dressed so far: "identifier/prefab" to its number, for the test plans.</summary>
+        internal static readonly Dictionary<string, int> Dressed = new Dictionary<string, int>(StringComparer.Ordinal);
+
+        public static void Install(Harmony harmony)
         {
-            if (!Directory.Exists(folder))
+            foreach (var hook in new[] { typeof(NewInstance), typeof(Bind3), typeof(Bind2), typeof(OverridePatch) }) harmony.CreateClassProcessor(hook).Patch();
+            // Unity runs it once per frame on the main thread; the test driver uses it, too
+            harmony.Patch(AccessTools.Method(typeof(UnitySynchronizationContext), nameof(UnitySynchronizationContext.ExecuteTasks)),
+                          postfix: new HarmonyMethod(AccessTools.Method(typeof(ModelSwap), nameof(Tick))));
+        }
+
+        // ---- loading -----------------------------------------------------------------------------------------------------
+
+        /// <summary>Converts what is missing and reads all files, on a thread of its own with low priority. It touches no game object.</summary>
+        public static void Start(string folder, string gameFolder, string steamFolder)
+        {
+            new Thread(() =>
             {
-                Plugin.Logger.LogInfo($"No imported models in {folder}");
-                return;
-            }
-            foreach (string path in Directory.GetFiles(folder, "*.amsh"))
-            {
-                string stem = Path.Combine(folder, Path.GetFileNameWithoutExtension(path));
                 try
                 {
-                    var imp = new Import
+                    var missing = Importer.Missing(folder);
+                    var have = Recipes.All.Except(missing).ToList();
+                    foreach (var r in have) Read(folder, r.Name);   // what is there can be used while the rest is made
+                    if (missing.Count > 0)
                     {
-                        Name = Path.GetFileNameWithoutExtension(path),
-                        File = AmshFile.Read(path),
-                        AlbedoPath = stem + "_albedo.png",
-                        NormalPath = stem + "_normal.png",
-                        MaskPath = stem + "_mask.png",
-                    };
-                    foreach (string tex in new[] { imp.AlbedoPath, imp.NormalPath, imp.MaskPath })
-                        if (!File.Exists(tex)) throw new FileNotFoundException("missing " + tex);
-                    foreach (string donor in imp.File.Donors.Keys) ByDonorKey[donor] = imp;
-                    Plugin.Logger.LogInfo($"Imported model {imp.Name}: {imp.File.VertexCount} vertices, " +
-                                          $"{imp.File.Bones.Length} joints, donors {string.Join(", ", imp.File.Donors.Keys)}");
+                        using var games = OldGames.Open(OldGames.Libraries(gameFolder, steamFolder), s => Plugin.Logger.LogInfo("Old models: " + s));
+                        if (games.Dow1 == null && games.Dow2 == null)
+                            Plugin.Logger.LogInfo("Old models: neither Dawn of War Gold nor Dawn of War II: Retribution is installed; the Guard keeps its stand-in models");
+                        foreach (var r in missing)
+                            if (Importer.Run(games, new List<Recipe> { r }, folder, s => Plugin.Logger.LogInfo("Old models: " + s)) > 0) Read(folder, r.Name);
+                    }
+                    Plugin.Logger.LogInfo($"Old models: {Loaded.Count} of {Recipes.All.Count} ready [{string.Join(", ", Loaded)}]");
                 }
-                catch (Exception e)
+                catch (Exception e) { Plugin.Logger.LogError("Old models could not be prepared; the Guard keeps its stand-ins: " + e); }
+            }) { IsBackground = true, Priority = System.Threading.ThreadPriority.BelowNormal, Name = "AstraMilitarum models" }.Start();
+        }
+
+        private static void Read(string folder, string name)
+        {
+            try
+            {
+                var c = new Converted { Name = name, File = ModelFile.Read(Path.Combine(folder, name + ".amsh")), Pictures = new Dictionary<string, TextureFile>(StringComparer.Ordinal) };
+                foreach (var m in c.File.Materials)
+                    foreach (var (_, file) in m.Textures)
+                        if (!c.Pictures.ContainsKey(file)) c.Pictures[file] = TextureFile.Read(Path.Combine(folder, file));
+                lock (Gate) Ready[name] = c;
+            }
+            catch (Exception e) { Plugin.Logger.LogError($"Model {name} cannot be read; the stand-in stays: {e.Message}"); }
+        }
+
+        private static Converted Get(Look look)
+        {
+            lock (Gate) return Ready.TryGetValue(look.Model, out var c) && !c.Broken ? c : null;
+        }
+
+        // ---- a new instance of a model -----------------------------------------------------------------------------------
+
+        [HarmonyPatch(typeof(ModelInstance), nameof(ModelInstance.SetupModelLODController), typeof(GameObject))]
+        internal static class NewInstance
+        {
+            private static void Postfix(ModelInstance __instance, GameObject instance)
+            {
+                try
                 {
-                    Plugin.Logger.LogError($"Cannot read {path}: {e.Message}");
+                    string id = __instance._Descriptor_k__BackingField?.Identifier;
+                    if (id == null || instance == null || !Looks.TryGetValue(id, out var look)) return;
+                    var model = Get(look);
+                    if (model == null) return;
+                    if (model.File.Rig.Length > 0) DressUnit(id, model, instance);
+                    else
+                    {
+                        try { DressBuilding(id, look, model, instance); }
+                        catch (Exception e) { model.Fail($"{id} could not wear it", e); }
+                    }
+                }
+                catch (Exception e) { Plugin.Logger.LogError("Old models, new instance: " + e); }
+            }
+        }
+
+        private static void Count(string id, GameObject instance)
+        {
+            string key = id + "/" + instance.name.Replace("(Clone)", "");
+            Dressed[key] = Dressed.TryGetValue(key, out int n) ? n + 1 : 1;
+            if (n == 0) Plugin.Logger.LogInfo($"Old models: {key} dressed");
+        }
+
+        // ---- buildings ---------------------------------------------------------------------------------------------------
+
+        private static void DressBuilding(string id, Look look, Converted model, GameObject instance)
+        {
+            string prefab = instance.name;
+            bool ghost = prefab.Contains("_preview"), wreck = prefab.Contains("_destruction");
+            Transform root = instance.transform, joint = null;
+            if (prefab.Contains("_buildup")) foreach (var t in instance.GetComponentsInChildren<Transform>(true)) if (t.name == look.Follow) { joint = t; break; }
+
+            var theirs = new List<Renderer>();
+            Material paint = null, any = null;
+            foreach (var r in instance.GetComponentsInChildren<Renderer>(true))
+            {
+                if (r.TryCast<MeshRenderer>() == null && r.TryCast<SkinnedMeshRenderer>() == null) continue;   // particles stay
+                if (look.Keep != null && Below(r.transform, look.Keep)) continue;
+                var m = r.sharedMaterial;
+                if (m != null) { any ??= m; if (paint == null && m.HasProperty("_ArmyPainter")) paint = m; }
+                theirs.Add(r);
+            }
+            if (theirs.Count == 0) return;   // an effect or a marker
+            if (ghost ? any == null : paint == null)
+            {
+                if (Logged.Add(prefab)) Plugin.Logger.LogWarning($"Old models: {prefab} has no material to work with; the stand-in stays");
+                return;
+            }
+
+            model.Upload();
+            model.Meshes ??= model.File.Parts.Select(MeshBuilder.Rigid).ToArray();
+            var added = new List<GameObject>();
+            try
+            {
+                for (int i = 0; i < model.Meshes.Length; i++)
+                {
+                    var part = model.File.Parts[i];
+                    var go = new GameObject("astra_" + part.Name);
+                    added.Add(go);
+                    go.layer = theirs[0].gameObject.layer;
+                    go.transform.SetParent(root, false);                       // the converter works in the building's own space
+                    if (joint != null) go.transform.SetParent(joint, true);    // from here on it moves with the joint
+                    go.AddComponent(Il2CppType.Of<MeshFilter>()).Cast<MeshFilter>().sharedMesh = model.Meshes[i];
+                    var materials = new Il2CppReferenceArray<Material>(part.Submeshes.Count);
+                    for (int s = 0; s < part.Submeshes.Count; s++) materials[s] = ghost ? any : BuildingMaterial(model, part.Submeshes[s].Material, paint);
+                    // the setter of sharedMaterials is stripped from the game; this one is the same engine call
+                    go.AddComponent(Il2CppType.Of<MeshRenderer>()).Cast<MeshRenderer>().materials = materials;
                 }
             }
-            Enabled = ByDonorKey.Count > 0;
+            catch
+            {
+                foreach (var go in added) Object.Destroy(go);
+                throw;
+            }
+            foreach (var r in theirs) r.forceRenderingOff = true;
+            foreach (var l in instance.GetComponentsInChildren<Light>(true)) l.enabled = false;   // lamps of rooms that are gone
+            if (wreck) Collapses.Add(new Collapse { Instance = instance, Body = added[0].transform, Height = Height(model.File.Parts[0]) });
+            Count(id, instance);
         }
 
-        private static string Key(Mesh mesh) => mesh.name + "#" + mesh.vertexCount;
-
-        /// <summary>Loads the three textures once; a failure disables the import so the game's model stays.</summary>
-        private static bool EnsureTextures(Import imp)
+        private static float Height(ModelFile.Part p)
         {
-            if (imp.TexturesLoaded) return true;
-            if (imp.Broken) return false;
+            float top = 0;
+            for (int i = 1; i < p.Positions.Length; i += 3) top = MathF.Max(top, p.Positions[i]);
+            return top;
+        }
+
+        private static bool Below(Transform t, string name)
+        {
+            for (; t != null; t = t.parent) if (t.name.StartsWith(name, StringComparison.Ordinal)) return true;
+            return false;
+        }
+
+        /// <summary>The game's building material with our pictures. The army colours come later, per building, from the game's painter.</summary>
+        private static Material BuildingMaterial(Converted model, int index, Material source)
+        {
+            var ours = model.File.Materials[index];
+            if (model.Materials.TryGetValue(ours.Name, out var m) && m != null) return m;
+            m = new Material(source) { name = "astra_" + ours.Name, hideFlags = HideFlags.DontUnloadUnusedAsset };
+            foreach (var (slot, file) in ours.Textures) Put(m, slot, model.Textures[file]);
+            // a wreck's material moves its vertices by a table made for the game's mesh
+            m.DisableKeyword("_VERTEXANIMATION_TEXTURE");
+            m.EnableKeyword("_VERTEXANIMATION_NONE");
+            m.SetFloat("_Enable_Army_Colors", 1f);
+            return model.Materials[ours.Name] = m;
+        }
+
+        private static void Put(Material m, string slot, Texture t)
+        {
+            if (t == null) return;
+            if (m.HasProperty(slot)) m.SetTexture(slot, t);
+            else if (Logged.Add("slot:" + slot)) Plugin.Logger.LogWarning($"Old models: shader '{m.shader?.name}' has no {slot}");
+        }
+
+        /// <summary>Once per frame: a destroyed building sinks into the dust of the game's explosion.</summary>
+        internal static void Tick()
+        {
+            if (Collapses.Count == 0) return;
             try
             {
-                imp.Albedo = MeshBuilder.LoadPng(imp.AlbedoPath, false);
-                imp.Normal = MeshBuilder.LoadPng(imp.NormalPath, true);
-                imp.Mask = MeshBuilder.LoadPng(imp.MaskPath, true);
-                imp.TexturesLoaded = true;
-                return true;
+                for (int i = Collapses.Count - 1; i >= 0; i--)
+                {
+                    var c = Collapses[i];
+                    if (c.Instance == null || c.Body == null) { Collapses.RemoveAt(i); continue; }
+                    bool shown = c.Instance.activeInHierarchy;   // the pool keeps instances ready long before they are needed
+                    if (shown && !c.Shown) c.Start = Time.time;
+                    c.Shown = shown;
+                    if (!shown) continue;
+                    float t = Math.Clamp((Time.time - c.Start - 0.35f) / 2.6f, 0f, 1f), fall = t * t;
+                    c.Body.localPosition = new Vector3(0, -1.1f * c.Height * fall, 0);
+                    c.Body.localRotation = Quaternion.Euler(7f * fall, 0, i % 2 == 0 ? 5f * fall : -5f * fall);
+                }
             }
             catch (Exception e)
             {
-                imp.Broken = true;
-                // the import is disabled for good: free the textures that did load (they are DontUnloadUnusedAsset)
-                foreach (var tex in new Texture2D[] { imp.Albedo, imp.Normal, imp.Mask })
-                    if (tex != null) UnityEngine.Object.Destroy(tex);
-                imp.Albedo = imp.Normal = imp.Mask = null;
-                Plugin.Logger.LogError($"Textures of {imp.Name} failed to load; the game's model stays: {e.Message}");
-                return false;
+                Collapses.Clear();
+                Plugin.Logger.LogError("Old models, collapse: " + e);
             }
         }
 
-        /// <summary>Our mesh for this mesh: itself if it is already ours, a built one for a known donor, else null.</summary>
-        private static Mesh OurMesh(Mesh mesh, out Import imp)
+        // ---- units -------------------------------------------------------------------------------------------------------
+
+        private static void DressUnit(string id, Converted model, GameObject instance)
         {
-            imp = null;
-            if (mesh == null) return null;
-            if (OurMeshes.TryGetValue(mesh.Pointer, out imp)) return imp.Broken ? null : mesh;
-            string key = Key(mesh);
-            if (LogBinds && Logged.Add("bind:" + key))
-                Plugin.Logger.LogInfo($"Bind: mesh {key}, {mesh.subMeshCount} submeshes, {mesh.bindposes.Length} bindposes");
-            if (!Enabled || !ByDonorKey.TryGetValue(key, out imp) || imp.Broken) return null;
-            if (BuiltByKey.TryGetValue(key, out var built) && built != null) return built;
-            if (!EnsureTextures(imp)) return null;
+            var lod = instance.GetComponent<ModelLODController>();
+            if (lod == null || lod._entries == null) return;
+            Worn worn = null;
+            var others = new List<Renderer>();
+            foreach (var e in lod._entries)
+            {
+                var r = e?._renderer;
+                if (r == null) continue;
+                if (worn == null && r.name == "main" && r.TryCast<SkinnedMeshRenderer>() != null) worn = new Worn { Entry = e, Model = model, Others = others };
+                else others.Add(r);
+            }
+            if (worn == null)
+            {
+                if (Logged.Add(id)) Plugin.Logger.LogWarning($"Old models: {id} has no main renderer; the stand-in stays");
+                return;
+            }
+            if (Entries.Count > 512) foreach (var dead in Entries.Where(x => x.Value.Entry._renderer == null).Select(x => x.Key).ToList()) Entries.Remove(dead);
+            Entries[worn.Entry.Pointer] = worn;
+            Count(id, instance);
+        }
+
+        /// <summary>Our mesh for this entry, or null: not ours, or it cannot be made.</summary>
+        private static Mesh OurMesh(ModelLODMeshEntry entry, Mesh mesh, out Worn worn)
+        {
+            if (mesh == null || !Entries.TryGetValue(entry.Pointer, out worn) || worn.Model.Broken) { worn = null; return null; }
+            var model = worn.Model;
+            if (model.Skinned != null) return model.Skinned;
             try
             {
-                built = MeshBuilder.Build(imp.File, mesh, imp.File.Donors[key], Mode);
-                BuiltByKey[key] = built;
-                OurMeshes[built.Pointer] = imp;
-                Plugin.Logger.LogInfo($"{imp.Name} replaces donor {key}");
-                return built;
+                model.Upload();
+                model.Skinned = MeshBuilder.Skinned(model.File, mesh);
+                OurMeshes[model.Skinned.Pointer] = model;
+                return model.Skinned;
             }
-            catch (Exception e)
-            {
-                imp.Broken = true;
-                Plugin.Logger.LogError($"Building {imp.Name} for donor {key} failed; the game's model stays: {e}");
-                return null;
-            }
+            catch (Exception e) { model.Fail($"it does not fit mesh {mesh.name}", e); return null; }
         }
 
-        /// <summary>Our copy of the game's material with our textures, or null if it cannot be made.</summary>
-        private static Material OurMaterial(Import imp, Material source)
+        /// <summary>A copy of the unit's material with our pictures, or null if it cannot be made.</summary>
+        private static Material UnitMaterial(Converted model, Material source)
         {
             if (source == null) return null;
             if (OurMaterials.ContainsKey(source.Pointer)) return source;
             string key = source.name + "|" + source.shader?.name;
-            if (imp.Materials.TryGetValue(key, out var mat) && mat != null) return mat;
+            if (model.Materials.TryGetValue(key, out var m) && m != null) return m;
             try
             {
-                mat = new Material(source) { name = source.name + "+" + imp.Name, hideFlags = HideFlags.DontUnloadUnusedAsset };
-                ApplyTextures(imp, mat);
-                imp.Materials[key] = mat;
-                OurMaterials[mat.Pointer] = imp;
-                if (Logged.Add("mat:" + key))
-                    Plugin.Logger.LogInfo($"Material for {imp.Name} cloned from '{source.name}' (shader '{source.shader?.name}', keywords {string.Join(" ", source.shaderKeywords)})");
-                return mat;
+                m = new Material(source) { name = source.name + "+" + model.Name, hideFlags = HideFlags.DontUnloadUnusedAsset };
+                Apply(model, m);
+                OurMaterials[m.Pointer] = model;
+                return model.Materials[key] = m;
             }
-            catch (Exception e)
-            {
-                imp.Broken = true;
-                Plugin.Logger.LogError($"Material for {imp.Name} failed; the game's model stays: {e}");
-                return null;
-            }
+            catch (Exception e) { model.Fail("its material failed", e); return null; }
         }
 
-        private static void ApplyTextures(Import imp, Material mat)
+        private static void Apply(Converted model, Material m)
         {
-            SetIf(mat, "_BaseColorMap", imp.Albedo);
-            SetIf(mat, "_NormalMap", imp.Normal);
-            SetIf(mat, "_MaskMap", imp.Mask);
-        }
-
-        private static void SetIf(Material m, string prop, Texture tex)
-        {
-            if (tex == null) return;
-            if (m.HasProperty(prop)) m.SetTexture(prop, tex);
-            else if (Logged.Add("noprop:" + prop)) Plugin.Logger.LogWarning($"Shader '{m.shader?.name}' has no {prop}");
+            foreach (var (slot, file) in model.File.Materials[0].Textures) Put(m, slot, model.Textures[file]);
         }
 
         /// <summary>
-        /// An active effect copy on an entry that shows our mesh gets our textures back. This holds even when the import
-        /// was disabled later (e.g. a material for another LOD failed): the entry shows our mesh until its next bind, and
-        /// our mesh must not be drawn with the donor's textures. Texture failures never get here (TexturesLoaded false).
+        /// An active effect copy on an entry that shows our mesh gets our pictures back. This holds even when the model was given up later: the
+        /// entry shows our mesh until its next bind, and it must not be drawn with the game's pictures.
         /// </summary>
         private static void FixOverride(ModelLODMeshEntry entry, Material over)
         {
             if (over == null) return;
             var mesh = entry._renderer?.TryCast<SkinnedMeshRenderer>()?.sharedMesh;
-            if (mesh == null || !OurMeshes.TryGetValue(mesh.Pointer, out var imp) || !imp.TexturesLoaded) return;
-            ApplyTextures(imp, over);
+            if (mesh != null && OurMeshes.TryGetValue(mesh.Pointer, out var model)) Apply(model, over);
         }
 
         [HarmonyPatch(typeof(ModelLODMeshEntry), nameof(ModelLODMeshEntry.Bind), typeof(Material), typeof(Mesh), typeof(ModelRenderTexture))]
         internal static class Bind3
         {
-            private static void Prefix(ref Material material, ref Mesh mesh)
+            private static void Prefix(ModelLODMeshEntry __instance, ref Material material, ref Mesh mesh)
             {
+                if (Entries.Count == 0) return;
                 try
                 {
-                    var ours = OurMesh(mesh, out var imp);
+                    var ours = OurMesh(__instance, mesh, out var worn);
                     if (ours == null) return;
-                    var mat = OurMaterial(imp, material);
-                    if (mat == null) return;  // mesh and material change together or not at all
+                    var m = UnitMaterial(worn.Model, material);
+                    if (m == null) return;   // mesh and material change together or not at all
                     mesh = ours;
-                    material = mat;
+                    material = m;
+                    foreach (var r in worn.Others) if (r != null) r.forceRenderingOff = true;   // tracks and other pieces our mesh includes
                 }
-                catch (Exception e) { Plugin.Logger.LogError("Bind3 swap: " + e); }
+                catch (Exception e) { Plugin.Logger.LogError("Old models, bind: " + e); }
             }
 
-            // the original Bind wrote the donor's painter textures into a live effect copy
+            // the original wrote the game's pictures into a live effect copy
             private static void Postfix(ModelLODMeshEntry __instance)
             {
+                if (OurMeshes.Count == 0) return;
                 try { FixOverride(__instance, __instance._override); }
-                catch (Exception e) { Plugin.Logger.LogError("Bind3 override fix: " + e); }
+                catch (Exception e) { Plugin.Logger.LogError("Old models, bind effect: " + e); }
             }
         }
 
@@ -221,25 +411,23 @@ namespace AstraMilitarum.Models
         {
             private static void Prefix(ModelLODMeshEntry __instance, ref Material material, ref Mesh mesh)
             {
+                if (Entries.Count == 0) return;
                 try
                 {
-                    var ours = OurMesh(mesh, out var imp);
+                    var ours = OurMesh(__instance, mesh, out var worn);
                     if (ours == null || material == null) return;
-                    // material is either _material (normal) or _override (an active effect)
+                    // the material is either _material (normal) or _override (an active effect)
                     var own = __instance._material;
                     if (own != null && material.Pointer == own.Pointer)
                     {
-                        var mat = OurMaterial(imp, material);
-                        if (mat == null) return;
-                        material = mat;
+                        var m = UnitMaterial(worn.Model, material);
+                        if (m == null) return;
+                        material = m;
                     }
-                    else if (imp.TexturesLoaded)
-                    {
-                        ApplyTextures(imp, material);
-                    }
+                    else Apply(worn.Model, material);
                     mesh = ours;
                 }
-                catch (Exception e) { Plugin.Logger.LogError("Bind2 swap: " + e); }
+                catch (Exception e) { Plugin.Logger.LogError("Old models, bind effect mesh: " + e); }
             }
         }
 
@@ -248,8 +436,9 @@ namespace AstraMilitarum.Models
         {
             private static void Postfix(ModelLODMeshEntry __instance, Material __result)
             {
+                if (OurMeshes.Count == 0) return;
                 try { FixOverride(__instance, __result); }
-                catch (Exception e) { Plugin.Logger.LogError("Override fix: " + e); }
+                catch (Exception e) { Plugin.Logger.LogError("Old models, effect: " + e); }
             }
         }
     }

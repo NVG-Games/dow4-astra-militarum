@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.IO;
 using Il2CppInterop.Runtime.InteropTypes.Arrays;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -6,62 +8,89 @@ using Object = UnityEngine.Object;
 
 namespace AstraMilitarum.Models
 {
-    /// <summary>How an imported mesh gets into a Unity mesh the game's skeleton can drive.</summary>
-    internal enum MeshWrite
-    {
-        /// <summary>Copy the donor (keeps bindposes and the bone-name hashes the optimised skeleton needs), then write our data with MeshData.</summary>
-        CloneMeshData,
-        /// <summary>Write our data into the donor mesh itself. Changes every unit using that donor; for tests only.</summary>
-        InPlace,
-        /// <summary>Copy the donor and use the classic setters (needs a readable copy).</summary>
-        CloneSetters,
-    }
-
-    /// <summary>Builds Unity meshes and textures from imported files.</summary>
+    /// <summary>Makes Unity meshes and textures from converted files. Main thread only.</summary>
     internal static class MeshBuilder
     {
-        /// <summary>Returns the mesh to bind instead of <paramref name="donor"/>.</summary>
-        public static Mesh Build(AmshFile f, Mesh donor, short[] donorBones, MeshWrite mode)
+        /// <summary>How far a joint may lie from where the converter expected it, in metres.</summary>
+        private const float RestTolerance = 0.02f;
+
+        /// <summary>A plain mesh for a part of a building.</summary>
+        public static Mesh Rigid(ModelFile.Part p)
         {
-            Mesh target = mode == MeshWrite.InPlace ? donor : Object.Instantiate(donor);
-            Plugin.Logger.LogInfo($"Mesh write {mode}: donor '{donor.name}' readable={donor.isReadable}; target readable={target.isReadable} " +
-                                  $"canAccess={target.canAccess} vertices={target.vertexCount} bindposes={target.bindposes.Length}");
-            if (mode != MeshWrite.InPlace)
-            {
-                target.name = donor.name + "+astra";
-                target.hideFlags = HideFlags.DontUnloadUnusedAsset;
-            }
+            var mesh = new Mesh { name = "astra_" + p.Name, hideFlags = HideFlags.DontUnloadUnusedAsset };
             try
             {
-                if (mode == MeshWrite.CloneSetters) WithSetters(f, target, donorBones);
-                else WithMeshData(f, target, donorBones);
+                int n = p.VertexCount;
+                if (n > 65535) mesh.indexFormat = IndexFormat.UInt32;
+                Il2CppStructArray<Vector3> v = new Il2CppStructArray<Vector3>(n), nr = new Il2CppStructArray<Vector3>(n);
+                var tg = new Il2CppStructArray<Vector4>(n);
+                var uv = new Il2CppStructArray<Vector2>(n);
+                for (int i = 0; i < n; i++)
+                {
+                    v[i] = new Vector3(p.Positions[3 * i], p.Positions[3 * i + 1], p.Positions[3 * i + 2]);
+                    nr[i] = new Vector3(p.Normals[3 * i], p.Normals[3 * i + 1], p.Normals[3 * i + 2]);
+                    tg[i] = new Vector4(p.Tangents[4 * i], p.Tangents[4 * i + 1], p.Tangents[4 * i + 2], p.Tangents[4 * i + 3]);
+                    uv[i] = new Vector2(p.Uvs[2 * i], p.Uvs[2 * i + 1]);
+                }
+                mesh.vertices = v;
+                mesh.normals = nr;
+                mesh.tangents = tg;
+                mesh.uv = uv;
+                mesh.subMeshCount = p.Submeshes.Count;
+                for (int s = 0; s < p.Submeshes.Count; s++)
+                {
+                    uint[] src = p.Submeshes[s].Index;
+                    var idx = new Il2CppStructArray<int>(src.Length);
+                    for (int i = 0; i < src.Length; i++) idx[i] = (int)src[i];
+                    mesh.SetTriangles(idx, s, false);
+                }
+                mesh.bounds = BoundsOf(p);
+                mesh.UploadMeshData(true);
+                return mesh;
             }
-            catch
-            {
-                // a failed copy is never cached, and DontUnloadUnusedAsset keeps Unity from freeing it
-                if (mode != MeshWrite.InPlace) Object.Destroy(target);
-                throw;
-            }
-            Plugin.Logger.LogInfo($"Mesh written: vertices={target.vertexCount} submeshes={target.subMeshCount} " +
-                                  $"bindposes={target.bindposes.Length} bounds={target.bounds}");
+            catch { Object.Destroy(mesh); throw; }
+        }
+
+        /// <summary>
+        /// A copy of the game's mesh with our shape. The copy keeps the bind matrices and the bone-name hashes by which the game's optimised
+        /// skeleton drives it; there is no call to set those.
+        /// </summary>
+        public static Mesh Skinned(ModelFile f, Mesh donor)
+        {
+            CheckRig(f, donor);
+            var target = Object.Instantiate(donor);
+            target.name = donor.name + "+astra";
+            target.hideFlags = HideFlags.DontUnloadUnusedAsset;
+            try { Write(f, f.Parts[0], target); }
+            catch { Object.Destroy(target); throw; }   // DontUnloadUnusedAsset keeps Unity from freeing it
             return target;
         }
 
-        private static int Bone(AmshFile f, short[] map, int slot)
+        /// <summary>The joints must be where the converter's table says: a game patch may have changed the skeleton.</summary>
+        private static void CheckRig(ModelFile f, Mesh donor)
         {
-            int k = map[f.BoneIndices[slot]];
-            return k < 0 ? 0 : k;
+            var bind = donor.bindposes;
+            if (bind.Length != f.RigBones) throw new InvalidDataException($"mesh {donor.name} has {bind.Length} bones, the {f.Rig} skeleton {f.RigBones}");
+            foreach (var j in f.Joints)
+            {
+                if (j.Index >= bind.Length) throw new InvalidDataException($"{j.Name} is bone {j.Index} of {bind.Length}");
+                Matrix4x4 m = bind[j.Index];
+                // rest position = the point the bind matrix sends to the origin; its linear part is a rotation
+                float x = -(m.m00 * m.m03 + m.m10 * m.m13 + m.m20 * m.m23), y = -(m.m01 * m.m03 + m.m11 * m.m13 + m.m21 * m.m23), z = -(m.m02 * m.m03 + m.m12 * m.m13 + m.m22 * m.m23);
+                if (Math.Abs(x - j.X) > RestTolerance || Math.Abs(y - j.Y) > RestTolerance || Math.Abs(z - j.Z) > RestTolerance)
+                    throw new InvalidDataException(FormattableString.Invariant($"{j.Name} rests at ({x:0.###}, {y:0.###}, {z:0.###}), expected ({j.X:0.###}, {j.Y:0.###}, {j.Z:0.###})"));
+            }
         }
 
-        private static Bounds ComputeBounds(AmshFile f)
+        private static Bounds BoundsOf(ModelFile.Part p)
         {
             var min = new Vector3(float.MaxValue, float.MaxValue, float.MaxValue);
             var max = new Vector3(float.MinValue, float.MinValue, float.MinValue);
-            for (int i = 0; i < f.VertexCount; i++)
+            for (int i = 0; i < p.VertexCount; i++)
             {
-                var p = new Vector3(f.Positions[3 * i], f.Positions[3 * i + 1], f.Positions[3 * i + 2]);
-                min = Vector3.Min(min, p);
-                max = Vector3.Max(max, p);
+                var v = new Vector3(p.Positions[3 * i], p.Positions[3 * i + 1], p.Positions[3 * i + 2]);
+                min = Vector3.Min(min, v);
+                max = Vector3.Max(max, v);
             }
             var b = new Bounds();
             b.SetMinMax(min, max);
@@ -78,102 +107,100 @@ namespace AstraMilitarum.Models
             return d;
         }
 
-        /// <summary>Same stream layout as the game's guardsman meshes: P N T | UV0 | weights + indices.</summary>
-        private static unsafe void WithMeshData(AmshFile f, Mesh target, short[] map)
+        /// <summary>Same streams as the game's unit meshes: position, normal, tangent | uv | weights, bone indices.</summary>
+        private static unsafe void Write(ModelFile f, ModelFile.Part p, Mesh target)
         {
-            int n = f.VertexCount;
-            int indexCount = 0;
-            foreach (var s in f.Submeshes) indexCount += s.Length;
+            int n = p.VertexCount, indexCount = 0;
+            foreach (var s in p.Submeshes) indexCount += s.Index.Length;
             bool wide = n > 65535;
 
             var mda = Mesh.AllocateWritableMeshData(1);
-            bool owned = true;  // until a successful apply has disposed it
+            bool owned = true;   // until a successful apply has disposed it
             try
             {
-            var md = mda[0];
-            var attrs = new Il2CppStructArray<VertexAttributeDescriptor>(6);
-            attrs[0] = Attr(VertexAttribute.Position, VertexAttributeFormat.Float32, 3, 0);
-            attrs[1] = Attr(VertexAttribute.Normal, VertexAttributeFormat.Float32, 3, 0);
-            attrs[2] = Attr(VertexAttribute.Tangent, VertexAttributeFormat.Float32, 4, 0);
-            attrs[3] = Attr(VertexAttribute.TexCoord0, VertexAttributeFormat.Float32, 2, 1);
-            attrs[4] = Attr(VertexAttribute.BlendWeight, VertexAttributeFormat.Float32, 4, 2);
-            attrs[5] = Attr(VertexAttribute.BlendIndices, VertexAttributeFormat.UInt32, 4, 2);
-            md.SetVertexBufferParams(n, attrs);
+                var md = mda[0];
+                var attrs = new Il2CppStructArray<VertexAttributeDescriptor>(6);
+                attrs[0] = Attr(VertexAttribute.Position, VertexAttributeFormat.Float32, 3, 0);
+                attrs[1] = Attr(VertexAttribute.Normal, VertexAttributeFormat.Float32, 3, 0);
+                attrs[2] = Attr(VertexAttribute.Tangent, VertexAttributeFormat.Float32, 4, 0);
+                attrs[3] = Attr(VertexAttribute.TexCoord0, VertexAttributeFormat.Float32, 2, 1);
+                attrs[4] = Attr(VertexAttribute.BlendWeight, VertexAttributeFormat.Float32, 4, 2);
+                attrs[5] = Attr(VertexAttribute.BlendIndices, VertexAttributeFormat.UInt32, 4, 2);
+                md.SetVertexBufferParams(n, attrs);
 
-            float* s0 = (float*)Mesh.MeshData.GetVertexDataPtr(md.m_Ptr, 0);
-            float* s1 = (float*)Mesh.MeshData.GetVertexDataPtr(md.m_Ptr, 1);
-            byte* s2 = (byte*)Mesh.MeshData.GetVertexDataPtr(md.m_Ptr, 2);
-            if (s0 == null || s1 == null || s2 == null) throw new InvalidOperationException("MeshData returned no vertex buffer");
-            CheckSize(md, 0, (ulong)n * 40);
-            CheckSize(md, 1, (ulong)n * 8);
-            CheckSize(md, 2, (ulong)n * 32);
-            for (int i = 0; i < n; i++)
-            {
-                float* v = s0 + 10 * i;
-                v[0] = f.Positions[3 * i]; v[1] = f.Positions[3 * i + 1]; v[2] = f.Positions[3 * i + 2];
-                v[3] = f.Normals[3 * i]; v[4] = f.Normals[3 * i + 1]; v[5] = f.Normals[3 * i + 2];
-                v[6] = f.Tangents[4 * i]; v[7] = f.Tangents[4 * i + 1]; v[8] = f.Tangents[4 * i + 2]; v[9] = f.Tangents[4 * i + 3];
-                s1[2 * i] = f.Uvs[2 * i]; s1[2 * i + 1] = f.Uvs[2 * i + 1];
-                float* w = (float*)(s2 + 32 * i);
-                uint* b = (uint*)(s2 + 32 * i + 16);
-                for (int k = 0; k < 4; k++)
+                float* s0 = (float*)Mesh.MeshData.GetVertexDataPtr(md.m_Ptr, 0);
+                float* s1 = (float*)Mesh.MeshData.GetVertexDataPtr(md.m_Ptr, 1);
+                byte* s2 = (byte*)Mesh.MeshData.GetVertexDataPtr(md.m_Ptr, 2);
+                if (s0 == null || s1 == null || s2 == null) throw new InvalidOperationException("MeshData returned no vertex buffer");
+                CheckSize(md, 0, (ulong)n * 40);
+                CheckSize(md, 1, (ulong)n * 8);
+                CheckSize(md, 2, (ulong)n * 32);
+                for (int i = 0; i < n; i++)
                 {
-                    w[k] = f.Weights[4 * i + k];
-                    b[k] = (uint)Bone(f, map, 4 * i + k);
-                }
-            }
-
-            md.SetIndexBufferParams(indexCount, wide ? IndexFormat.UInt32 : IndexFormat.UInt16);
-            byte* ip = (byte*)Mesh.MeshData.GetIndexDataPtr(md.m_Ptr);
-            if (ip == null) throw new InvalidOperationException("MeshData returned no index buffer");
-            int at = 0;
-            foreach (var sub in f.Submeshes)
-                foreach (uint x in sub)
-                {
-                    if (wide) ((uint*)ip)[at++] = x;
-                    else ((ushort*)ip)[at++] = (ushort)x;
+                    float* v = s0 + 10 * i;
+                    for (int k = 0; k < 3; k++) { v[k] = p.Positions[3 * i + k]; v[3 + k] = p.Normals[3 * i + k]; }
+                    for (int k = 0; k < 4; k++) v[6 + k] = p.Tangents[4 * i + k];
+                    s1[2 * i] = p.Uvs[2 * i];
+                    s1[2 * i + 1] = p.Uvs[2 * i + 1];
+                    float* w = (float*)(s2 + 32 * i);
+                    uint* b = (uint*)(s2 + 32 * i + 16);
+                    for (int k = 0; k < 4; k++)
+                    {
+                        w[k] = p.Weights[4 * i + k];
+                        b[k] = (uint)f.Joints[p.Joints[4 * i + k]].Index;
+                    }
                 }
 
-            var bounds = ComputeBounds(f);
-            md.subMeshCount = f.Submeshes.Count;
-            int start = 0;
-            for (int s = 0; s < f.Submeshes.Count; s++)
-            {
-                var d = new SubMeshDescriptor();
-                d._indexStart_k__BackingField = start;
-                d._indexCount_k__BackingField = f.Submeshes[s].Length;
-                d._topology_k__BackingField = MeshTopology.Triangles;
-                d._baseVertex_k__BackingField = 0;
-                d._firstVertex_k__BackingField = 0;
-                d._vertexCount_k__BackingField = n;
-                d._bounds_k__BackingField = bounds;
-                md.SetSubMesh(s, d, MeshUpdateFlags.DontRecalculateBounds | MeshUpdateFlags.DontValidateIndices);
-                start += f.Submeshes[s].Length;
-            }
-            var flags = MeshUpdateFlags.DontRecalculateBounds;
-            if (target.canAccess)
-            {
-                // disposes the data only after a successful apply
-                Mesh.ApplyAndDisposeWritableMeshData(mda, target, flags);
-                owned = false;
-            }
-            else
-            {
-                // The game's meshes are not CPU-readable, and neither are their copies. The readability check sits
-                // in the managed ApplyToMeshAndDispose wrapper; the engine call behind it writes new vertex and
-                // index data into the mesh and keeps its bindposes and bone-name hashes.
-                var bindposes = target.bindposes;  // the engine call clears them
-                Mesh.MeshDataArray.ApplyToMeshImpl(target, md.m_Ptr, flags);
-                owned = false;
-                mda.Dispose();
-                if (target.bindposes.Length != bindposes.Length) target.bindposes = bindposes;
-            }
-            target.bounds = bounds;
+                md.SetIndexBufferParams(indexCount, wide ? IndexFormat.UInt32 : IndexFormat.UInt16);
+                byte* ip = (byte*)Mesh.MeshData.GetIndexDataPtr(md.m_Ptr);
+                if (ip == null) throw new InvalidOperationException("MeshData returned no index buffer");
+                int at = 0;
+                foreach (var (_, index) in p.Submeshes)
+                    foreach (uint x in index)
+                    {
+                        if (wide) ((uint*)ip)[at++] = x;
+                        else ((ushort*)ip)[at++] = (ushort)x;
+                    }
+
+                var bounds = BoundsOf(p);
+                md.subMeshCount = p.Submeshes.Count;
+                int start = 0;
+                for (int s = 0; s < p.Submeshes.Count; s++)
+                {
+                    var d = new SubMeshDescriptor();
+                    d._indexStart_k__BackingField = start;
+                    d._indexCount_k__BackingField = p.Submeshes[s].Index.Length;
+                    d._topology_k__BackingField = MeshTopology.Triangles;
+                    d._baseVertex_k__BackingField = 0;
+                    d._firstVertex_k__BackingField = 0;
+                    d._vertexCount_k__BackingField = n;
+                    d._bounds_k__BackingField = bounds;
+                    md.SetSubMesh(s, d, MeshUpdateFlags.DontRecalculateBounds | MeshUpdateFlags.DontValidateIndices);
+                    start += p.Submeshes[s].Index.Length;
+                }
+                var flags = MeshUpdateFlags.DontRecalculateBounds;
+                if (target.canAccess)
+                {
+                    // disposes the data only after a successful apply
+                    Mesh.ApplyAndDisposeWritableMeshData(mda, target, flags);
+                    owned = false;
+                }
+                else
+                {
+                    // The game's meshes are not CPU-readable, and neither are their copies. The readability check sits in the managed
+                    // ApplyToMeshAndDispose wrapper; the engine call behind it writes new vertex and index data into the mesh and keeps its
+                    // bone-name hashes.
+                    var bindposes = target.bindposes;   // the engine call clears them
+                    Mesh.MeshDataArray.ApplyToMeshImpl(target, md.m_Ptr, flags);
+                    owned = false;
+                    mda.Dispose();
+                    if (target.bindposes.Length != bindposes.Length) target.bindposes = bindposes;
+                }
+                target.bounds = bounds;
             }
             finally
             {
-                // any failure before or during the apply: release the native vertex and index buffers
-                if (owned) mda.Dispose();
+                if (owned) mda.Dispose();   // a failure before or during the apply: release the native buffers
             }
         }
 
@@ -183,66 +210,20 @@ namespace AstraMilitarum.Models
             if (have < want) throw new InvalidOperationException($"vertex stream {stream} has {have} bytes, need {want}");
         }
 
-        private static void WithSetters(AmshFile f, Mesh mesh, short[] map)
+        public static Texture2D Texture(TextureFile f, string name)
         {
-            int n = f.VertexCount;
-            for (int s = 0; s < mesh.subMeshCount; s++) mesh.SetTriangles(new Il2CppStructArray<int>(0), 0, 0, s, false, 0);
-            mesh.subMeshCount = 1;
-            if (n > 65535) mesh.indexFormat = IndexFormat.UInt32;
-            var v3 = new Il2CppStructArray<Vector3>(n);
-            for (int i = 0; i < n; i++) v3[i] = new Vector3(f.Positions[3 * i], f.Positions[3 * i + 1], f.Positions[3 * i + 2]);
-            mesh.vertices = v3;
-            var nr = new Il2CppStructArray<Vector3>(n);
-            for (int i = 0; i < n; i++) nr[i] = new Vector3(f.Normals[3 * i], f.Normals[3 * i + 1], f.Normals[3 * i + 2]);
-            mesh.normals = nr;
-            var tg = new Il2CppStructArray<Vector4>(n);
-            for (int i = 0; i < n; i++) tg[i] = new Vector4(f.Tangents[4 * i], f.Tangents[4 * i + 1], f.Tangents[4 * i + 2], f.Tangents[4 * i + 3]);
-            mesh.tangents = tg;
-            var uv = new Il2CppStructArray<Vector2>(n);
-            for (int i = 0; i < n; i++) uv[i] = new Vector2(f.Uvs[2 * i], f.Uvs[2 * i + 1]);
-            mesh.uv = uv;
-            var bw = new Il2CppStructArray<BoneWeight>(n);
-            for (int i = 0; i < n; i++)
-            {
-                var w = new BoneWeight();
-                w.boneIndex0 = Bone(f, map, 4 * i); w.weight0 = f.Weights[4 * i];
-                w.boneIndex1 = Bone(f, map, 4 * i + 1); w.weight1 = f.Weights[4 * i + 1];
-                w.boneIndex2 = Bone(f, map, 4 * i + 2); w.weight2 = f.Weights[4 * i + 2];
-                w.boneIndex3 = Bone(f, map, 4 * i + 3); w.weight3 = f.Weights[4 * i + 3];
-                bw[i] = w;
-            }
-            mesh.boneWeights = bw;
-            mesh.subMeshCount = f.Submeshes.Count;
-            for (int s = 0; s < f.Submeshes.Count; s++)
-            {
-                var src = f.Submeshes[s];
-                var idx = new Il2CppStructArray<int>(src.Length);
-                for (int i = 0; i < src.Length; i++) idx[i] = (int)src[i];
-                mesh.SetTriangles(idx, 0, src.Length, s, false, 0);
-            }
-            mesh.bounds = ComputeBounds(f);
-        }
-
-        public static Texture2D LoadPng(string path, bool linear)
-        {
-            var tex = new Texture2D(2, 2, TextureFormat.RGBA32, true, linear);
+            var tex = new Texture2D(f.Width, f.Height, (TextureFormat)f.Format, f.Mips, f.Linear);
             try
             {
-                byte[] bytes = System.IO.File.ReadAllBytes(path);
-                // The two-argument overload has native code in this build; the byte[]+bool one was restored by the interop generator.
-                if (!ImageConversion.LoadImage(tex, new Il2CppStructArray<byte>(bytes)))
-                    throw new InvalidOperationException($"could not decode {path}");
+                tex.LoadRawTextureData(new Il2CppStructArray<byte>(f.Data));
+                tex.name = name;
+                tex.wrapMode = TextureWrapMode.Repeat;
+                tex.anisoLevel = 4;
+                tex.hideFlags = HideFlags.DontUnloadUnusedAsset;
+                tex.Apply(false, true);
+                return tex;
             }
-            catch
-            {
-                Object.Destroy(tex);
-                throw;
-            }
-            tex.name = System.IO.Path.GetFileNameWithoutExtension(path);
-            tex.wrapMode = TextureWrapMode.Clamp;
-            tex.anisoLevel = 4;
-            tex.hideFlags = HideFlags.DontUnloadUnusedAsset;
-            return tex;
+            catch { Object.Destroy(tex); throw; }
         }
     }
 }

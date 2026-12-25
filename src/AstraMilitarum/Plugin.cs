@@ -65,12 +65,6 @@ namespace AstraMilitarum
             var harmony = new Harmony(Guid);
             Patching.ApplyDiagnostics(harmony);
 
-            var logBinds = Config.Bind("Diagnostics", "LogModelBinds", false,
-                "Log every distinct mesh the game binds to a unit model (name, vertex count, bindposes).");
-            var meshWrite = Config.Bind("Models", "MeshWrite", Models.MeshWrite.CloneMeshData,
-                "How imported meshes are built. CloneMeshData: copy the game's mesh and write ours into the copy (normal). " +
-                "InPlace: overwrite the game's mesh (tests only). CloneSetters: copy and use the classic mesh setters.");
-
             if (ModeSetting.Value == Mode.AstraMilitarum)
             {
                 Guard.IgContent.NodeConversion = Config.Bind("General", "CapturePoints", true,
@@ -186,22 +180,32 @@ namespace AstraMilitarum
                     catch (Exception e) { Log.LogError("Imperial Guard text hook failed; after a language change in a Guard match its names show as raw keys until the next match: " + e); }
                 }
 
-                string imported = Path.Combine(Paths.PluginPath, "AstraMilitarum", "imported");
-                Models.ModelSwap.Load(imported);
-                Models.ModelSwap.LogBinds = logBinds.Value;
-                Models.ModelSwap.Mode = meshWrite.Value;
-                if (Models.ModelSwap.Enabled || logBinds.Value)
+                if (Config.Bind("General", "OldGameModels", true,
+                        "Give the Guard models from the older games: buildings, Kasrkin, the Lord Commissar and more. The mod converts them once, on this PC, from your own " +
+                        "Steam copies of Dawn of War Gold and Dawn of War II: Retribution; without those games the units keep their stand-ins. " +
+                        "Looks only. Restart the game after changing it.").Value)
                 {
-                    harmony.CreateClassProcessor(typeof(Models.ModelSwap.Bind3)).Patch();
-                    harmony.CreateClassProcessor(typeof(Models.ModelSwap.Bind2)).Patch();
-                    harmony.CreateClassProcessor(typeof(Models.ModelSwap.OverridePatch)).Patch();
-                    Log.LogInfo($"Model swap hooks installed (mesh write {meshWrite.Value})");
+                    try
+                    {
+                        Models.ModelSwap.Install(harmony);
+                        Models.ModelSwap.Start(Path.Combine(Paths.PluginPath, "AstraMilitarum", "imported"), Paths.GameRootPath, SteamFolder());
+                        Log.LogInfo("Old model hooks installed");
+                    }
+                    catch (Exception e) { Log.LogError("Old model hooks failed; the Guard keeps its stand-in models: " + e); }
                 }
             }
 
             // developer test driver last, so a bad [Test] value can never keep the model hooks out
             try { SetUpTestDriver(harmony); }
             catch (Exception e) { Log.LogError("Test driver not started: " + e); }
+        }
+
+        /// <summary>Where Steam is installed, from the registry; null if it cannot be read. Only used to find the older games.</summary>
+        private static string SteamFolder()
+        {
+            if (!OperatingSystem.IsWindows()) return null;
+            try { return Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Software\Valve\Steam", "SteamPath", null) as string; }
+            catch (Exception) { return null; }
         }
 
         private void SetUpTestDriver(Harmony harmony)
