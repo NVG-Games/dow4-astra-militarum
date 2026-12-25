@@ -33,6 +33,7 @@ namespace AstraMilitarum.Import
         /// stand-in. Returns how many were made.</summary>
         public static int Run(OldGames games, List<Recipe> recipes, string folder, Action<string> log, Func<bool> cancelled = null)
         {
+            if (games.Dow1 == null && games.Dow2 == null) return 0;   // and nothing is deleted
             Directory.CreateDirectory(folder);
             string index = Path.Combine(folder, Index);
             if (!File.Exists(index) || File.ReadLines(index).FirstOrDefault() != "version " + Version)
@@ -48,6 +49,9 @@ namespace AstraMilitarum.Import
                 if ((r.Game == 1 ? games.Dow1 : games.Dow2) == null) continue;
                 try
                 {
+                    // made again: until it is finished it counts as missing
+                    var before = File.ReadAllLines(index);
+                    if (before.Contains(r.Name)) File.WriteAllLines(index, before.Where(l => l != r.Name));
                     r.Make(new Workshop(games, folder, log));
                     foreach (var (suffix, pose, w, h) in new[] { ("tall", r.Tall, 124, 206), ("square", r.Square, 124, 124), ("icon", r.Icon, 100, 100) })
                     {
@@ -61,6 +65,8 @@ namespace AstraMilitarum.Import
                 catch (Exception e)
                 {
                     File.Delete(Path.Combine(folder, r.Name + ".amsh"));
+                    foreach (string card in Directory.GetFiles(folder, $"card_{r.Name}_*.atex"))   // no card without its model; kasrkin is not kasrkin_meltagun
+                        if (Path.GetFileNameWithoutExtension(card).Substring($"card_{r.Name}_".Length) is "tall" or "square" or "icon") File.Delete(card);
                     log($"{r.Name} could not be converted; it keeps its stand-in: {e}");
                 }
             }

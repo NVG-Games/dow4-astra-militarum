@@ -130,6 +130,9 @@ namespace AstraMilitarum.Models
 
         /// <summary>Models that are loaded and not broken, for the test plans.</summary>
         internal static List<string> Loaded { get { lock (Gate) return Ready.Values.Where(m => !m.Broken).Select(m => m.Name).OrderBy(n => n, StringComparer.Ordinal).ToList(); } }
+        /// <summary>Unit models whose mesh the game has drawn, and models that were given up, for the test plans.</summary>
+        internal static readonly HashSet<string> Drawn = new HashSet<string>(StringComparer.Ordinal);
+        internal static List<string> GivenUp { get { lock (Gate) return Ready.Values.Where(m => m.Broken).Select(m => m.Name).ToList(); } }
         /// <summary>What was dressed so far: "identifier/prefab" to its number, for the test plans.</summary>
         internal static readonly Dictionary<string, int> Dressed = new Dictionary<string, int>(StringComparer.Ordinal);
 
@@ -435,6 +438,12 @@ namespace AstraMilitarum.Models
             if (mesh != null && OurMeshes.TryGetValue(mesh.Pointer, out var model)) Apply(model, over);
         }
 
+        /// <summary>The stand-in's tracks and other pieces: our mesh has its own, a model that was given up needs them back.</summary>
+        private static void ShowOthers(Worn worn, bool on)
+        {
+            foreach (var r in worn.Others) if (r != null) r.forceRenderingOff = !on;
+        }
+
         [HarmonyPatch(typeof(ModelLODMeshEntry), nameof(ModelLODMeshEntry.Bind), typeof(Material), typeof(Mesh), typeof(ModelRenderTexture))]
         internal static class Bind3
         {
@@ -444,12 +453,16 @@ namespace AstraMilitarum.Models
                 try
                 {
                     var ours = OurMesh(__instance, mesh, out var worn);
-                    if (ours == null) return;
-                    var m = UnitMaterial(worn.Model, material);
-                    if (m == null) return;   // mesh and material change together or not at all
+                    var m = ours == null ? null : UnitMaterial(worn.Model, material);
+                    if (m == null)   // mesh and material change together or not at all
+                    {
+                        if (Entries.TryGetValue(__instance.Pointer, out worn) && worn.Model.Broken) ShowOthers(worn, true);
+                        return;
+                    }
                     mesh = ours;
                     material = m;
-                    foreach (var r in worn.Others) if (r != null) r.forceRenderingOff = true;   // tracks and other pieces our mesh includes
+                    ShowOthers(worn, false);
+                    Drawn.Add(worn.Model.Name);
                 }
                 catch (Exception e) { Plugin.Logger.LogError("Old models, bind: " + e); }
             }

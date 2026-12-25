@@ -335,8 +335,9 @@ namespace AstraMilitarum.Import
             Corner Shift(Corner c, float by) { if (u) c.U -= by; else c.V -= by; return c; }
             float lo = polygon.Min(Get), hi = polygon.Max(Get), whole = MathF.Floor((lo + hi) / 2);
             if (lo - whole >= -slack && hi - whole <= 1 + slack) { yield return polygon.Select(c => Shift(c, whole)).ToArray(); yield break; }
-            int first = (int)MathF.Floor(lo + 1e-4f), last = (int)MathF.Ceiling(hi - 1e-4f);
-            if (last - first > MostCopies)   // a pipe wrapped in noise: squeeze it into one copy
+            bool wide = !(hi - lo <= MostCopies);   // before the numbers become whole ones: broken ones do not fit into an int
+            int first = wide ? 0 : (int)MathF.Floor(lo + 1e-4f), last = wide ? 0 : (int)MathF.Ceiling(hi - 1e-4f);
+            if (wide || (long)last - first > MostCopies)   // a pipe wrapped in noise: squeeze it into one copy
             {
                 yield return polygon.Select(c => { float v = (Get(c) - lo) / (hi - lo); if (u) c.U = v; else c.V = v; return c; }).ToArray();
                 yield break;

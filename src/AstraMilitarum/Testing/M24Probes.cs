@@ -330,7 +330,7 @@ namespace AstraMilitarum.Testing
             // R13b, beside the rows: the research takes 60 s
             var flak = On("R13b Flak Armour", () => r13.Done, Do(FlakStart));
             _side.Add(flak);
-            _side.Add(On("R13b Flak Armour researched", () => flak.Done && (_flakStartedAt < 0 || FlakDone() || _t >= _flakStartedAt + FlakBudget),
+            _side.Add(On("R13b Flak Armour researched", () => flak.Done && (_flakStartedAt < 0 || (_flakInTime = FlakDone()) || _t >= _flakStartedAt + FlakBudget),
                 After(GateDelay, () => { if (_flakStartedAt >= 0) FlakCheck(); })));
             return new List<Seq>
             {
@@ -1161,9 +1161,12 @@ namespace AstraMilitarum.Testing
 
         private static bool FlakDone() => Battle.ResearchSystem.IsResearched((BattleSlotId)Slot, IgContent.ResFlak);
 
+        /// <summary>Read at the deadline, not after the pause that follows it.</summary>
+        private static bool _flakInTime;
+
         private static void FlakCheck()
         {
-            if (!FlakDone()) { Expect(false, $"Flak Armour researched within {FlakBudget:F0} s (t={_t:F0}s)"); return; }
+            if (!_flakInTime) { Expect(false, $"Flak Armour researched within {FlakBudget:F0} s (t={_t:F0}s)"); return; }
             foreach (var (id, @base, delta) in FlakSquads)
             {
                 string unit = id();
