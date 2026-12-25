@@ -47,9 +47,9 @@ namespace AstraMilitarum.Guard
         internal static Notice.Text AiRefusal => !AiOn ? Notice.GuardAiOff : AiReady ? null : Notice.NoGuardAi;
 
         /// <summary>One game phase [P]; the class that reads it is the Ork one (IgAiHook). Required strength = the phase before's
-        /// desired strength, as in vanilla. The strengths are about those of the AdMech, whose squads are priced and rated alike; the counts (two
-        /// builders are in them) are higher: a squad of 100 requisition is rated 3, and an army that has its count but cannot have its strength
-        /// stops buying squads. Phase 1's target income is out of reach on purpose: its score then stays 0.5 for a small army, so a wiped-out
+        /// desired strength, as in vanilla. The strengths are what the wanted number of squads comes to with the Guard's ratings (IgContent.CadianRating and
+        /// so on; two builders are in the counts): an army that has its count but cannot have its strength stops buying squads. Phase 1's target income
+        /// is out of reach on purpose: its score then stays 0.5 for a small army, so a wiped-out
         /// rich player is not sent to the End phase for good (SetGamePhase 03629E30 only moves forward).
         /// Buildings: how many of AiBuildOrder. Upgrades: living unit upgrades wanted.</summary>
         private sealed class AiPhaseRow
@@ -66,19 +66,19 @@ namespace AstraMilitarum.Guard
         private const string AiWeapon = "meltagun";
         private static readonly AiPhaseRow[] AiPhases =
         {
-            new AiPhaseRow { Id = "gp_imp_01_ultraearly", RequiredCount = 4, DesiredCount = 6, RequiredStrength = 8, DesiredStrength = 16, TargetReq = 9999f, TargetPow = 999f,
+            new AiPhaseRow { Id = "gp_imp_01_ultraearly", RequiredCount = 4, DesiredCount = 6, RequiredStrength = 5, DesiredStrength = 11, TargetReq = 9999f, TargetPow = 999f,
                              Buildings = 1 },
-            new AiPhaseRow { Id = "gp_imp_02_early", RequiredCount = 6, DesiredCount = 10, RequiredStrength = 16, DesiredStrength = 27, RequiredReq = 500f, RequiredPow = 15f,
+            new AiPhaseRow { Id = "gp_imp_02_early", RequiredCount = 6, DesiredCount = 10, RequiredStrength = 11, DesiredStrength = 18, RequiredReq = 500f, RequiredPow = 15f,
                              TargetReq = 650f, TargetPow = 40f, Buildings = 1, DefendBase = 0.6f, DefendPoint = 1f },
-            new AiPhaseRow { Id = "gp_imp_03_earlymid", RequiredCount = 10, DesiredCount = 13, RequiredStrength = 27, DesiredStrength = 38, RequiredReq = 570f, RequiredPow = 30f,
+            new AiPhaseRow { Id = "gp_imp_03_earlymid", RequiredCount = 10, DesiredCount = 13, RequiredStrength = 18, DesiredStrength = 26, RequiredReq = 570f, RequiredPow = 30f,
                              TargetReq = 765f, TargetPow = 50f, Buildings = 2, DefendBase = 0.8f, DefendPoint = 1f, BaseAttack = true },
-            new AiPhaseRow { Id = "gp_imp_04_mid", RequiredCount = 13, DesiredCount = 16, RequiredStrength = 38, DesiredStrength = 60, RequiredReq = 700f, RequiredPow = 40f,
+            new AiPhaseRow { Id = "gp_imp_04_mid", RequiredCount = 13, DesiredCount = 16, RequiredStrength = 26, DesiredStrength = 43, RequiredReq = 700f, RequiredPow = 40f,
                              TargetReq = 960f, TargetPow = 60f, Buildings = 3, Upgrades = 3, DefendBase = 0.8f, DefendPoint = 1f, BaseAttack = true, Hero = true },
-            new AiPhaseRow { Id = "gp_imp_05_latemid", RequiredCount = 16, DesiredCount = 19, RequiredStrength = 60, DesiredStrength = 92, RequiredReq = 830f, RequiredPow = 45f,
+            new AiPhaseRow { Id = "gp_imp_05_latemid", RequiredCount = 16, DesiredCount = 19, RequiredStrength = 43, DesiredStrength = 70, RequiredReq = 830f, RequiredPow = 45f,
                              TargetReq = 1090f, TargetPow = 70f, Buildings = 4, Upgrades = 6, DefendBase = 0.5f, DefendPoint = 0.7f, BaseAttack = true, Hero = true },
-            new AiPhaseRow { Id = "gp_imp_06_late", RequiredCount = 19, DesiredCount = 22, RequiredStrength = 92, DesiredStrength = 135, RequiredReq = 930f, RequiredPow = 50f,
+            new AiPhaseRow { Id = "gp_imp_06_late", RequiredCount = 19, DesiredCount = 22, RequiredStrength = 70, DesiredStrength = 105, RequiredReq = 930f, RequiredPow = 50f,
                              TargetReq = 1300f, TargetPow = 90f, Buildings = 4, Upgrades = 8, DefendBase = 0.5f, DefendPoint = 0.7f, BaseAttack = true, Hero = true },
-            new AiPhaseRow { Id = "gp_imp_07_end", RequiredCount = 22, DesiredCount = 26, RequiredStrength = 135, DesiredStrength = 200, RequiredReq = 1030f, RequiredPow = 60f,
+            new AiPhaseRow { Id = "gp_imp_07_end", RequiredCount = 22, DesiredCount = 26, RequiredStrength = 105, DesiredStrength = 160, RequiredReq = 1030f, RequiredPow = 60f,
                              TargetReq = 1510f, TargetPow = 130f, Buildings = 4, Upgrades = 10, DefendBase = 0.6f, DefendPoint = 0.8f, DefendFront = 0.5f, BaseAttack = true, Hero = true },
         };
 

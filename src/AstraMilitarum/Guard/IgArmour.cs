@@ -62,7 +62,7 @@ namespace AstraMilitarum.Guard
             new ArmourSpec
             {
                 Unit = Chimera, Vehicle = ChimeraVehicle, Model = "chimera", MainIcon = "IngameHUDAtlas$$Generic_Icon_LightRanged",
-                Hp = 1700, Armour = 6, Population = 6, Rating = 9, Combat = 50f, Speed = 7.5f, Length = 7.3f, Width = 5.2f, BarHeight = 5.4f, Upkeep = 22f, Requisition = 240f, Power = 15f, Seconds = 22f,
+                Hp = 1700, Armour = 6, Population = 6, Rating = 6, Combat = 50f, Speed = 7.5f, Length = 7.3f, Width = 5.2f, BarHeight = 5.4f, Upkeep = 22f, Requisition = 240f, Power = 15f, Seconds = 22f,
                 Guns = new[]
                 {
                     new Gun { Mount = MainGun, Weapon = WpnChimeraLaser, Quiet = true, Point = "main", Follow = MainGun },
@@ -72,7 +72,7 @@ namespace AstraMilitarum.Guard
             new ArmourSpec
             {
                 Unit = Hellhound, Vehicle = HellhoundVehicle, Model = "hellhound", MainIcon = "IngameHUDAtlas$$Generic_Icon_HeavyRanged",
-                Hp = 2300, Armour = 7, Population = 8, Rating = 12, Combat = 27f, Speed = 7f, Length = 7.3f, Width = 5.2f, BarHeight = 5.2f, Upkeep = 28f, Requisition = 320f, Power = 40f, Seconds = 28f,
+                Hp = 2300, Armour = 7, Population = 8, Rating = 10, Combat = 27f, Speed = 7f, Length = 7.3f, Width = 5.2f, BarHeight = 5.2f, Upkeep = 28f, Requisition = 320f, Power = 40f, Seconds = 28f,
                 Guns = new[] { new Gun { Mount = MainGun, Weapon = WpnInferno, Quiet = true, Point = "main", Follow = MainGun } },
             },
             new ArmourSpec
@@ -90,7 +90,7 @@ namespace AstraMilitarum.Guard
             new ArmourSpec
             {
                 Unit = Basilisk, Vehicle = BasiliskVehicle, Model = "basilisk", MainIcon = "IngameHUDAtlas$$Generic_Icon_Shell", Tier3 = true, Limit = BasiliskLimit,
-                Hp = 1300, Armour = 5, Population = 10, Rating = 14, Combat = 90f, Speed = 5.5f, Length = 7.4f, Width = 5.2f, BarHeight = 6f, Upkeep = 34f, Requisition = 340f, Power = 70f, Seconds = 36f,
+                Hp = 1300, Armour = 5, Population = 10, Rating = 11, Combat = 90f, Speed = 5.5f, Length = 7.4f, Width = 5.2f, BarHeight = 6f, Upkeep = 34f, Requisition = 340f, Power = 70f, Seconds = 36f,
                 Guns = new[]
                 {
                     new Gun { Mount = MainGun, Weapon = WpnEarthshaker, Arc = 12f, Point = "main", Follow = "root_JNT" },
