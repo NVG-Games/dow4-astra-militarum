@@ -83,9 +83,9 @@ session() {
 EXTRA=("$@"); no=$(ls "$OUT/logs" 2>/dev/null | grep -c "^$LIST\.$MODE\..*LogOutput"); idle=0
 while :; do
   n=$(left | wc -l)
+  [ -f "$OUT/stop" ] && { say "stopped by the watch: $(tr -d '\r\n' < "$OUT/stop"); $n left"; exit 4; }   # first: trouble with the PC is news even when all is played
   [ "$n" = 0 ] && { say "all played; $(ls "$OUT/logs" | grep -c LogOutput) sessions in $OUT/logs"; exit 0; }
   [ $idle -ge 2 ] && { say "two sessions without a new result; left: $(left | tr '\n' ' ')"; exit 2; }
-  [ -f "$OUT/stop" ] && { say "stopped by the watch: $(tr -d '\r\n' < "$OUT/stop")"; exit 4; }
   [ $no -gt 0 ] && [ -n "${M3_PAUSE:-}" ] && sleep "$M3_PAUSE"
   [ -z "${M3_BEFORE:-}" ] || bash -c "$M3_BEFORE" || { say "'$M3_BEFORE' failed; left: $(left | tr '\n' ' ')"; exit 5; }
   running && { say "the game is running, somebody plays; stopping, left: $(left | tr '\n' ' ')"; exit 3; }

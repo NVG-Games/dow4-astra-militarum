@@ -207,6 +207,7 @@ namespace AstraMilitarum.Testing
                         }
                     }
                 if (m.Seed < 0) m.Error = "a seed below 0 means the clock (ServiceGame.StartLocal)";
+                if (m.Replay && m.Duels != "") m.Error = "a replay has no duels: their squads come from this code, not from the players' orders";
                 if (m.Replay && m.Sum == 0) m.Sum = 1;   // SaveReplay writes the checksums only then
                 if (m.HasGuard && Plugin.ModeSetting.Value != Mode.AstraMilitarum) m.Error = "a Guard slot needs Mode = AstraMilitarum";
             }
@@ -305,7 +306,7 @@ namespace AstraMilitarum.Testing
                 case S.Running:
                     if (_run.End == null && now - _run.LastTickAt > 60f) _run.End = Battle.Instance == null ? "gone" : "stuck";
                     if (_run.End != null) { _run.EndedAt = now; _state = S.Ended; return; }
-                    if (now >= _speedAt) { _speedAt = now + 2f; SetSpeed(_run.M.Speed); KeepSmall(); }   // a pause or a new battle resets the speed
+                    if (now >= _speedAt) { _speedAt = now + 2f; SetSpeed(_run.M.Speed); LowerGraphics(); }   // a pause or a new battle resets the speed
                     return;
                 case S.Ended:
                     if (_run.EndedAt < 0) _run.EndedAt = now;
@@ -415,7 +416,7 @@ namespace AstraMilitarum.Testing
             SetSpeed(1f);              // also puts the last entry of the speed table back to 5
             RestoreGraphics();
             _state = S.Finished;
-            if (TestDriver.QuitAfterShots) Application.Quit();
+            if (TestDriver.QuitAfterShots) SmallWindow.Quit(); else SmallWindow.Restore();
         }
 
         // ---- speed, graphics, checksums ----------------------------------------------------------------------
@@ -437,41 +438,29 @@ namespace AstraMilitarum.Testing
             if (tsm.CurrentTimeIndex != best || Math.Abs(Time.timeScale - table[best]) > 0.001f) tsm.SetTimeIndex(best);
             if (!LowGraphics) return;
             QualitySettings.vSyncCount = 0;
-            Application.targetFrameRate = MaxFps > 0 ? Math.Max(MaxFps, (int)Math.Ceiling(17f * table[best])) : -1;
+            int fps = MaxFps > 0 ? Math.Max(MaxFps, (int)Math.Ceiling(17f * table[best])) : 0;
+            SmallWindow.Want(960, 540, fps);
+            Application.targetFrameRate = fps > 0 ? fps : -1;
             AudioListener.volume = 0f;   // hours of battle noise; the game sets its own volume at the next start
         }
 
-        /// <summary>For this session only: the game applies its own settings again at the next start.</summary>
+        /// <summary>For this session only: the game applies its own settings again at the next start. After a slow start it does that once more in the
+        /// match, so this comes back every two seconds. The window: SmallWindow.</summary>
         private static void LowerGraphics()
         {
-            if (!LowGraphics || _lowSet) return;
-            _lowSet = true;
-            _width = Screen.width; _height = Screen.height; _full = Screen.fullScreenMode; _quality = QualitySettings.GetQualityLevel();
-            Screen.SetResolution(960, 540, FullScreenMode.Windowed);
-            QualitySettings.SetQualityLevel(0, false);
-        }
-
-        /// <summary>The game applies the player's display settings once more when it gets to it; after a slow start that was after LowerGraphics, and the
-        /// match ran in full size with the graphics card at 97 %.</summary>
-        private static void KeepSmall()
-        {
-            if (!_lowSet || (Screen.width == 960 && Screen.fullScreenMode == FullScreenMode.Windowed)) return;
-            Log.LogInfo($"[M3] the game went to {Screen.width} x {Screen.height} ({Screen.fullScreenMode}); back to the small window");
-            Screen.SetResolution(960, 540, FullScreenMode.Windowed);
+            if (!LowGraphics) return;
+            if (!_lowSet) { _lowSet = true; _quality = QualitySettings.GetQualityLevel(); }
             if (QualitySettings.GetQualityLevel() != 0) QualitySettings.SetQualityLevel(0, false);
         }
 
-        /// <summary>Unity keeps the last window size for the next start, so the user's own size goes back before the game quits.</summary>
         private static void RestoreGraphics()
         {
             if (!_lowSet) return;
             _lowSet = false;
             QualitySettings.SetQualityLevel(_quality, false);
-            Screen.SetResolution(_width, _height, _full);
         }
 
-        private static int _width, _height, _quality;
-        private static FullScreenMode _full;
+        private static int _quality;
 
         /// <summary>0 = off as shipped; 1 = the systems the game checks in multiplayer (spatial, entity, outcome, resource); 2 = every
         /// system. Only between battles.</summary>
@@ -520,7 +509,7 @@ namespace AstraMilitarum.Testing
                 File.WriteAllText(Path.Combine(_dir, $"{r.M.Id}.t{tick}.state.txt"), Svc.Get<KingArt.GameLib.Game>().GameStateToString());
             if (r.M.Sample > 0 && tick > 0 && tick % r.M.Sample == 0) Sample(view, tick);   // tick 0 is before the grant and, on some maps, the first builder
             if (r.Reference == null && r.M.Shots.Contains(tick)) AimPicture(tick);
-            if (r.M.Duels != "" && Duels.Step(r.M.Id, _dir, r.M.Duels, r.M.Players.ConvertAll(p => (p.Slot, p.Faction)), tick)) { r.End = "limit"; return; }
+            if (r.M.Duels != "" && Duels.Step(r.M.Id, _dir, r.M.Duels, r.M.Players.ConvertAll(p => (p.Slot, p.Faction)), tick) is { } over) { r.End = over; return; }
             var os = Battle.OutcomeSystem;
             if (os != null && os.CurrentState == OutcomeSystemState.GameFinished)
             {
@@ -863,7 +852,7 @@ namespace AstraMilitarum.Testing
                 }
                 long mem = System.Diagnostics.Process.GetCurrentProcess().PrivateMemorySize64 >> 20;
                 uint sum = r.Sums.Count > 0 ? r.Sums[r.Sums.Count - 1] : 0;
-                Append("results.csv", ResultHeader, string.Join(",", Id(r), _buildId, Plugin.ModeSetting.Value, r.M.Map, r.ActualSeed, string.Join(" ", r.M.Players), r.End, r.Winners, r.Losers,
+                if (r.End != "duels") Append("results.csv", ResultHeader, string.Join(",", Id(r), _buildId, Plugin.ModeSetting.Value, r.M.Map, r.ActualSeed, string.Join(" ", r.M.Players), r.End, r.Winners, r.Losers,
                     r.Kind, r.Tick, N(r.Tick / (float)TicksPerMinute), N(r.LoadedAt < 0 ? -1 : r.LoadedAt - r.AskedAt), N(run), N(r.Tick / Math.Max(run, 0.001f)), N(r.Frames / Math.Max(run, 0.001f)),
                     mem, sum.ToString("x8"), r.FirstDiff, r.InvalidTick, r.Crash.Replace(',', ';'), string.Join("; ", per)) + "\n");
                 if (r.Sums.Count > 0)

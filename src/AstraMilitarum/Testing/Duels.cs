@@ -65,13 +65,15 @@ namespace AstraMilitarum.Testing
         private static int _since, _changed;
         private static float _sum;
         private static bool _alongY, _arming;
+        private static int _missed;
         private static Vector2D _centre;
 
-        /// <summary>After every tick of the match. True when its list is done.</summary>
-        internal static bool Step(string match, string dir, string list, List<(int Slot, Faction Faction)> players, int tick)
+        /// <summary>After every tick of the match. Null while there is something left to do, then how the match ended: "limit" with a line in duels.csv
+        /// for every duel, "duels" when some could not be fought as written. The runner gives such a match no result, so the script tries those again.</summary>
+        internal static string Step(string match, string dir, string list, List<(int Slot, Faction Faction)> players, int tick)
         {
             if (_match != match) Begin(match, dir, list, players, tick);
-            if (tick < _since) return false;
+            if (tick < _since) return null;
             switch (_state)
             {
                 case S.Clear:
@@ -81,11 +83,11 @@ namespace AstraMilitarum.Testing
                         foreach (var u in UnitsOf(p.Slot)) Battle.Instance.RequestRemoveUnit(u.EntityId);
                         foreach (int s in Guns(p.Slot)) Battle.Instance.RequestRemoveStructure(s);
                     }
-                    if (!FindArena(players)) { Log.LogError("[M3] FAILED: duels: no open ground on this map"); return true; }
+                    if (!FindArena(players)) { Log.LogError("[M3] FAILED: duels: no open ground on this map"); return "duels"; }
                     Wait(S.Spawn, tick, 2 * Second);
-                    return false;
+                    return null;
                 case S.Spawn:
-                    if (Todo.Count == 0) return true;
+                    if (Todo.Count == 0) return _missed == 0 ? "limit" : "duels";
                     _now = Todo[0];
                     Todo.RemoveAt(0);
                     Before.Clear();
@@ -96,42 +98,49 @@ namespace AstraMilitarum.Testing
                     if (_arming) Late.AddRange(_now.Sides.Where(s => s.Arms.Count == 0));
                     foreach (var s in _now.Sides) if (!Late.Contains(s)) Line(s);
                     Wait(S.Gather, tick, 2 * Second);
-                    return false;
+                    return null;
                 case S.Gather:
                     if (!_now.Sides.Where(s => !Late.Contains(s)).All(Gather))
                     {
-                        if (tick < _since + 5 * Second) return false;
+                        if (tick < _since + 5 * Second) return null;
+                        _missed++;
                         Log.LogError($"[M3] FAILED: duel {_now.Id}: {_now.Sides[0].Units.Count} of {_now.Sides[0].Wanted} and {_now.Sides[1].Units.Count} of {_now.Sides[1].Wanted} squads came");
                         Sweep(tick);
-                        return false;
+                        return null;
                     }
-                    if (!_arming) { Start(tick); return false; }
+                    if (!_arming) { Start(tick); return null; }
                     _arming = false;
                     foreach (var s in _now.Sides) if (!Late.Contains(s)) Buy(s);
                     Wait(S.Arm, tick, Second);
-                    return false;
+                    return null;
                 case S.Arm:
-                    if ((tick - _since) % Second != 0) return false;
+                    if ((tick - _since) % Second != 0) return null;
                     int missing = _now.Sides.Sum(Unarmed);
-                    if (missing > 0 && tick < _since + 45 * Second) return false;
-                    if (missing > 0) Log.LogError($"[M3] FAILED: duel {_now.Id}: {missing} upgrades are not installed; the squads fight without them");
+                    if (missing > 0 && tick < _since + 45 * Second) return null;
+                    if (missing > 0)   // another loadout than the line says: no fight, no line
+                    {
+                        _missed++;
+                        Log.LogError($"[M3] FAILED: duel {_now.Id}: {missing} upgrades are not installed");
+                        Sweep(tick);
+                        return null;
+                    }
                     foreach (var s in Late) Line(s);
                     Late.Clear();
                     Wait(S.Gather, tick, 2 * Second);
-                    return false;
+                    return null;
                 case S.Fight:
-                    if ((tick - _since) % Second != 0) return false;
+                    if ((tick - _since) % Second != 0) return null;
                     foreach (var s in _now.Sides) Measure(s);
                     float sum = _now.Sides.Sum(s => s.Health);
                     if (Math.Abs(sum - _sum) > 0.5f) { _sum = sum; _changed = tick; }
                     string end = _now.Sides.Any(s => s.Alive == 0) ? "over" : tick - _since >= LongestFight ? "time" : tick - _changed >= Stall ? "stall" : null;
-                    if (end != null) { Write(end, tick); Sweep(tick); return false; }
+                    if (end != null) { Write(end, tick); Sweep(tick); return null; }
                     if ((tick - _since) % (4 * Second) == 0) Chase();
-                    return false;
+                    return null;
                 default:
-                    if (_now.Sides.Any(s => s.Units.Any(u => Find(u.Id) != null)) && tick < _since + 5 * Second) return false;
+                    if (_now.Sides.Any(s => s.Units.Any(u => Find(u.Id) != null)) && tick < _since + 5 * Second) return null;
                     Wait(S.Spawn, tick, Second);
-                    return false;
+                    return null;
             }
         }
 
@@ -139,7 +148,8 @@ namespace AstraMilitarum.Testing
 
         private static void Start(int tick)
         {
-            foreach (var s in _now.Sides) { Measure(s); s.Full = s.Health; }
+            // the lines are in each other's range while they gather, and the first shots fall before the order: a side starts with its full health
+            foreach (var s in _now.Sides) { Measure(s); s.Full = Math.Max(s.Health, s.Units.Sum(u => Find(u.Id) is { } x ? Health(x, out _, true) : 0f)); }
             foreach (var s in _now.Sides) foreach (var u in s.Units) Attack(u.Id, u.Goal);
             _sum = _now.Sides.Sum(s => s.Health);
             _changed = tick;
@@ -153,11 +163,12 @@ namespace AstraMilitarum.Testing
             _file = Path.Combine(dir, "duels.csv");
             _prices = UnitTable.Prices();
             Todo.Clear();
+            _missed = 0;
             var done = new HashSet<string>(StringComparer.Ordinal);
             if (File.Exists(_file)) foreach (var l in File.ReadLines(_file).Skip(1)) done.Add(string.Join(",", l.Split(',').Take(2)));
             else File.WriteAllText(_file, Header);
             string from = Path.Combine(dir, "duels", list + ".tsv");
-            if (!File.Exists(from)) Log.LogError("[M3] FAILED: duels: no list " + from);
+            if (!File.Exists(from)) { _missed++; Log.LogError("[M3] FAILED: duels: no list " + from); }
             else foreach (var raw in File.ReadLines(from))
             {
                 string line = raw.Trim();
@@ -167,7 +178,7 @@ namespace AstraMilitarum.Testing
                 string error = f.Length < 3 ? "needs id, side a, side b" : null;
                 for (int i = 0; i < 2 && error == null; i++) error = Read(d.Sides[i], f[i + 1].Trim(), players);
                 if (error == null && d.Sides[0].Slot == d.Sides[1].Slot) error = "both sides belong to one slot";
-                if (error != null) { Log.LogError($"[M3] FAILED: duel line '{line}': {error}"); continue; }
+                if (error != null) { _missed++; Log.LogError($"[M3] FAILED: duel line '{line}': {error}"); continue; }
                 if (!done.Contains(match + "," + d.Id)) Todo.Add(d);
             }
             Log.LogInfo($"[M3] {match}: {Todo.Count} duels to fight");
@@ -373,9 +384,10 @@ namespace AstraMilitarum.Testing
             }
         }
 
-        /// <summary>Of a unit's men or its vehicle; one damage model for all of them counts once.</summary>
-        private static float Health(Unit u, out int men)
+        /// <summary>Of a unit's men or its vehicle, as they are or unhurt; one damage model for all of them counts once.</summary>
+        private static float Health(Unit u, out int men, bool unhurt = false)
         {
+            float Of(DamageModelId id) => Math.Max(0f, unhurt ? Battle.CombatSystem.GetMaxHealth(id, UnitAttachmentTargeting.Both) : Battle.CombatSystem.GetDamageModel(id)?.CurrentHealth ?? 0f);
             men = u.MemberCount;
             float hp = 0f;
             DamageModelId first = DamageModelId.Invalid, m = DamageModelId.Invalid;
@@ -383,9 +395,9 @@ namespace AstraMilitarum.Testing
             {
                 if (!Battle.CombatSystem.TryGetDamageModelId(u.GetMemberEntityId(i), out m) || (i > 0 && m == first)) continue;
                 if (i == 0) first = m;
-                hp += Math.Max(0f, Battle.CombatSystem.GetDamageModel(m)?.CurrentHealth ?? 0f);
+                hp += Of(m);
             }
-            if (hp <= 0f && Battle.CombatSystem.TryGetDamageModelId(u.EntityId, out m)) hp = Math.Max(0f, Battle.CombatSystem.GetDamageModel(m)?.CurrentHealth ?? 0f);
+            if (hp <= 0f && Battle.CombatSystem.TryGetDamageModelId(u.EntityId, out m)) hp = Of(m);
             return hp;
         }
 
