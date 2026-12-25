@@ -47,8 +47,10 @@ namespace AstraMilitarum.Guard
         internal static Notice.Text AiRefusal => !AiOn ? Notice.GuardAiOff : AiReady ? null : Notice.NoGuardAi;
 
         /// <summary>One game phase [P]; the class that reads it is the Ork one (IgAiHook). Required strength = the phase before's
-        /// desired strength, as in vanilla, and about the numbers of the AdMech, whose squads are priced and rated alike. Phase 1's target income is out of reach on purpose: its score then stays 0.5 for a small
-        /// army, so a wiped-out rich player is not sent to the End phase for good (SetGamePhase 03629E30 only moves forward).
+        /// desired strength, as in vanilla. The strengths are about those of the AdMech, whose squads are priced and rated alike; the counts (two
+        /// builders are in them) are higher: a squad of 100 requisition is rated 3, and an army that has its count but cannot have its strength
+        /// stops buying squads. Phase 1's target income is out of reach on purpose: its score then stays 0.5 for a small army, so a wiped-out
+        /// rich player is not sent to the End phase for good (SetGamePhase 03629E30 only moves forward).
         /// Buildings: how many of AiBuildOrder. Upgrades: living unit upgrades wanted.</summary>
         private sealed class AiPhaseRow
         {
@@ -59,22 +61,25 @@ namespace AstraMilitarum.Guard
         }
 
         internal const int AiPhaseCount = 7;
+        /// <summary>The special weapon a computer player gives its squads, once it has an army: the best of the four against armour and elites, and about
+        /// worth its price against Ork boyz (plan m3's duels). Before that another squad does more for the money.</summary>
+        private const string AiWeapon = "meltagun";
         private static readonly AiPhaseRow[] AiPhases =
         {
-            new AiPhaseRow { Id = "gp_imp_01_ultraearly", RequiredCount = 4, DesiredCount = 5, RequiredStrength = 8, DesiredStrength = 15, TargetReq = 9999f, TargetPow = 999f,
+            new AiPhaseRow { Id = "gp_imp_01_ultraearly", RequiredCount = 4, DesiredCount = 6, RequiredStrength = 8, DesiredStrength = 16, TargetReq = 9999f, TargetPow = 999f,
                              Buildings = 1 },
-            new AiPhaseRow { Id = "gp_imp_02_early", RequiredCount = 5, DesiredCount = 7, RequiredStrength = 15, DesiredStrength = 23, RequiredReq = 500f, RequiredPow = 15f,
-                             TargetReq = 650f, TargetPow = 40f, Buildings = 2, Upgrades = 2, DefendBase = 0.6f, DefendPoint = 1f },
-            new AiPhaseRow { Id = "gp_imp_03_earlymid", RequiredCount = 7, DesiredCount = 9, RequiredStrength = 23, DesiredStrength = 34, RequiredReq = 570f, RequiredPow = 30f,
-                             TargetReq = 765f, TargetPow = 50f, Buildings = 3, Upgrades = 4, DefendBase = 0.8f, DefendPoint = 1f, BaseAttack = true },
-            new AiPhaseRow { Id = "gp_imp_04_mid", RequiredCount = 9, DesiredCount = 12, RequiredStrength = 34, DesiredStrength = 58, RequiredReq = 700f, RequiredPow = 40f,
-                             TargetReq = 960f, TargetPow = 60f, Buildings = 3, Upgrades = 8, DefendBase = 0.8f, DefendPoint = 1f, BaseAttack = true, Hero = true },
-            new AiPhaseRow { Id = "gp_imp_05_latemid", RequiredCount = 12, DesiredCount = 14, RequiredStrength = 58, DesiredStrength = 92, RequiredReq = 830f, RequiredPow = 45f,
-                             TargetReq = 1090f, TargetPow = 70f, Buildings = 4, Upgrades = 12, DefendBase = 0.5f, DefendPoint = 0.7f, BaseAttack = true, Hero = true },
-            new AiPhaseRow { Id = "gp_imp_06_late", RequiredCount = 14, DesiredCount = 17, RequiredStrength = 92, DesiredStrength = 135, RequiredReq = 930f, RequiredPow = 50f,
-                             TargetReq = 1300f, TargetPow = 90f, Buildings = 4, Upgrades = 16, DefendBase = 0.5f, DefendPoint = 0.7f, BaseAttack = true, Hero = true },
-            new AiPhaseRow { Id = "gp_imp_07_end", RequiredCount = 17, DesiredCount = 20, RequiredStrength = 135, DesiredStrength = 200, RequiredReq = 1030f, RequiredPow = 60f,
-                             TargetReq = 1510f, TargetPow = 130f, Buildings = 4, Upgrades = 20, DefendBase = 0.6f, DefendPoint = 0.8f, DefendFront = 0.5f, BaseAttack = true, Hero = true },
+            new AiPhaseRow { Id = "gp_imp_02_early", RequiredCount = 6, DesiredCount = 10, RequiredStrength = 16, DesiredStrength = 27, RequiredReq = 500f, RequiredPow = 15f,
+                             TargetReq = 650f, TargetPow = 40f, Buildings = 1, DefendBase = 0.6f, DefendPoint = 1f },
+            new AiPhaseRow { Id = "gp_imp_03_earlymid", RequiredCount = 10, DesiredCount = 13, RequiredStrength = 27, DesiredStrength = 38, RequiredReq = 570f, RequiredPow = 30f,
+                             TargetReq = 765f, TargetPow = 50f, Buildings = 2, DefendBase = 0.8f, DefendPoint = 1f, BaseAttack = true },
+            new AiPhaseRow { Id = "gp_imp_04_mid", RequiredCount = 13, DesiredCount = 16, RequiredStrength = 38, DesiredStrength = 60, RequiredReq = 700f, RequiredPow = 40f,
+                             TargetReq = 960f, TargetPow = 60f, Buildings = 3, Upgrades = 3, DefendBase = 0.8f, DefendPoint = 1f, BaseAttack = true, Hero = true },
+            new AiPhaseRow { Id = "gp_imp_05_latemid", RequiredCount = 16, DesiredCount = 19, RequiredStrength = 60, DesiredStrength = 92, RequiredReq = 830f, RequiredPow = 45f,
+                             TargetReq = 1090f, TargetPow = 70f, Buildings = 4, Upgrades = 6, DefendBase = 0.5f, DefendPoint = 0.7f, BaseAttack = true, Hero = true },
+            new AiPhaseRow { Id = "gp_imp_06_late", RequiredCount = 19, DesiredCount = 22, RequiredStrength = 92, DesiredStrength = 135, RequiredReq = 930f, RequiredPow = 50f,
+                             TargetReq = 1300f, TargetPow = 90f, Buildings = 4, Upgrades = 8, DefendBase = 0.5f, DefendPoint = 0.7f, BaseAttack = true, Hero = true },
+            new AiPhaseRow { Id = "gp_imp_07_end", RequiredCount = 22, DesiredCount = 26, RequiredStrength = 135, DesiredStrength = 200, RequiredReq = 1030f, RequiredPow = 60f,
+                             TargetReq = 1510f, TargetPow = 130f, Buildings = 4, Upgrades = 10, DefendBase = 0.6f, DefendPoint = 0.8f, DefendFront = 0.5f, BaseAttack = true, Hero = true },
         };
 
         /// <summary>What the AI builds, first missing one first. It checks no construction condition (0365A6F0, 0326DE40), so this
@@ -85,8 +90,8 @@ namespace AstraMilitarum.Guard
         /// phase is built without limit (WantToBuild 03663550), and the AI does not see the battery's limit of 3.</summary>
         private static List<(string Id, int[] Counts)> AiForts()
         {
-            var l = new List<(string, int[])> { (Tarantula, new[] { 2, 3, 4, 5, 6, 7, 8 }) };   // the 1 to 3 starting ones count
-            if (BatteryReady) l.Add((BatteryBuilt, new[] { 0, 0, 0, 1, 1, 2, BatteryLimit }));
+            var l = new List<(string, int[])> { (Tarantula, new[] { 2, 2, 2, 3, 3, 4, 4 }) };   // the 1 to 3 starting ones count
+            if (BatteryReady) l.Add((BatteryBuilt, new[] { 0, 0, 0, 0, 1, 1, BatteryLimit }));
             return l;
         }
 
@@ -123,7 +128,7 @@ namespace AstraMilitarum.Guard
             string cad = Cadians, shock = ShockTroops;   // the squads of this session (M2.3 clones or vanilla)
             Add(true, "comp_imp_t1_cadians", CompTier.Tier1, W(1f, 1f, 0.7f, 0.4f, 0.3f, 0.2f), (cad, 2, 1));
             Add(true, "comp_imp_t1_line", CompTier.Tier1, W(1f, 1f, 0.7f, 0.4f, 0.3f, 0.2f), (cad, 2, 1), (shock, 1, 2));
-            Add(SwsReady, "comp_imp_t1_specialweapons", CompTier.Tier1, W(0f, 1f, 1f, 0.5f, 0.3f, 0.2f), (cad, 1, 1), (SpecialWeapons, 1, 1));
+            Add(SwsReady, "comp_imp_t1_specialweapons", CompTier.Tier1, W(0f, 0.6f, 0.8f, 0.6f, 0.4f, 0.3f), (cad, 1, 1), (SpecialWeapons, 1, 1));
             Add(true, "comp_imp_t1_shock", CompTier.Tier1, W(0f, 0.5f, 0.3f, 0f, 0f, 0f), (shock, 2, 1));
             Add(TiersReady, "comp_imp_t2_sentinels", CompTier.Tier2, W(0f, 0f, 1f, 1f, 0.7f, 0.5f), (Sentinel, 2, 1));
             Add(TiersReady, "comp_imp_t2_linesupport", CompTier.Tier2, W(0f, 0f, 1f, 1f, 0.7f, 0.5f), (Sentinel, 1, 1), (cad, 2, 2));
@@ -131,8 +136,8 @@ namespace AstraMilitarum.Guard
             Add(CommandSquadReady, "comp_imp_t2_command", CompTier.Tier2, W(0f, 0f, 0.5f, 0.5f, 0.4f, 0.3f), (CommandSquad, 1, 1), (cad, 2, 2));
             Add(SharpshootersReady, "comp_imp_t2_marksmen", CompTier.Tier2, W(0f, 0f, 0f, 0.4f, 0.4f, 0.3f), (Sharpshooters, 1, 1), (shock, 1, 2));
             bool Has(string unit) => ArmourUnits.Contains(unit);
-            Add(Has(Chimera), "comp_imp_t2_chimera", CompTier.Tier2, W(0f, 0f, 0.8f, 0.9f, 0.6f, 0.4f), (Chimera, 1, 1), (cad, 2, 2));
-            Add(Has(Hellhound), "comp_imp_t2_hellhound", CompTier.Tier2, W(0f, 0f, 0f, 0.7f, 0.7f, 0.5f), (Hellhound, 1, 1), (shock, 1, 2));
+            Add(Has(Chimera), "comp_imp_t2_chimera", CompTier.Tier2, W(0f, 0f, 1f, 1f, 0.7f, 0.4f), (Chimera, 1, 1), (cad, 2, 2));
+            Add(Has(Hellhound), "comp_imp_t2_hellhound", CompTier.Tier2, W(0f, 0f, 0f, 1f, 0.9f, 0.6f), (Hellhound, 1, 1), (shock, 1, 2));
             Add(Has(LemanRuss), "comp_imp_t3_lemanruss", CompTier.Tier3, W(0f, 0f, 0f, 0f, 1f, 1f), (LemanRuss, 2, 1), (cad, 1, 2));
             Add(Has(LemanRuss) && Has(Basilisk), "comp_imp_t3_siege", CompTier.Tier3, W(0f, 0f, 0f, 0f, 0.4f, 0.6f), (Basilisk, 1, 1), (LemanRuss, 1, 1), (cad, 2, 2));
             Add(TiersReady, "comp_imp_t3_rogaldorn", CompTier.Tier3, W(0f, 0f, 0f, 0f, 1f, 1f), (RogalDorn, 1, 1), (cad, 1, 2));
@@ -380,9 +385,10 @@ namespace AstraMilitarum.Guard
                 Check(back.Structure?.Pointer == s.Pointer && back.Count == counts[i], $"{row.Id}: {id} did not read back");
             }
 
-            // one infantry weapon only: with two in the list a full slot always offers the other one, and the AI keeps swapping
+            // one infantry weapon only: with two in the list a full slot always offers the other one, and the AI keeps swapping. It must not cost
+            // power: the AI saves for its most wanted purchase and buys nothing meanwhile (plasma guns for 5 power left 2000 requisition unspent)
             var upgrades = p.RequiredUnitUpgrades = Emptied(p.RequiredUnitUpgrades, donor.RequiredUnitUpgrades, row.Id + ": unit upgrades");
-            if (WargearReady) upgrades.Add(Get<UpgradeData>(WeaponUpgrade("plasmagun")));
+            if (WargearReady) upgrades.Add(Get<UpgradeData>(WeaponUpgrade(AiWeapon)));
             if (CommanderWargearReady) upgrades.Add(Get<UpgradeData>(UpgCmdPlasma));
             p.DesiredUnitUpgradeCount = upgrades.Count > 0 ? row.Upgrades : 0;
 
