@@ -179,14 +179,15 @@ namespace AstraMilitarum.Import
             });
         }
 
-        /// <summary>The base picture with army colours put on, for units (their shader has no paint mask of this kind).</summary>
+        /// <summary>The base picture with army colours (0 to 1) put on, for units: their shader has no paint mask of this kind. Twice the colour,
+        /// because the grey below it is half bright.</summary>
         public Picture Painted(V3 first, V3 second)
         {
             if (Paint == null) return Base;
             return Base.Map(i =>
             {
-                float a = Paint.P[i] / 255f, b = Paint.P[i + 1] / 255f, bare = MathF.Max(0, 1 - a - b), k = 2f / 255f;
-                float On(int c) => Base.P[i + c] * (bare + k * (a * first[c] + b * second[c]));
+                float a = Paint.P[i] / 255f, b = Paint.P[i + 1] / 255f, bare = MathF.Max(0, 1 - a - b);
+                float On(int c) => Base.P[i + c] * (bare + 2f * (a * first[c] + b * second[c]));
                 return (On(0), On(1), On(2), 255);
             });
         }

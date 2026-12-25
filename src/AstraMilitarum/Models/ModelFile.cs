@@ -12,6 +12,7 @@ namespace AstraMilitarum.Models
     /// "AMSH" u32 version, str rig, u32 rigBones
     /// u32 n, n x (str joint, u16 index in the rig's meshes, f32 rest position[3])                        joints, empty for a building
     /// u32 n, n x (str name, u32 k, k x (str shader slot, str texture file))                               materials
+    /// u32 n, n x (str name, f32 position[3])                                                              points: where a gun's muzzle is
     /// u32 n, n x (str name, str attach, u32 v, f32 position[3v] normal[3v] tangent[4v] uv[2v], u8 skinned,
     ///             if skinned: u16 joint[4v] (into the list above) f32 weight[4v],
     ///             u32 s, s x (u16 material, u32 k, u32 index[k]))                                         parts
@@ -44,6 +45,7 @@ namespace AstraMilitarum.Models
         public int RigBones;
         public readonly List<Joint> Joints = new List<Joint>();
         public readonly List<Material> Materials = new List<Material>();
+        public readonly List<(string Name, float X, float Y, float Z)> Points = new List<(string, float, float, float)>();
         public readonly List<Part> Parts = new List<Part>();
 
         public void Write(string path)
@@ -62,6 +64,8 @@ namespace AstraMilitarum.Models
                 w.Write(m.Textures.Count);
                 foreach (var (slot, file) in m.Textures) { Text(w, slot); Text(w, file); }
             }
+            w.Write(Points.Count);
+            foreach (var (name, x, y, z) in Points) { Text(w, name); w.Write(x); w.Write(y); w.Write(z); }
             w.Write(Parts.Count);
             foreach (var p in Parts)
             {
@@ -97,6 +101,7 @@ namespace AstraMilitarum.Models
                 for (int k = Count(r, 4, "textures", path); k > 0; k--) m.Textures.Add((Text(r), Text(r)));
                 f.Materials.Add(m);
             }
+            for (int n = Count(r, 14, "points", path); n > 0; n--) f.Points.Add((Text(r), r.ReadSingle(), r.ReadSingle(), r.ReadSingle()));
             for (int n = Count(r, 13, "parts", path); n > 0; n--)
             {
                 var p = new Part { Name = Text(r), Attach = Text(r) };

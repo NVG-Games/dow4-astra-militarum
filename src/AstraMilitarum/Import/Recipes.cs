@@ -35,6 +35,11 @@ namespace AstraMilitarum.Import
             // ---- people --------------------------------------------------------------------------------------------------
             new Recipe { Name = "kasrkin", Game = 2, Make = Kasrkin },
             new Recipe { Name = "commissar", Game = 2, Make = Commissar },
+            // ---- vehicles, on the joints of the Rogal Dorn --------------------------------------------------------------
+            new Recipe { Name = "leman_russ", Game = 2, Make = LemanRuss },
+            new Recipe { Name = "chimera", Game = 2, Make = Chimera },
+            new Recipe { Name = "hellhound", Game = 1, Make = Hellhound },
+            new Recipe { Name = "basilisk", Game = 1, Make = Basilisk },
         };
 
         private static Recipe Building1(string name, string model, float scale, float yaw, Func<string, string> parts) =>
@@ -92,6 +97,82 @@ namespace AstraMilitarum.Import
             var sabre = Rig.CommanderLeftHand * M34.Scale(0.75f).At(new V3(0, 0, 0.06f)) * hilt.Inverse() * old.Bones["bip01 r weapon"].World.Inverse();
             r.Set("bip01 r weapon", BoneMove.Rigid(sabre), ("att_L_hand", 1f));
             w.Unit("commissar", Rig.Commander, r.Skinner(), old.Meshes, m => Surface.FromDow2(w.Dow2, old.Materials[m]).Tinted(1.3f, V3.One), Workshop.Olive, Workshop.Khaki, 1024, r.PlantFeet);
+        }
+
+        // ---- vehicles ----------------------------------------------------------------------------------------------------
+        // The Rogal Dorn's turret turns about x = 0, z = 0.07; each old turret is moved there, the hull stays under it. Tracks do not run.
+
+        private const string Troops1 = "art/ebps/races/imperial_guard/troops/", Vehicles2 = Guard2 + "vehicles/", Turrets2 = Guard2 + "vehicles_wargear/";
+        private static readonly float TurretZ = Rig.RogalDorn.Joints["turret_JNT"].Position.Z;
+
+        /// <param name="rig">For a bone (or, for a rigid piece, its name): the joint it follows and how it gets to its place.</param>
+        /// <param name="muzzles">Points for the guns' fire: a name and the bone whose foremost end is the muzzle.</param>
+        private static void Vehicle(Workshop w, string name, SourceModel old, Func<string, (string Joint, M34 Place)> rig, Func<string, Surface> surface, params (string Point, string Bone)[] muzzles)
+        {
+            foreach (var m in old.Meshes.Where(m => m.Joint == null))
+            {
+                m.Palette = new[] { m.Name };
+                m.Joint = new byte[4 * m.Count];
+                m.Weight = Enumerable.Range(0, 4 * m.Count).Select(i => i % 4 == 0 ? 1f : 0f).ToArray();
+            }
+            var points = new List<(string, V3)>();
+            foreach (var (point, bone) in muzzles)
+            {
+                var place = rig(bone).Place;
+                var end = old.Meshes.SelectMany(m => Enumerable.Range(0, m.Count).Where(v => m.MainBone(v) == bone).Select(v => place.Point(m.Position[v]))).ToList();
+                if (end.Count == 0) throw new System.IO.InvalidDataException($"{name}: no piece on {bone}");
+                float front = end.Max(p => p.Z);
+                var rim = end.Where(p => p.Z > front - 0.12f).ToList();
+                points.Add((point, new V3((rim.Min(p => p.X) + rim.Max(p => p.X)) / 2, (rim.Min(p => p.Y) + rim.Max(p => p.Y)) / 2, front)));
+            }
+            var skinner = new Skinner(Rig.RogalDorn, b => BoneMove.Rigid(rig(b).Place), b => new[] { (rig(b).Joint, 1f) });
+            w.Unit(name, Rig.RogalDorn, skinner, old.Meshes, surface, Workshop.Olive, Workshop.Khaki, 2048, null, points);
+        }
+
+        private static M34 Moved(float scale, float x, float z) => M34.Scale(scale).At(new V3(x, 0, z));
+
+        private static void LemanRuss(Workshop w)
+        {
+            const float s = 0.8f;
+            var old = Dow2Model.Load(w.Dow2, Vehicles2 + "leman_russ/leman_russ", Turrets2 + "leman_russ_battlecannon/lr_battlecannon", Turrets2 + "cupola_lemanruss/cupola_lemanruss");
+            var pivot = old.Bones["rig_turret"].World.T;
+            var place = Moved(s, -pivot.X * s, TurretZ - pivot.Z * s);
+            Vehicle(w, "leman_russ", old, b => (b switch { "rig_turret" => "turret_JNT", "rig_vert_turret" => "main_gun_JNT", "rig_recoil_turret" => "oppress_recoil_JNT", _ => "root_JNT" }, place),
+                    m => Surface.FromDow2(w.Dow2, old.Materials[m]), ("main", "rig_recoil_turret"), ("hull", "rig_m_recoil_turret"), ("left", "rig_l_recoil_turret"), ("right", "rig_r_recoil_turret"));
+        }
+
+        private static void Chimera(Workshop w)
+        {
+            const float s = 0.72f;
+            var old = Dow2Model.Load(w.Dow2, Vehicles2 + "chimera/chimera", Turrets2 + "chimera_turret_multilaser/chimera_turret_multilaser");
+            // its turret stands left of the middle and in front: hull and turret meet half way
+            var pivot = old.Bones["rig_main_turret"].World.T;
+            M34 hull = Moved(s, 0, (TurretZ - pivot.Z * s) / 2), turret = Moved(s, -pivot.X * s, TurretZ - pivot.Z * s);
+            Vehicle(w, "chimera", old, b => b.StartsWith("rig_main_turret", StringComparison.Ordinal) ? ("turret_JNT", turret) : ("root_JNT", hull),
+                    m => Surface.FromDow2(w.Dow2, old.Materials[m]), ("main", "rig_main_turret_barrel"), ("hull", "rig_frontgun_recoil"));
+        }
+
+        private static void Hellhound(Workshop w)
+        {
+            const float s = 1.28f;
+            var old = Dow1Model.Load(w.Dow1, Troops1 + "hellhound", n => n != "hellhound_turret_light01");
+            var pivot = old.Bones["hellhound_bone_04_aim_hor"].World.T;
+            M34 hull = Moved(s, 0, (TurretZ - pivot.Z * s) / 2), turret = Moved(s, -pivot.X * s, TurretZ - pivot.Z * s);
+            Vehicle(w, "hellhound", old, b => b == "hellhound_turret" || b == "hellhound_flamer" || b.StartsWith("hellhound_turret_light", StringComparison.Ordinal) ? ("turret_JNT", turret) : ("root_JNT", hull),
+                    m => Surface.FromDow1(w.Dow1, m, 1), ("main", "hellhound_flamer"));
+        }
+
+        private static void Basilisk(Workshop w)
+        {
+            const float s = 1.28f;
+            // the crew would stand like statues, the spare shell belongs to the reload animation
+            var old = Dow1Model.Load(w.Dow1, Troops1 + "basilisk", n => !n.StartsWith("basilisk_operator", StringComparison.Ordinal) && n != "binoculars" && n != "basilisk_shell");
+            var place = Moved(s, 0, 0.45f);
+            // the gun has no turret: the whole vehicle turns to its target, so everything follows the hull, the barrel raised
+            var pivot = old.Bones["bone_main_aim_vert"].World.T;
+            var raised = place * M34.Identity.At(pivot) * M34.Rotation(new V3(1, 0, 0), -14f * MathF.PI / 180f) * M34.Identity.At(pivot * -1f);
+            Vehicle(w, "basilisk", old, b => ("root_JNT", b.StartsWith("basilisk_barrel", StringComparison.Ordinal) || b == "basilisk_heavyhatch" ? raised : place),
+                    m => Surface.FromDow1(w.Dow1, m, 1), ("main", "basilisk_barrel_tip"), ("hull", "bone_hull_firing"));
         }
     }
 }

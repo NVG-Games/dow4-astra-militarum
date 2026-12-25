@@ -13,8 +13,8 @@ namespace AstraMilitarum.Import
         private readonly string _folder;
         private readonly Action<string> _log;
         private readonly HashSet<string> _written = new HashSet<string>(StringComparer.Ordinal);
-        /// <summary>Colours for units, linear 0 to 1 in the scale of the pictures; buildings take the player's colours in the game.</summary>
-        public static readonly V3 Olive = new V3(0.36f, 0.40f, 0.25f), Khaki = new V3(0.55f, 0.50f, 0.38f);
+        /// <summary>Colours for units, chosen to sit next to the game's own Cadians and Rogal Dorn; buildings take the player's colours in the game.</summary>
+        public static readonly V3 Olive = new V3(0.42f, 0.47f, 0.30f), Khaki = new V3(0.60f, 0.55f, 0.42f);
 
         public Workshop(OldGames games, string folder, Action<string> log) { _games = games; _folder = folder; _log = log; }
 
@@ -88,7 +88,8 @@ namespace AstraMilitarum.Import
         // ---- units -------------------------------------------------------------------------------------------------------
 
         /// <summary>A unit: all pieces in one mesh with one atlas, because the game gives each of its renderers a single material.</summary>
-        public void Unit(string name, Rig rig, Skinner skinner, IEnumerable<SourceMesh> pieces, Func<string, Surface> surface, V3 first, V3 second, int largest = 2048, Action<MeshData> finish = null)
+        public void Unit(string name, Rig rig, Skinner skinner, IEnumerable<SourceMesh> pieces, Func<string, Surface> surface, V3 first, V3 second, int largest = 2048, Action<MeshData> finish = null,
+                         IEnumerable<(string Name, V3 At)> points = null)
         {
             var list = pieces.ToList();
             var surfaces = list.Select(p => p.Material).Distinct(StringComparer.Ordinal).Select(m => (m, surface(m))).ToList();
@@ -106,6 +107,7 @@ namespace AstraMilitarum.Import
                 var (index, t) = rig.Joints[j];
                 file.Joints.Add(new ModelFile.Joint { Name = j, Index = index, X = t.X, Y = t.Y, Z = t.Z });
             }
+            if (points != null) foreach (var (point, at) in points) file.Points.Add((point, at.X, at.Y, at.Z));
             file.Parts.Add(Part(mesh, "main", "", file));
             var slots = file.Materials[0].Textures;
             slots.Add(("_BaseColorMap", Texture(name + "_a", atlas.Colour, TextureKind.Dxt1, false)));
