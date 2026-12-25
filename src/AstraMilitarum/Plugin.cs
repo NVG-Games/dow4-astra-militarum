@@ -243,16 +243,16 @@ namespace AstraMilitarum
                 "KillEnemyAtSeconds is ignored; with [General] TankCommanderHero = false only the tank rows); it takes its own screenshots. m27: the same start " +
                 "with the lobby default hero on any map the Guard can play, then the M2.7 checks (the buildings' colours, texts, icons, and what the map's match " +
                 "type adds: Maelstrom drops, Domination flags, Defence waves, allies); it takes its own screenshots and, on the map m21 to m26 use, wins the match at " +
-                "its end and goes on to the prologue in the same session, watched as by m27v. m27v: only reads, in both modes, without a Guard slot: a skirmish " +
-                "map as the lobby opens it, a campaign mission directly. m21 to m26 use " +
+                "its end and goes on to the prologue in the same session, watched as by m27v. m28: the same start as m21 to m26, then the models from the older games, the four vehicles (firing range, speed, panels), construction and destruction, with screenshots. m27v: only reads, in both modes, without a Guard slot: a skirmish " +
+                "map as the lobby opens it, a campaign mission directly. m21 to m26 and m28 use " +
                 "positions for AutoStartScenario = " + M21Scenario + ". A plan stops when its battle ends. " +
                 "m3: plays the match list M3List between computer players; tools/m3/run_m3.sh sets everything for it, and without that script it does nothing.");
             var hero = Config.Bind("Test", "Hero", "",
                 "Guard hero picked in the lobby (unit_imp_commander_skm, unit_imp_veteran_skm or unit_imp_commissar_skm); empty = the " +
                 "lobby default (Commander), except plan m24, which picks unit_imp_commissar_skm when he loaded.");
-            var probeEvery = Config.Bind("Test", "ProbeEverySeconds", 15f, "Plans m1 and m21 to m27: log the battle state this often.");
+            var probeEvery = Config.Bind("Test", "ProbeEverySeconds", 15f, "Plans m1 and m21 to m28: log the battle state this often.");
             var killAt = Config.Bind("Test", "KillEnemyAtSeconds", -1f, "Plans m1 and m21 to m24: destroy slot 2's structures this many seconds after loading (-1 = never). " +
-                "Ignored by m25 to m27v (it would end the match).");
+                "Ignored by m25 to m28 (it would end the match).");
             var mineCap = Config.Bind("Test", "M25MineCap", 0,
                 "Plan m25 only: the mine cap for this session (0 = the mod's 8). 2 runs the m25 cap row (a third plant is refused).");
             var researchSeconds = Config.Bind("Test", "M26ResearchSeconds", 0,
@@ -287,7 +287,7 @@ namespace AstraMilitarum
             TestDriver.Plan = plan.Value.Trim().ToLowerInvariant();
             TestDriver.Hero = hero.Value.Trim();
             bool builds = TestDriver.Plan == "m21" || TestDriver.Plan == "m22" || TestDriver.Plan == "m23" || TestDriver.Plan == "m24" || TestDriver.Plan == "m25"
-                          || TestDriver.Plan == "m26";
+                          || TestDriver.Plan == "m26" || TestDriver.Plan == "m28";
             if ((TestDriver.Plan == "m1" || TestDriver.Plan == "m27" || builds) && (string.IsNullOrWhiteSpace(scenario.Value) || ModeSetting.Value != Mode.AstraMilitarum))
             {
                 // the plan grants resources and queues units: never in a battle it did not start itself, or in Vanilla mode
@@ -306,7 +306,7 @@ namespace AstraMilitarum
                                 : TestDriver.Plan == "m22" ? "the tier checks will fail"
                                 : TestDriver.Plan == "m24" ? "the m24 build positions are for " + M21Scenario
                                 : TestDriver.Plan == "m25" ? "the m25 build positions are for " + M21Scenario
-                                : TestDriver.Plan == "m26" ? "the m26 build positions are for " + M21Scenario
+                                : TestDriver.Plan == "m26" || TestDriver.Plan == "m28" ? $"the {TestDriver.Plan} positions are for {M21Scenario}"
                                 : "the drop, fortification and Knight positions may be blocked"));
             }
             if (TestDriver.Plan == "m23" && TestDriver.Hero == Guard.IgContent.Commissar)
@@ -317,7 +317,7 @@ namespace AstraMilitarum
             }
             TestDriver.ProbeEvery = probeEvery.Value;
             TestDriver.KillAt = killAt.Value;
-            if ((TestDriver.Plan == "m25" || TestDriver.Plan == "m26" || TestDriver.Plan.StartsWith("m27")) && killAt.Value >= 0)
+            if ((TestDriver.Plan == "m25" || TestDriver.Plan == "m26" || TestDriver.Plan == "m28" || TestDriver.Plan.StartsWith("m27")) && killAt.Value >= 0)
             {
                 // KillAllStructures(2) destroys the Ork HQ and ends the match
                 Log.LogWarning($"[Test] KillEnemyAtSeconds ignored for {TestDriver.Plan} (it would end the match)");

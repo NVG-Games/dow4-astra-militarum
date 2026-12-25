@@ -83,6 +83,9 @@ namespace AstraMilitarum.Models
         internal static readonly Dictionary<string, List<Muzzle>> Muzzles = new Dictionary<string, List<Muzzle>>(StringComparer.Ordinal);
         /// <summary>The hooks are in, so weapon data may name our muzzle points.</summary>
         internal static bool MuzzlesOn { get; private set; }
+        /// <summary>For the test plan.</summary>
+        internal static int MuzzlesPlaced { get; private set; }
+        internal static bool HasLook(string identifier) => Looks.ContainsKey(identifier);
 
         /// <summary>A converted model and the Unity objects made from it, which live until the game closes.</summary>
         private sealed class Converted
@@ -346,6 +349,7 @@ namespace AstraMilitarum.Models
                 point.SetParent(root, false);
                 point.SetPositionAndRotation(at, stand.rotation);
                 point.SetParent(follow, true);
+                MuzzlesPlaced++;
             }
         }
 

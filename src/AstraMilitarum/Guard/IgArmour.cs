@@ -120,6 +120,13 @@ namespace AstraMilitarum.Guard
         /// <summary>The vehicles that made it into the content, in panel order.</summary>
         internal static readonly List<string> ArmourUnits = new List<string>();
 
+        /// <summary>For the test plan.</summary>
+        internal static (string Vehicle, int Hp, int Armour, float Speed) ArmourFacts(string unit)
+        {
+            var s = Array.Find(ArmourSpecs, x => x.Unit == unit);
+            return (s.Vehicle, s.Hp, s.Armour, s.Speed);
+        }
+
         private sealed class ArmourContent
         {
             internal readonly Dictionary<string, WeaponSharedData> Weapons = new Dictionary<string, WeaponSharedData>();

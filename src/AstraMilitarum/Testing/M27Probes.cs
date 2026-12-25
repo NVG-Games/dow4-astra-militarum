@@ -48,7 +48,7 @@ namespace AstraMilitarum.Testing
     /// result screen, and a second match follows in the same session: the prologue, watched by the rows of m27v (AfterGuard). It is the only
     /// start in all plans that finds something of a Guard match to take away. Hook-free throughout.
     /// </summary>
-    internal static class M27Test
+    internal static partial class M27Test
     {
         internal static ManualLogSource Log;
         /// <summary>The plan has finished (TestDriver's QuitAfterScreenshots waits for it).</summary>
@@ -108,22 +108,22 @@ namespace AstraMilitarum.Testing
         // entities
         private static int _eng = -1, _hq = -1, _cad = -1, _shock = -1;
 
-        internal static void Step(float t) => Run(t, observer: false);
+        internal static void Step(float t) => Run(t, Rows);
 
         /// <summary>Plan m27v: orders nothing, spawns nothing, kills nothing; in Vanilla mode it touches nothing of IgContent.</summary>
-        internal static void Observe(float t) => Run(t, observer: true);
+        internal static void Observe(float t) => Run(t, ObserverRows);
 
-        private static void Run(float t, bool observer)
+        private static void Run(float t, Func<List<Seq>> rows)
         {
             _t = t;
             if (Done || MatchOver) return;
             try
             {
-                _rows ??= observer ? ObserverRows() : Rows();
+                _rows ??= rows();
                 if (_setup && !_ending)
                 {
                     if (MatchEnded() || Heartbeat()) return;
-                    if (!Defence && t >= _nextKill) { _nextKill = t + 5f; Guarded("raid cleanup", KillRaiders); }
+                    if (!Defence && !_rangeOpen && t >= _nextKill) { _nextKill = t + 5f; Guarded("raid cleanup", KillRaiders); }
                 }
                 if (t >= _endAt + 120f)
                 {

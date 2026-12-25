@@ -63,8 +63,9 @@ namespace AstraMilitarum
 
         /// <summary>Plans that run the m1 lobby flow and battle checks ("m21" adds the M2.1 construction test, "m22" the
         /// M2.2 tier test, "m23" the M2.3 stratagem and wargear test, "m24" the M2.4 roster test, "m25" the M2.5 defences test,
-        /// "m26" the M2.6 regiment test, "m27" the M2.7 colours, texts and match type test, on any map the Guard can play).</summary>
-        private static bool M1 => Plan == "m1" || Plan == "m21" || Plan == "m22" || Plan == "m23" || Plan == "m24" || Plan == "m25" || Plan == "m26" || Plan == "m27";
+        /// "m26" the M2.6 regiment test, "m27" the M2.7 colours, texts and match type test, on any map the Guard can play, "m28" the looks from
+        /// the older games and the vehicles that came with them).</summary>
+        private static bool M1 => Plan == "m1" || Plan == "m21" || Plan == "m22" || Plan == "m23" || Plan == "m24" || Plan == "m25" || Plan == "m26" || Plan == "m27" || Plan == "m28";
 
         /// <summary>Plan m27v: reads only, in both modes, no Guard slot. A skirmish map starts from the lobby as it opens (slot 1 is the
         /// player's, with the Space Marines): a direct start would leave every slot to a computer player. A campaign mission starts
@@ -82,7 +83,7 @@ namespace AstraMilitarum
                 case "m24": return Testing.M24Test.Done;
                 case "m25": return Testing.M25Test.Done;
                 case "m26": return Testing.M26Test.Done;
-                case "m27": case "m27v": return Testing.M27Test.Done;
+                case "m27": case "m27v": case "m28": return Testing.M27Test.Done;
                 default: return true;
             }
         }
@@ -268,7 +269,7 @@ namespace AstraMilitarum
             if (Plan == "m24") Testing.M24Test.Abort(why);
             if (Plan == "m25") Testing.M25Test.Abort(why);
             if (Plan == "m26") Testing.M26Test.Abort(why);
-            if (Plan == "m27" || Observer27) Testing.M27Test.Abort(why);
+            if (Plan == "m27" || Plan == "m28" || Observer27) Testing.M27Test.Abort(why);
         }
 
         private static void Step(float now)
@@ -431,6 +432,7 @@ namespace AstraMilitarum
                         if (Plan == "m25") Testing.M25Test.Step(t);
                         if (Plan == "m26") Testing.M26Test.Step(t);
                         if (Plan == "m27") Testing.M27Test.Step(t);
+                        if (Plan == "m28") Testing.M27Test.StepModels(t);
                         if (Plan == "m1" && !_funded && t >= ProduceAt)
                         {
                             _funded = true;
