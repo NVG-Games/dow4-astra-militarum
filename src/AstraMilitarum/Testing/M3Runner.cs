@@ -853,7 +853,8 @@ namespace AstraMilitarum.Testing
                 }
                 long mem = System.Diagnostics.Process.GetCurrentProcess().PrivateMemorySize64 >> 20;
                 uint sum = r.Sums.Count > 0 ? r.Sums[r.Sums.Count - 1] : 0;
-                if (r.End != "duels") Append("results.csv", ResultHeader, string.Join(",", Id(r), _buildId, Plugin.ModeSetting.Value, r.M.Map, r.ActualSeed, string.Join(" ", r.M.Players), r.End, r.Winners, r.Losers,
+                // a list of duels has its result when each of them has a line in duels.csv; after any other end the next session fights the rest
+                if (r.M.Duels == "" || r.End == "limit") Append("results.csv", ResultHeader, string.Join(",", Id(r), _buildId, Plugin.ModeSetting.Value, r.M.Map, r.ActualSeed, string.Join(" ", r.M.Players), r.End, r.Winners, r.Losers,
                     r.Kind, r.Tick, N(r.Tick / (float)TicksPerMinute), N(r.LoadedAt < 0 ? -1 : r.LoadedAt - r.AskedAt), N(run), N(r.Tick / Math.Max(run, 0.001f)), N(r.Frames / Math.Max(run, 0.001f)),
                     mem, sum.ToString("x8"), r.FirstDiff, r.InvalidTick, r.Crash.Replace(',', ';'), string.Join("; ", per)) + "\n");
                 if (r.Sums.Count > 0)

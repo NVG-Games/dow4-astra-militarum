@@ -5,7 +5,8 @@
 param([int]$Id, [string]$Out, [int]$MaxGpuTemp = 72, [int]$MinFreeMb = 6000)
 $csv = Join-Path $Out 'load.csv'
 if (-not (Test-Path $csv)) { 'time,cpu,gpu_temp,gpu_use,gpu_watt,gpu_mb,game_mb,free_mb' | Out-File $csv -Encoding ascii }
-$start = Get-Date; $silent = 0; $busy = 0
+$start = Get-Date; $busy = 0
+$silent = @{ any = 0 }   # looks in a row without a temperature: of all cards, and of each card that has given one before
 $smi = [bool](Get-Command nvidia-smi -ErrorAction SilentlyContinue)   # without it (another make of card) everything but the card is watched
 $game = Get-Process -Id $Id -ErrorAction SilentlyContinue
 if (-not $game -or $game.ProcessName -ne 'DawnOfWar4') { exit }   # never another program
@@ -13,16 +14,18 @@ try { $game.PriorityClass = 'BelowNormal' } catch { }
 while ($true) {
   $game = Get-Process -Id $Id -ErrorAction SilentlyContinue
   if (-not $game -or $game.ProcessName -ne 'DawnOfWar4') { break }
-  $gpu = $null; $temp = 0
+  $gpu = $null; $temp = 0; $mute = 0
   if ($smi) {
-    # one line per card, the hottest counts. A card that has dropped out answers with a text instead of a number: that is trouble, too, but one
-    # odd answer may be chance
+    # one line per card, the hottest counts. A card that has dropped out answers with a text instead of a number: that is trouble, too, even while
+    # another card goes on, but one odd answer may be chance
+    $cards = @()
     try {
-      $gpu = nvidia-smi --query-gpu=temperature.gpu,utilization.gpu,power.draw,memory.used --format=csv,noheader,nounits |
-        ForEach-Object { , @(($_ -split ',').Trim()) } | Where-Object { $_.Count -ge 4 -and $_[0] -match '^\d+(\.\d+)?$' } |
-        Sort-Object { [double]$_[0] } -Descending | Select-Object -First 1
+      $cards = @(nvidia-smi --query-gpu=temperature.gpu,utilization.gpu,power.draw,memory.used,uuid --format=csv,noheader,nounits |
+        ForEach-Object { , @(($_ -split ',').Trim()) } | Where-Object { $_.Count -ge 5 -and $_[0] -match '^\d+(\.\d+)?$' })
     } catch { }
-    if ($gpu) { $silent = 0; $temp = [double]$gpu[0] } else { $silent++ }
+    foreach ($k in @($silent.Keys)) { $silent[$k]++ }
+    foreach ($c in $cards) { $silent.any = 0; $silent[$c[4]] = 0; if (-not $gpu -or [double]$c[0] -gt $temp) { $gpu = $c; $temp = [double]$c[0] } }
+    $mute = ($silent.Values | Measure-Object -Maximum).Maximum
   }
   if (-not $gpu) { $gpu = @('', '', '', '') }
   $free = [int]((Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory / 1KB)
@@ -31,7 +34,7 @@ while ($true) {
   if ($cpu -ge 90) { $busy++ } else { $busy = 0 }
   $why = ''
   if ($temp -ge $MaxGpuTemp) { $why = "the graphics card has $temp degrees" }
-  elseif ($silent -ge 3) { $why = 'the graphics card does not answer' }
+  elseif ($mute -ge 3) { $why = 'a graphics card does not answer' }
   elseif ($busy -ge 6) { $why = 'the processor has been at 90 % for a minute' }
   elseif ($free -lt $MinFreeMb) { $why = "only $free MB of memory are free" }
   else {
