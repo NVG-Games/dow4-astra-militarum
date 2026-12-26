@@ -42,19 +42,21 @@ namespace AstraMilitarum.Guard
                     }
                     Register(vet);
                     u.VeterancyData = vet;
+                    u.VeterancyDataSkirmish = null;   // a skirmish would take that one; no unit has it in 7153
                 }
                 catch (Exception e) { Plugin.Logger.LogError($"{u.Identifier} keeps the campaign's experience table (M4): {e.Message}"); }
             }
         }
 
-        /// <summary>What the battle reads (part of SelfTest).</summary>
+        /// <summary>Part of SelfTest.</summary>
         private static void SelfTestVeterancy(List<string> problems)
         {
             foreach (var (id, points) in LevelPoints)
             {
                 UnitSimulationData u = null;
                 if (!AbstractSimulationData<UnitSimulationData>.TryGetEntry(id, out u) || u == null) continue;   // that unit is out
-                var need = u.VeterancySimulationData?.RequiredExperiencePerLevel;
+                if (u._veterancySimulationDataSkirmish != null) problems.Add($"{id}: a skirmish has another experience table");
+                var need = u._veterancySimulationData?.RequiredExperiencePerLevel;
                 if (need == null || need.Length != 10 || need[0] != points || need[9] != points)
                     problems.Add($"{id}: experience for the first and last level {(need?.Length > 0 ? need[0] : -1)}, {(need?.Length > 0 ? need[need.Length - 1] : -1)}, expected {points}");
             }

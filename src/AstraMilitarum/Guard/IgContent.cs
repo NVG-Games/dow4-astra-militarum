@@ -41,7 +41,7 @@ namespace AstraMilitarum.Guard
         /// test fights (plan m3's duels) on the scale of the Orks (a squad of boys 2, a Deff Dread 15) times 1.2: the Space Marines rate themselves
         /// 1.3 times as high as they fight, the AdMech 1.8 times. The vehicles' ratings are in IgArmour.cs.
         /// </summary>
-        private const int HeroRating = 6, CadianRating = 2, ShockRating = 1, SwsRating = 3, KasrkinRating = 4, CommandRating = 3, SharpshooterRating = 3,
+        internal const int HeroRating = 6, CadianRating = 2, ShockRating = 1, SwsRating = 3, KasrkinRating = 4, CommandRating = 3, SharpshooterRating = 3,
             SentinelRating = 5, DornRating = 20, TankCommanderRating = 21;
 
         internal static bool Injected { get; private set; }
