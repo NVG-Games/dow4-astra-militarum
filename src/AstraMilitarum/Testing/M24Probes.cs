@@ -768,11 +768,11 @@ namespace AstraMilitarum.Testing
             ProductionProbe.LogAndQueueAt(Log, Slot, _barracks);   // log only
             if (IgContent.SwsReady)
             {
-                CheckOption(_barracks, IgContent.SpecialWeapons, 15f, 120f, 15f);
+                CheckOption(_barracks, IgContent.SpecialWeapons, 15f, IgContent.SwsPrice.Req, IgContent.SwsPrice.Pow);
                 var g = OptionGate(_barracks, IgContent.SpecialWeapons);
                 Expect(!g.Has, $"Special Weapons Squad option has no gate (T1): {g.Text}");
             }
-            foreach (var (id, ready, sec, r, p) in new[] { (IgContent.Kasrkin, IgContent.KasrkinReady, 20f, 200f, 20f), (IgContent.CommandSquad, IgContent.CommandSquadReady, 18f, 160f, 15f) })
+            foreach (var (id, ready, sec, r, p) in new[] { (IgContent.Kasrkin, IgContent.KasrkinReady, 20f, IgContent.KasrkinPrice.Req, IgContent.KasrkinPrice.Pow), (IgContent.CommandSquad, IgContent.CommandSquadReady, 18f, 160f, 15f) })
             {
                 if (!ready) continue;
                 CheckOption(_barracks, id, sec, r, p);
@@ -816,7 +816,7 @@ namespace AstraMilitarum.Testing
             if (!Needs(_commissar, "the Lord Commissar (chosen and loaded)")) return;
             string model = IgContent.CommissarCloned ? IgContent.CommissarModel : IgContent.CommanderModel;
             Expect(members.Count == 1 && members[0] == model, $"Lord Commissar #{_heroUnit} model [{string.Join(", ", members)}] (expected {model})");
-            float hp = IgContent.CommissarCloned ? 1600f : 700f;
+            float hp = IgContent.CommissarCloned ? IgContent.CommissarHp : 700f;
             Expect(known && Math.Abs(health - hp) <= 1f && Near(armour, 5f), $"Lord Commissar #{_heroUnit}: max health {health}, armour {armour} (expected {hp}, 5)");
             if (IgContent.CommissarCloned)
                 Expect(weapons.Contains("wpn_spm_bladeguard_hvyboltpistol") && weapons.Contains(IgContent.WpnCommissarSword)
@@ -910,8 +910,9 @@ namespace AstraMilitarum.Testing
         {
             var members = Members(_sws);
             string melta = IgContent.SwsCloned ? IgContent.MdlSwsMelta : IgContent.MeltaModel;
-            Expect(members.Count == 6 && Count(members, IgContent.Trooper) == 2 && Count(members, IgContent.SergeantModel) == 1 && Count(members, melta) == 3,
-                $"Special Weapons Squad #{_sws} members [{string.Join(", ", members)}] (expected 2 lasguns, 1 sergeant, 3 x {melta})");
+            int men = IgContent.SwsTroopers + 4;
+            Expect(members.Count == men && Count(members, IgContent.Trooper) == IgContent.SwsTroopers && Count(members, IgContent.SergeantModel) == 1 && Count(members, melta) == 3,
+                $"Special Weapons Squad #{_sws} members [{string.Join(", ", members)}] (expected {IgContent.SwsTroopers} lasguns, 1 sergeant, 3 x {melta})");
             // one melta weapon model per man: its damage is per shot, so one that the squad shares hits once for all three (runs up to m24b)
             var weapons = Weapons(_sws);
             int meltas = Count(weapons, IgContent.WpnSwsMelta);
@@ -919,7 +920,7 @@ namespace AstraMilitarum.Testing
                 Expect(meltas == 3 && !weapons.Contains("wpn_imp_guardsman_meltagun"), $"Special Weapons Squad #{_sws} weapons [{string.Join(", ", weapons)}]: {meltas} meltaguns (expected 3, one per carrier)");
             else Log.LogInfo($"[M24] Special Weapons Squad #{_sws} weapons [{string.Join(", ", weapons)}] (vanilla models)");
             bool known = Stats(_sws, out float armour, out float health);
-            float hp = SquadHp(6, 45f, 270f);
+            float hp = SquadHp(men, 45f, 45f * men);
             Expect(known && Math.Abs(health - hp) <= 1f && Near(armour, 1f), $"Special Weapons Squad #{_sws}: max health {health}, armour {armour} (expected {hp}, 1)");
             if (IgContent.SwsCloned)
             {
@@ -935,7 +936,7 @@ namespace AstraMilitarum.Testing
         // Three carriers must do three times the damage of one: 240 a volley, 80 when they share the weapon. Measured on the target's
         // health, volley by volley. The three fire in step (no random part in the burst [V data]), so the first one usually tells. A man
         // who is being shoved in that tick loses his shot (SetPuppetAttackTarget 0078E600 leaves him out [V 7153]), so the best of three
-        // volleys counts; a shared weapon never does more than one hit in any of them. The squad's three lasguns add less than 5 a volley.
+        // volleys counts; a shared weapon never does more than one hit in any of them. The squad's seven lasguns add about 10 a volley.
         /// <summary>A volley in ticks, from its first hit on: less than half of the break after it (3 s, 49 ticks).</summary>
         private const int OneVolley = 24, MaxVolleys = 3;
         /// <summary>Seconds from the spawn request: both units on the field, the last volley begun.</summary>
@@ -1035,8 +1036,8 @@ namespace AstraMilitarum.Testing
                        && !weapons.Contains("wpn_imp_guardsman_lasgun") && !weapons.Contains("wpn_imp_guardsman_lasgun_moving"),
                     $"Kasrkin #{_kasrkin} weapons [{string.Join(", ", weapons)}] (hellguns, no lasgun)");
             bool known = Stats(_kasrkin, out float armour, out float health);
-            float hp = IgContent.KasrkinCloned ? SquadHp(10, 70f, 700f) : SquadHp(10, 45f, 450f);
-            float ar = IgContent.KasrkinCloned ? 3f : 4f;
+            float hp = IgContent.KasrkinCloned ? SquadHp(10, IgContent.KasrkinHp, 10f * IgContent.KasrkinHp) : SquadHp(10, 45f, 450f);
+            float ar = IgContent.KasrkinArmour;
             Expect(known && Math.Abs(health - hp) <= 1f && Near(armour, ar), $"Kasrkin #{_kasrkin}: max health {health}, armour {armour} (expected {hp}, {ar})");
             LogSlots(_kasrkin, "Kasrkin");
             var slots = Slots(_kasrkin);
@@ -1145,7 +1146,7 @@ namespace AstraMilitarum.Testing
             (() => IgContent.Cadians, () => 1f, 2f),
             (() => IgContent.ShockTroops, () => 1f, 1f),
             (() => IgContent.SpecialWeapons, () => 1f, 1f),
-            (() => IgContent.Kasrkin, () => IgContent.KasrkinCloned ? 3f : 4f, 1f),
+            (() => IgContent.Kasrkin, () => IgContent.KasrkinArmour, 1f),
             (() => IgContent.CommandSquad, () => 2f, 1f),
         };
 
@@ -1376,7 +1377,7 @@ namespace AstraMilitarum.Testing
             if (IgContent.KasrkinCloned && special == IgContent.KasrkinCarrierId(weapon))
             {
                 bool known = Stats(_kasrkin, out float _, out float health);
-                float hp = SquadHp(10, 70f, 700f);
+                float hp = SquadHp(10, IgContent.KasrkinHp, 10f * IgContent.KasrkinHp);
                 Expect(known && Math.Abs(health - hp) <= 1f, $"Kasrkin #{_kasrkin}: max health {health} after the purchase (expected {hp}: the gunner stays a Kasrkin)");
             }
             ShotAt(Pos(_kasrkin), 0.3f, "Kasrkin with a plasma gun");

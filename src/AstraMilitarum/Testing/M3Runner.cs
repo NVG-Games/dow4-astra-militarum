@@ -43,6 +43,7 @@ namespace AstraMilitarum.Testing
         internal static int ExtraTicks;          // further ticks per frame (Game.Update calls); 0 = none
         internal static int SampleTicks = 160;   // 10 s of game time
         internal static bool LowGraphics = true;
+        internal static int MaxFps;              // with LowGraphics; 0 = no limit. At least 16 x Speed, or the simulation falls behind
         internal static int SessionMatches = 10; // then the game quits; the run script starts it again until the list is done
         internal static bool NoTelemetry;        // owner's decision (default off): the game's match_result event is not sent for these matches
 
@@ -79,6 +80,7 @@ namespace AstraMilitarum.Testing
             internal int Seed, Sum, Sample, Dump = -1, Extra;
             internal float Minutes, Speed;
             internal bool Screen, Replay, Fresh;
+            internal string Duels = "";            // fights from BepInEx/m3/duels/<name>.tsv instead of a match; the slots are human ones
             internal readonly List<int> Shots = new List<int>();   // ticks
             internal readonly List<Player> Players = new List<Player>();
             internal string Factions => string.Join("+", Players.Select(p => Short(p.Faction)).OrderBy(x => x, StringComparer.Ordinal));
@@ -103,6 +105,8 @@ namespace AstraMilitarum.Testing
             internal int FirstDiff = -1, InvalidTick = -1;
             internal bool EndPicture;
             internal readonly StringBuilder Samples = new StringBuilder();
+            internal readonly Dictionary<int, (int Last, int Most)> Men = new Dictionary<int, (int, int)>();   // by unit
+            internal readonly Dictionary<int, int> Back = new Dictionary<int, int>();   // by slot
         }
 
         private enum S { Menu, Starting, Running, Ended, Leaving, Finished }
@@ -158,7 +162,7 @@ namespace AstraMilitarum.Testing
             Log.LogInfo($"[M3] {Todo.Count} matches to play, {done.Count} in results.csv, build id {_buildId}, mode {(Plugin.ModeSetting.Value)}");
         }
 
-        /// <summary>id TAB map TAB seed TAB minutes TAB "1=IG:3 2=ORK:3[:hero[:team]]" TAB "sum=1 speed=5 extra=0 sample=160 dump=-1 end=screen shot=4,10 replay=1 fresh=1"</summary>
+        /// <summary>id TAB map TAB seed TAB minutes TAB "1=IG:3 2=ORK:3[:hero[:team]]" TAB "sum=1 speed=5 extra=0 sample=160 dump=-1 end=screen shot=4,10 replay=1 fresh=1 duels=ork"</summary>
         private static Match Parse(string line)
         {
             var m = new Match { Speed = Speed, Extra = ExtraTicks, Sample = SampleTicks };
@@ -197,11 +201,13 @@ namespace AstraMilitarum.Testing
                             case "end": m.Screen = kv[1] == "screen"; break;
                             case "shot": foreach (var x in kv[1].Split(',')) m.Shots.Add(int.Parse(x) * TicksPerMinute); break;   // game minutes; only when slot 1 plays the Guard
                             case "replay": m.Replay = kv[1] == "1"; break;
+                            case "duels": m.Duels = kv[1]; break;
                             case "fresh": m.Fresh = kv[1] == "1"; break;   // over the main menu, never straight from the last battle
                             default: m.Error = "unknown option " + kv[0]; break;
                         }
                     }
                 if (m.Seed < 0) m.Error = "a seed below 0 means the clock (ServiceGame.StartLocal)";
+                if (m.Replay && m.Duels != "") m.Error = "a replay has no duels: their squads come from this code, not from the players' orders";
                 if (m.Replay && m.Sum == 0) m.Sum = 1;   // SaveReplay writes the checksums only then
                 if (m.HasGuard && Plugin.ModeSetting.Value != Mode.AstraMilitarum) m.Error = "a Guard slot needs Mode = AstraMilitarum";
             }
@@ -295,12 +301,13 @@ namespace AstraMilitarum.Testing
                     _run.LoadedAt = _run.LastTickAt = now;
                     _state = S.Running;
                     SetSpeed(_run.M.Speed);
+                    if (LowGraphics && MaxFps > 0 && !_run.M.Screen && _run.M.Shots.Count == 0) SmallWindow.FramesPerPicture = MaxFps;   // about one a second
                     Log.LogInfo($"[M3] {_run.M.Id}: running after {now - _run.AskedAt:F0} s, seed {_run.ActualSeed}");
                     return;
                 case S.Running:
                     if (_run.End == null && now - _run.LastTickAt > 60f) _run.End = Battle.Instance == null ? "gone" : "stuck";
-                    if (_run.End != null) { _run.EndedAt = now; _state = S.Ended; return; }
-                    if (now >= _speedAt) { _speedAt = now + 2f; SetSpeed(_run.M.Speed); }   // a pause or a new battle resets it
+                    if (_run.End != null) { _run.EndedAt = now; _state = S.Ended; SmallWindow.FramesPerPicture = 1; return; }
+                    if (now >= _speedAt) { _speedAt = now + 2f; SetSpeed(_run.M.Speed); LowerGraphics(); }   // a pause or a new battle resets the speed
                     return;
                 case S.Ended:
                     if (_run.EndedAt < 0) _run.EndedAt = now;
@@ -410,7 +417,7 @@ namespace AstraMilitarum.Testing
             SetSpeed(1f);              // also puts the last entry of the speed table back to 5
             RestoreGraphics();
             _state = S.Finished;
-            if (TestDriver.QuitAfterShots) Application.Quit();
+            if (TestDriver.QuitAfterShots) SmallWindow.Quit(); else SmallWindow.Restore();
         }
 
         // ---- speed, graphics, checksums ----------------------------------------------------------------------
@@ -430,30 +437,31 @@ namespace AstraMilitarum.Testing
                 for (int i = 0; i < table.Length; i++) if (Math.Abs(table[i] - speed) < Math.Abs(table[best] - speed)) best = i;
             }
             if (tsm.CurrentTimeIndex != best || Math.Abs(Time.timeScale - table[best]) > 0.001f) tsm.SetTimeIndex(best);
-            if (LowGraphics) { QualitySettings.vSyncCount = 0; Application.targetFrameRate = -1; }
+            if (!LowGraphics) return;
+            QualitySettings.vSyncCount = 0;
+            int fps = MaxFps > 0 ? Math.Max(MaxFps, (int)Math.Ceiling(17f * table[best])) : 0;
+            SmallWindow.Want(960, 540, fps);
+            Application.targetFrameRate = fps > 0 ? fps : -1;
+            AudioListener.volume = 0f;   // hours of battle noise; the game sets its own volume at the next start
         }
 
-        /// <summary>For this session only: the game applies its own settings again at the next start.</summary>
+        /// <summary>For this session only: the game applies its own settings again at the next start. After a slow start it does that once more in the
+        /// match, so this comes back every two seconds. The window: SmallWindow.</summary>
         private static void LowerGraphics()
         {
-            if (!LowGraphics || _lowSet) return;
-            _lowSet = true;
-            _width = Screen.width; _height = Screen.height; _full = Screen.fullScreenMode; _quality = QualitySettings.GetQualityLevel();
-            Screen.SetResolution(960, 540, FullScreenMode.Windowed);
-            QualitySettings.SetQualityLevel(0, false);
+            if (!LowGraphics) return;
+            if (!_lowSet) { _lowSet = true; _quality = QualitySettings.GetQualityLevel(); }
+            if (QualitySettings.GetQualityLevel() != 0) QualitySettings.SetQualityLevel(0, false);
         }
 
-        /// <summary>Unity keeps the last window size for the next start, so the user's own size goes back before the game quits.</summary>
         private static void RestoreGraphics()
         {
             if (!_lowSet) return;
             _lowSet = false;
             QualitySettings.SetQualityLevel(_quality, false);
-            Screen.SetResolution(_width, _height, _full);
         }
 
-        private static int _width, _height, _quality;
-        private static FullScreenMode _full;
+        private static int _quality;
 
         /// <summary>0 = off as shipped; 1 = the systems the game checks in multiplayer (spatial, entity, outcome, resource); 2 = every
         /// system. Only between battles.</summary>
@@ -502,6 +510,7 @@ namespace AstraMilitarum.Testing
                 File.WriteAllText(Path.Combine(_dir, $"{r.M.Id}.t{tick}.state.txt"), Svc.Get<KingArt.GameLib.Game>().GameStateToString());
             if (r.M.Sample > 0 && tick > 0 && tick % r.M.Sample == 0) Sample(view, tick);   // tick 0 is before the grant and, on some maps, the first builder
             if (r.Reference == null && r.M.Shots.Contains(tick)) AimPicture(tick);
+            if (r.M.Duels != "" && Duels.Step(r.M.Id, _dir, r.M.Duels, r.M.Players.ConvertAll(p => (p.Slot, p.Faction)), tick) is { } over) { r.End = over; return; }
             var os = Battle.OutcomeSystem;
             if (os != null && os.CurrentState == OutcomeSystemState.GameFinished)
             {
@@ -511,7 +520,7 @@ namespace AstraMilitarum.Testing
                 if (r.M.Sample > 0 && tick % r.M.Sample != 0) Sample(view, tick);
                 r.End = "won";
             }
-            else if (r.Reference == null && tick >= (int)(r.M.Minutes * TicksPerMinute)) r.End = "limit";
+            else if (r.Reference == null && tick >= (int)(r.M.Minutes * TicksPerMinute)) r.End = r.M.Duels == "" ? "limit" : "duels";   // the rest of the duels in the next session
         }
 
         private static IntPtr _lastBattle;
@@ -526,10 +535,17 @@ namespace AstraMilitarum.Testing
 
         private const string SampleHeader = "id,tick,slot,faction,difficulty,req,pow,cp,pop,inc_req,inc_pow,phase,situation,units_ai,army_ai,want_units,want_army,"
             + "builders,prod_buildings,nodes_req,nodes_pow,nodes_upgraded,produced,lost,killed,bld_made,bld_lost,bld_destroyed,earned_req,earned_pow,spent_req,spent_pow,"
-            + "research,damage,hqs,next_buy,units,structures\n";
+            + "research,damage,hqs,next_buy,units,structures,men,men_back,squads_low\n";
 
         private static void Sample(BattleView view, int tick)
         {
+            if (tick <= _run.M.Sample)
+                try
+                {
+                    int rows = UnitTable.Write(Path.Combine(_dir, "static.csv"));
+                    if (rows >= 0) Log.LogInfo($"[M3] {rows} units written to static.csv");
+                }
+                catch (Exception e) { Log.LogWarning("[M3] the unit table could not be written: " + e.Message); }
             var bps = Battle.BattleParticipantSystem;
             var rs = Battle.ResourceSystem;
             var st = view.SystemActorsReady ? view.StatisticSystemActor : null;
@@ -559,7 +575,8 @@ namespace AstraMilitarum.Testing
                     string line = $"[M3] {_run.M.Id}: slot {p.Slot} human Guard setup {_run.Setup[p.Slot]}: computer player {planner}, T3 research {granted}";
                     if (_run.Setup[p.Slot] == "ok") Log.LogInfo(line); else Log.LogError("[M3] FAILED: " + line);
                 }
-                var units = CountUnits(sid);
+                var units = CountUnits(sid, out int men, out int low);
+                if (tick % (2 * TicksPerMinute) < _run.M.Sample) LogReinforcement(p, sid, tick);
                 var structures = CountStructures(sid, out int hqs);
                 var c = new List<string>
                 {
@@ -585,6 +602,9 @@ namespace AstraMilitarum.Testing
                 c.Add((ai?.ScheduledPurchase?.BestOptionDescription ?? "").Replace(',', ';').Replace('\n', ' '));
                 c.Add(Join(units));
                 c.Add(Join(structures));
+                c.Add(men.ToString());
+                c.Add((_run.Back.TryGetValue(p.Slot, out int back) ? back : 0).ToString());
+                c.Add(low.ToString());
                 _run.Samples.Append(string.Join(",", c)).Append('\n');
 
                 if (bb != null) _run.MaxPhase[p.Slot] = Math.Max(_run.MaxPhase.TryGetValue(p.Slot, out int was) ? was : 0, bb.GamePhaseIndex);
@@ -685,16 +705,69 @@ namespace AstraMilitarum.Testing
             if (!_run.First.ContainsKey(key)) _run.First[key] = tick;
         }
 
-        private static SortedDictionary<string, int> CountUnits(BattleSlotId slot)
+        /// <summary>One line per slot every two minutes: the squads that have lost men, and what the game says about refilling them.</summary>
+        private static void LogReinforcement(Player p, BattleSlotId slot, int tick)
         {
+            try
+            {
+                KingArt.Utils.Collections.Readonly.ReadonlyList<UnitId> ids = null;
+                if (!Battle.UnitSystem.TryGetUnitsForBattleSlot(slot, out ids) || ids == null) return;
+                int full = 0;
+                var parts = new List<string>();
+                for (int i = 0; i < ids.Count; i++)
+                {
+                    var u = Battle.UnitSystem.GetUnit(ids[i]);
+                    if (u?.Identifier == null || !_run.Men.TryGetValue((int)ids[i], out var men)) continue;
+                    if (men.Last >= men.Most) { full++; continue; }
+                    string text = "no such ability";
+                    var found = new Il2CppSystem.Collections.Generic.List<KingArt.BattleLib.Systems.AbilityId>();
+                    if (Battle.AbilitySystem.HasAbility(KingArt.BattleLib.Abilities.AbilityType.Aid, u.EntityId, found))
+                        for (int k = 0; k < found.Count; k++)
+                        {
+                            KingArt.BattleLib.Abilities.AbstractAbilityState s = null;
+                            if (!Battle.AbilitySystem.TryGetAbility(KingArt.BattleLib.Abilities.AbilityType.Aid, found[k], out s) || s == null || !s.Identifier.Contains("reinforcement")) continue;
+                            var a = s.TryCast<KingArt.BattleLib.Abilities.AidAbilityState>();
+                            text = $"{s.Identifier} {s.State}, enabled {s.Enabled}, valid {s.ExecutionConditionsValid}, auto {Battle.AbilitySystem.IsAbilityAutoExecuting(KingArt.BattleLib.Abilities.AbilityType.Aid, found[k])}, "
+                                 + $"allowed {Battle.AbilitySystem.IsAbilityAbleToAutoExecuteForBattleSlot(slot, s.Identifier)}, cost {Price(a?.AidCost)} of {Price(a?.BuildCost)}, stacks {a?.ReinforceStacks?.Count}";
+                        }
+                    parts.Add($"{u.Identifier.Replace("unit_", "")} {men.Last}/{men.Most}: {text}");
+                }
+                Log.LogInfo($"[M3] {_run.M.Id} t={tick / (float)TicksPerMinute:F1}: slot {p.Slot} {Short(p.Faction)}: {full} units are full; short of men: [{string.Join("; ", parts)}]");
+            }
+            catch (Exception e) { Log.LogWarning("[M3] reinforcement not readable: " + e.Message); }
+        }
+
+        private static string Price(Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<ResourceCost> c)
+        {
+            if (c == null) return "-";
+            var parts = new List<string>();
+            for (int i = 0; i < c.Length; i++) parts.Add($"{c[i].Amount:F0}{(c[i].TypeOfResource == ResourceType.Requisition ? "R" : "P")}");
+            return parts.Count == 0 ? "nothing" : string.Join("+", parts);
+        }
+
+        /// <param name="men">Members of all units. Run.Back adds up by how much a unit has grown between two samples: men that were reinforced
+        /// (and a hero who joined).</param>
+        /// <param name="low">Squads with at most half of the members they have had.</param>
+        private static SortedDictionary<string, int> CountUnits(BattleSlotId slot, out int men, out int low)
+        {
+            men = low = 0;
             var r = new SortedDictionary<string, int>(StringComparer.Ordinal);
             var us = Battle.UnitSystem;
             KingArt.Utils.Collections.Readonly.ReadonlyList<UnitId> ids = null;
             if (!us.TryGetUnitsForBattleSlot(slot, out ids) || ids == null) return r;
             for (int i = 0; i < ids.Count; i++)
             {
-                string id = us.GetUnit(ids[i])?.Identifier;
-                if (id != null) r[id] = r.TryGetValue(id, out int n) ? n + 1 : 1;
+                var u = us.GetUnit(ids[i]);
+                string id = u?.Identifier;
+                if (id == null) continue;
+                r[id] = r.TryGetValue(id, out int n) ? n + 1 : 1;
+                int now = u.MemberCount, key = (int)ids[i];
+                men += now;
+                bool known = _run.Men.TryGetValue(key, out var was);
+                if (known && now > was.Last) _run.Back[(int)slot] = (_run.Back.TryGetValue((int)slot, out int b) ? b : 0) + now - was.Last;
+                int most = known ? Math.Max(was.Most, now) : now;
+                _run.Men[key] = (now, most);
+                if (most > 1 && 2 * now <= most) low++;
             }
             return r;
         }
@@ -774,13 +847,14 @@ namespace AstraMilitarum.Testing
                     foreach (var id in seen.OrderBy(x => x, StringComparer.Ordinal))
                     {
                         int first = r.First.TryGetValue(p.Slot + "|" + id, out int f) ? f : -1;
-                        sb.Append($"{Id(r)},{p.Slot},{Short(p.Faction)},{id},{N(st.GetStatistic(StatisticType.EntityProduced, (BattleSlotId)p.Slot, id))},{N(st.GetStatistic(StatisticType.EntityLost, (BattleSlotId)p.Slot, id))},{first}\n");
+                        sb.Append($"{Id(r)},{p.Slot},{Short(p.Faction)},{id},{N(st.GetStatistic(StatisticType.EntityProduced, (BattleSlotId)p.Slot, id))},{N(st.GetStatistic(StatisticType.EntityLost, (BattleSlotId)p.Slot, id))},{first}\n");   // kills and damage are not kept by id
                     }
                     Append("units.csv", "id,slot,faction,identifier,produced,lost,first_tick\n", sb.ToString());
                 }
                 long mem = System.Diagnostics.Process.GetCurrentProcess().PrivateMemorySize64 >> 20;
                 uint sum = r.Sums.Count > 0 ? r.Sums[r.Sums.Count - 1] : 0;
-                Append("results.csv", ResultHeader, string.Join(",", Id(r), _buildId, Plugin.ModeSetting.Value, r.M.Map, r.ActualSeed, string.Join(" ", r.M.Players), r.End, r.Winners, r.Losers,
+                // a list of duels has its result when each of them has a line in duels.csv; after any other end the next session fights the rest
+                if (r.M.Duels == "" || r.End == "limit") Append("results.csv", ResultHeader, string.Join(",", Id(r), _buildId, Plugin.ModeSetting.Value, r.M.Map, r.ActualSeed, string.Join(" ", r.M.Players), r.End, r.Winners, r.Losers,
                     r.Kind, r.Tick, N(r.Tick / (float)TicksPerMinute), N(r.LoadedAt < 0 ? -1 : r.LoadedAt - r.AskedAt), N(run), N(r.Tick / Math.Max(run, 0.001f)), N(r.Frames / Math.Max(run, 0.001f)),
                     mem, sum.ToString("x8"), r.FirstDiff, r.InvalidTick, r.Crash.Replace(',', ';'), string.Join("; ", per)) + "\n");
                 if (r.Sums.Count > 0)

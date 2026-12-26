@@ -535,8 +535,8 @@ namespace AstraMilitarum.Testing
                     After(1.5f, () => { if (Full && IgContent.SharpshootersReady) ExpectPaid("Sharpshooters queued", 150f, 10f); }),
                     After(0.5f, () => { if (Full) QueueSquad(IgContent.CommandSquad, IgContent.CommandSquadReady, 160f, 15f); }),
                     After(1.5f, () => { if (Full && IgContent.CommandSquadReady) ExpectPaid("Command Squad queued", 160f, 15f); }),
-                    After(0.5f, () => { if (Full) QueueSquad(IgContent.Kasrkin, IgContent.KasrkinReady, 200f, 20f); }),
-                    After(1.5f, () => { if (Full && IgContent.KasrkinReady) ExpectPaid("Kasrkin queued", 200f, 20f); }),
+                    After(0.5f, () => { if (Full) QueueSquad(IgContent.Kasrkin, IgContent.KasrkinReady, IgContent.KasrkinPrice.Req, IgContent.KasrkinPrice.Pow); }),
+                    After(1.5f, () => { if (Full && IgContent.KasrkinReady) ExpectPaid("Kasrkin queued", IgContent.KasrkinPrice.Req, IgContent.KasrkinPrice.Pow); }),
                     After(0.5f, () =>
                     {
                         if (!Full) return;
@@ -642,7 +642,7 @@ namespace AstraMilitarum.Testing
                     After(2f, () =>
                     {
                         int queued = Battle.ProductionSystem.GetUnitInProductionCountForBattleSlotWithIdentifier((BattleSlotId)Slot, IgContent.TankCommander);
-                        Expect(queued == 0 && Base.BaseReq >= 750f && Base.BasePow >= 150f,
+                        Expect(queued == 0 && Base.BaseReq >= IgContent.TankCommanderPrice.Req && Base.BasePow >= IgContent.TankCommanderPrice.Pow,
                             $"a second Tank Commander refused: {queued} in production (expected 0), {Base.BaseReq:F0} requisition and {Base.BasePow:F0} power at the request");
                         ExpectPaid("refused second Tank Commander", 0f, 0f);
                     })),
@@ -2308,11 +2308,11 @@ namespace AstraMilitarum.Testing
             return max > 0f ? hp / max : -1f;
         }
 
-        // fix1 (m26 run 1, R19/R20): the swap itself is read, not the 15-20 s upgrade window around it. Both forms are 4000 HP
+        // fix1 (m26 run 1, R19/R20): the swap itself is read, not the 15-20 s upgrade window around it. Both forms have DornHp
         // (CheckCastigatorSim); UnitSystem.ReplaceVehicle 032A06C0 adds the new member with its own full health (CombatSystem.AddMember
         // 03247690, health = the new IUnitMember.MaxHealth) and never touches the unit's Health stat, which GetCurrentHealth 03243590
         // sums [V static]; so the swap should keep max health and damage. Run 1 measured 22 s of fighting and repair instead.
-        private const string OppressorVehicle = "imp_rogaldorntank_oppressor";
+        private const string OppressorVehicle = IgContent.DornHull;
         /// <summary>Quiet = no slot-2 unit within SwapQuietRadius m of the Dorn (waited for at most SwapQuietWait s); the swap must
         /// happen within SwapWait s of the purchase (20 s upgrade); the damage may differ by SwapTol of the max across the two reads
         /// (about 0.4 s apart: an Enginseer repair, abi_adm_datasmith_repair AidAmount 30 per AidPeriod 0.5 s scaled by a time curve
@@ -2883,7 +2883,7 @@ namespace AstraMilitarum.Testing
         // The hit: impact 10 x 20 vs Vehicle = 200, AP 7 against the gunwagon's armour 7. The blast (2 x 20) does not add to it: a unit hit
         // directly gets no splash (ApplyAreaEffectDirectHitDamage 0324C780 +0x206 [V]; the recipe's (10 + 2) x 20 was wrong). The throw is
         // never a "miss" (SpawnProjectileBySize passes isMiss false) and its precision roll moves the impact by 4 m at most, inside the 5 m blast.
-        // Ten hellguns (180 a minute each, 0.76 a shot with AP 4 vs 7) make about 23 a second: a full volley moves the rate by 8.
+        // Ten hellguns (270 a minute each, 0.84 a shot with AP 5 vs 7) make about 38 a second: a full volley moves the rate by 14.
         private const float KrakHit = 200f, KrakJump = 120f;   // a sample is 3-4 ticks: the hit shows as 165-200; 7 ticks old it is still 127
         /// <summary>One entry per poll (0.2 s): the gunwagon's health loss, the change of the Kasrkin's own damage rate, the seconds covered.</summary>
         private static readonly List<(float Drop, float Jump, float Gap)> _krakPre = new List<(float, float, float)>(), _krakPost = new List<(float, float, float)>();

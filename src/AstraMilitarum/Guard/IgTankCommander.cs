@@ -12,7 +12,7 @@ namespace AstraMilitarum.Guard
 {
     /// <summary>
     /// Milestone M2.6 part C (build 7087, research notes m26, final recipe section 6): the Tank Commander, a Rogal Dorn led by a
-    /// veteran tank ace (4500 HP) with the order Armoured Fist (+2 armour for vehicles nearby, BuildOrder), built at the Armoured
+    /// veteran tank ace (TankCommanderHp) with the order Armoured Fist (+2 armour for vehicles nearby, BuildOrder), built at the Armoured
     /// Command after Armoured Regiment Mobilisation. H2 (TankCommanderHero, the default): a second registered hero of the Guard
     /// slot (Skirmish.SecondHero), hidden while he lives or lies downed, revivable. H3: a limit-1 elite tank; also the automatic
     /// fallback when the hero form fails to prepare. HeroData in both forms (its readers act only for a registered hero [V xref]),
@@ -27,7 +27,7 @@ namespace AstraMilitarum.Guard
         internal const float TankOrderArmour = 2f, TankOrderRadius = 40f, TankOrderDuration = 20f, TankOrderCooldown = 45f;
         /// <summary>The game's highest armour value (Game.xml MaxArmor), for the tooltip: the tanks (armour 9) gain 1 of the 2.</summary>
         internal const float ArmourCap = 10f;
-        internal const int TankCommanderHp = 4500;
+        internal const int TankCommanderHp = 7500;
         /// <summary>Config switch ([General] TankCommanderHero, read before the injection): true = H2 (a second hero), false = H3.
         /// Switching it invalidates saves that hold a Tank Commander.</summary>
         internal static bool TankCommanderHero = true;
@@ -66,7 +66,7 @@ namespace AstraMilitarum.Guard
             var c = new TankContent { Hero = hero };
             c.Vehicle = VehicleClone(DornVehicle, TankCommanderVehicle, TankCommanderHp);   // same mounts; the cannon shot kept
             // upkeep, RFS, no spawnlord tags, the Dorn's texts (M2.2's helper); armour 9 and population 15 inherited
-            c.Unit = VehicleUnit(DornSource, TankCommander, c.Vehicle, 60f, 25, TypeRef<Tag.Set_HeavyVehicles>());
+            c.Unit = VehicleUnit(DornSource, TankCommander, c.Vehicle, 60f, TankCommanderRating, TypeRef<Tag.Set_HeavyVehicles>());
             CheckOwnUnitLists(c.Unit, DornSource);                            // before the M2.6 writes
             // D16: the unit and vehicle sims the hero flags go into (VehicleClone/VehicleUnit wrote them already; the print of
             // PrepareTankCommanderPart covers those writes)
@@ -119,7 +119,7 @@ namespace AstraMilitarum.Guard
                 foreach (var vo in vheroOpts)
                     CheckOwn("bdg_spm_hq_s1 hero option", (opt, vo, "option"), (opt.Conditions, vo.Conditions, "condition wrapper"), (opt.Conditions?._list, vo.Conditions?._list, "condition list"),
                         (HeroCondition(opt), HeroCondition(vo), "IsHeroUnspawned"), (opt.SimulationData, vo.SimulationData, "option simulation data"));
-                MakeHeroOption(opt, u, 50f, 750f, 150f);                      // [P] ROSTER 1.5
+                MakeHeroOption(opt, u, 50f, TankCommanderPrice.Req, TankCommanderPrice.Pow);
                 var gate = ResearchGate(t.ResArmoured, onlyWhenFailing: true);
                 gate.Id = StableId(TankCommander + "/t3");
                 Conds(opt.Conditions, TankCommander + " option").Add(gate);   // HideIfConditionsFail stays: hidden while alive or downed, or before T3
@@ -127,7 +127,7 @@ namespace AstraMilitarum.Guard
             }
             else
             {
-                var opt = VehicleOption(DornSource, u, 50f, 750f, 150f);
+                var opt = VehicleOption(DornSource, u, 50f, TankCommanderPrice.Req, TankCommanderPrice.Pow);
                 var gate = ResearchGate(t.ResArmoured, onlyWhenFailing: true);
                 gate.Id = StableId(TankCommander + "/t3");
                 Conds(opt.Conditions, TankCommander + " option").Add(gate);
@@ -144,7 +144,7 @@ namespace AstraMilitarum.Guard
         {
             var u = c.Unit;
             Check(c.Vehicle.SimulationData._maxHealth == TankCommanderHp && c.Vehicle.Pointer != Get<VehicleData>(DornVehicle).Pointer
-                  && u.Vehicles[0].Vehicle?.Pointer == c.Vehicle.Pointer, TankCommander + ": not on its own 4500 HP vehicle");
+                  && u.Vehicles[0].Vehicle?.Pointer == c.Vehicle.Pointer, TankCommander + $": not on its own vehicle with {TankCommanderHp} health");
             var slots = HeroSlots(u);
             Check(slots.Count == 2 && slots[0]?.PreInstalledUpgradeData?._identifier == CannonShotUpgrade && slots[1]?.PreInstalledUpgradeData?.Pointer == c.Order.Upgrade.Pointer,
                 TankCommander + ": slots are not [cannon shot, Armoured Fist]");
@@ -156,7 +156,7 @@ namespace AstraMilitarum.Guard
                 TankCommander + ": spawnlord tags, population 15 or armour 9");
             var o = c.Option;
             var os = o.SimulationData;
-            Check(o.Unit?.Pointer == u.Pointer && os._buildTime == 50f && CostOf(os._buildCost, ResourceType.Requisition) == 750f && CostOf(os._buildCost, ResourceType.Power) == 150f,
+            Check(o.Unit?.Pointer == u.Pointer && os._buildTime == 50f && CostOf(os._buildCost, ResourceType.Requisition) == TankCommanderPrice.Req && CostOf(os._buildCost, ResourceType.Power) == TankCommanderPrice.Pow,
                 TankCommander + " option: unit, time or cost");
             if (c.Hero)
             {
@@ -236,7 +236,7 @@ namespace AstraMilitarum.Guard
             UnitSimulationData u = null;
             Check(AbstractSimulationData<UnitSimulationData>.TryGetEntry(TankCommander, out u) && u != null, TankCommander + " has no simulation data");
             string vehicle = u.Vehicles != null && u.Vehicles.Length > 0 ? u.Vehicles[0]?.VehicleDataIdentifier : null;
-            Check(u.Faction == F.ImperialGuard && vehicle == TankCommanderVehicle && u._armor == 9 && u.RatingForSkirmish == 25 && u._requisitionUpkeep == 60f && u.IsHeroUnit == c.Hero,
+            Check(u.Faction == F.ImperialGuard && vehicle == TankCommanderVehicle && u._armor == 9 && u.RatingForSkirmish == TankCommanderRating && u._requisitionUpkeep == 60f && u.IsHeroUnit == c.Hero,
                 $"{TankCommander}: faction {u.Faction}, vehicle {vehicle}, armour {u._armor}, rating {u.RatingForSkirmish}, upkeep {u._requisitionUpkeep}, hero {u.IsHeroUnit}");
             CheckOrderSim(c.Order);
             string layout = SimSlots(c.Unit);

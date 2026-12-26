@@ -1,0 +1,5 @@
+# the Guard in the second slot, on the other of the two maps
+SORK0	N	4000	40	1=ORK:3 2=IG:3	
+SADM0	H	4010	40	1=ADM:3 2=IG:3	
+SNEC0	N	4020	40	1=NEC:3 2=IG:3	
+SSPM0	H	4030	40	1=SPM:3 2=IG:3	
