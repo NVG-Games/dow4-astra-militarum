@@ -15,14 +15,16 @@ namespace AstraMilitarum.Testing
         private static bool _asked;
         /// <summary>The player's window, once this code has put its own in the place of it.</summary>
         private static (int Width, int Height, FullScreenMode Mode)? _own;
+        /// <summary>The size of the last test window: of this run, or of one that was killed.</summary>
+        private static (int Width, int Height) _test;
         private static float _next, _quitAt = -1f;
 
         /// <summary>Frames of the game per picture on the screen. A match that nobody watches needs one picture a second: the simulation, the interface and
         /// the computer players go on in every frame, the graphics card rests. The setter is not in this build, the engine reads the field.</summary>
         internal static int FramesPerPicture = 1;
 
-        /// <summary>The player's window on disk, for as long as ours is on the screen: a run that was killed leaves its small window behind, and the next
-        /// run still knows what to put back.</summary>
+        /// <summary>The player's window and the size of ours on disk, for as long as ours is on the screen: a run that was killed leaves its small window
+        /// behind, and the next run, whatever size it wants, still knows what to put back.</summary>
         private static string Kept => Path.Combine(Paths.CachePath, "nvg.dow4.astramilitarum.window");
 
         /// <summary>Width 0 leaves the window alone; 0 frames a second: no limit of ours. The simulation needs 16 frames a second at normal speed.</summary>
@@ -41,13 +43,18 @@ namespace AstraMilitarum.Testing
             }
             if (now < _next) return;
             _next = now + 1f;
-            if (_width > 0 && !_asked) { _asked = true; _own = Read(); }
-            if (_width > 0 && _turns < 20 && (Screen.width != _width || Screen.height != _height || Screen.fullScreenMode != FullScreenMode.Windowed))   // 20: a screen too small for it
+            if (_width > 0 && !_asked) { _asked = true; Read(); }
+            int w = Screen.width, h = Screen.height;
+            var mode = Screen.fullScreenMode;
+            if (_width > 0 && _turns < 20 && (w != _width || h != _height || mode != FullScreenMode.Windowed))   // 20: a screen too small for it
             {
                 _turns++;
-                if (_own == null || Screen.fullScreenMode != FullScreenMode.Windowed || Screen.width > _width || Screen.height > _height)   // not our own, cut to a small screen
-                    Remember((Screen.width, Screen.height, Screen.fullScreenMode));
-                Plugin.Logger.LogInfo($"Test window: from {Screen.width} x {Screen.height} ({Screen.fullScreenMode}) to {_width} x {_height}");
+                bool windowed = mode == FullScreenMode.Windowed;
+                bool cut = windowed && _turns > 1 && w <= _width && h <= _height;                  // our own, on a screen too small for it
+                if (_own == null || !cut && !(windowed && (w, h) == _test)) _own = (w, h, mode);   // not that of a killed run either: the player's
+                _test = cut ? (w, h) : (_width, _height);
+                Write();
+                Plugin.Logger.LogInfo($"Test window: from {w} x {h} ({mode}) to {_width} x {_height}");
                 Screen.SetResolution(_width, _height, FullScreenMode.Windowed);
             }
             if (OnDemandRendering.m_RenderFrameInterval != FramesPerPicture) OnDemandRendering.m_RenderFrameInterval = FramesPerPicture;
@@ -65,26 +72,27 @@ namespace AstraMilitarum.Testing
             _width = 0;
             if (!(_own is { } own)) return;
             Screen.SetResolution(own.Width, own.Height, own.Mode);
-            Remember(null);
+            _own = null;
+            Write();
         }
 
-        private static (int Width, int Height, FullScreenMode Mode)? Read()
+        private static void Read()
         {
             try
             {
-                if (!File.Exists(Kept)) return null;
+                if (!File.Exists(Kept)) return;
                 var v = Array.ConvertAll(File.ReadAllText(Kept).Trim().Split(' '), int.Parse);
-                return (v[0], v[1], (FullScreenMode)v[2]);
+                _test = (v[3], v[4]);
+                _own = (v[0], v[1], (FullScreenMode)v[2]);
             }
-            catch (Exception e) { Plugin.Logger.LogWarning("Test window: the player's window is not known: " + e.Message); return null; }
+            catch (Exception e) { Plugin.Logger.LogWarning("Test window: the player's window is not known: " + e.Message); }
         }
 
-        private static void Remember((int Width, int Height, FullScreenMode Mode)? own)
+        private static void Write()
         {
-            _own = own;
             try
             {
-                if (own is { } o) { Directory.CreateDirectory(Paths.CachePath); File.WriteAllText(Kept, $"{o.Width} {o.Height} {(int)o.Mode}"); }
+                if (_own is { } o) { Directory.CreateDirectory(Paths.CachePath); File.WriteAllText(Kept, $"{o.Width} {o.Height} {(int)o.Mode} {_test.Width} {_test.Height}"); }
                 else File.Delete(Kept);
             }
             catch (Exception e) { Plugin.Logger.LogWarning("Test window: the player's window is not on disk: " + e.Message); }
