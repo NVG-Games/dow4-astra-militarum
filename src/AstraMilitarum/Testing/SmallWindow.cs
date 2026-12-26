@@ -38,11 +38,13 @@ namespace AstraMilitarum.Testing
             {
                 if (now < _quitAt) return;
                 _quitAt = float.MaxValue;
+                Forget();
                 Application.Quit();
                 return;
             }
             if (now < _next) return;
             _next = now + 1f;
+            if (_width <= 0) Forget();
             if (_width > 0 && !_asked) { _asked = true; Read(); }
             int w = Screen.width, h = Screen.height;
             var mode = Screen.fullScreenMode;
@@ -70,8 +72,13 @@ namespace AstraMilitarum.Testing
             OnDemandRendering.m_RenderFrameInterval = 1;
             if (_width <= 0) return;
             _width = 0;
-            if (!(_own is { } own)) return;
-            Screen.SetResolution(own.Width, own.Height, own.Mode);
+            if (_own is { } own) Screen.SetResolution(own.Width, own.Height, own.Mode);
+        }
+
+        /// <summary>The file goes once the player's window is on the screen again: a run that is killed before that leaves the next one what it needs.</summary>
+        private static void Forget()
+        {
+            if (!(_own is { } own) || Screen.width != own.Width || Screen.height != own.Height || Screen.fullScreenMode != own.Mode) return;
             _own = null;
             Write();
         }

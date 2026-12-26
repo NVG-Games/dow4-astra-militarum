@@ -200,9 +200,10 @@ namespace AstraMilitarum.Testing
                 if (armed.Length > 1) s.Arms[id] = Array.ConvertAll(armed[1].Split(','), w => w.StartsWith("upg_") ? w : Guard.IgContent.WeaponUpgrade(w));
                 int n = kv.Length > 1 ? int.Parse(kv[1], CultureInfo.InvariantCulture) : 1;
                 s.Want.Add((id, n));
-                if (named.Length > 1) s.Worth += n * float.Parse(named[1], CultureInfo.InvariantCulture);
-                else if (_prices.TryGetValue(id, out var p)) s.Worth += n * (p.Req + 3f * p.Pow);
-                else return id + " has no price; write it as name@price";
+                float price = named.Length > 1 ? float.Parse(named[1], CultureInfo.InvariantCulture) : _prices.TryGetValue(id, out var p) ? p.Req + 3f * p.Pow : 0f;
+                if (!(price > 0f)) return id + " has no price; write it as name@price, above zero";   // the result is strength for the money
+                if (n < 1) return id + " needs at least one squad";
+                s.Worth += n * price;
             }
             string faction = s.Want[0].Unit.Split('_')[1];
             var wanted = faction == "imp" ? Faction.ImperialGuard : faction == "ork" ? Faction.Ork : faction == "spm" ? Faction.SpaceMarine : faction == "adm" ? Faction.AdeptusMechanicus : Faction.Necron;

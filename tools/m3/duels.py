@@ -20,6 +20,9 @@ for p in sys.argv[1:]:
         if os.path.isfile(f):
             rows += list(csv.DictReader(open(f, encoding="utf-8")))
             break
+for r in [r for r in rows if not min(float(r["worth_a"]), float(r["worth_b"])) > 0]:
+    rows.remove(r)
+    print(f"left out, a side without a price: {r['duel']}")
 by = collections.defaultdict(list)
 for r in rows:
     by[r["duel"].partition(".")[2] or r["b"].split("*")[0]].append(r)   # "kasr.dread": Kasrkin against Deff Dreads
