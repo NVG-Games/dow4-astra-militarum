@@ -301,11 +301,12 @@ namespace AstraMilitarum.Testing
                     _run.LoadedAt = _run.LastTickAt = now;
                     _state = S.Running;
                     SetSpeed(_run.M.Speed);
+                    if (LowGraphics && MaxFps > 0 && !_run.M.Screen && _run.M.Shots.Count == 0) SmallWindow.FramesPerPicture = MaxFps;   // about one a second
                     Log.LogInfo($"[M3] {_run.M.Id}: running after {now - _run.AskedAt:F0} s, seed {_run.ActualSeed}");
                     return;
                 case S.Running:
                     if (_run.End == null && now - _run.LastTickAt > 60f) _run.End = Battle.Instance == null ? "gone" : "stuck";
-                    if (_run.End != null) { _run.EndedAt = now; _state = S.Ended; return; }
+                    if (_run.End != null) { _run.EndedAt = now; _state = S.Ended; SmallWindow.FramesPerPicture = 1; return; }
                     if (now >= _speedAt) { _speedAt = now + 2f; SetSpeed(_run.M.Speed); LowerGraphics(); }   // a pause or a new battle resets the speed
                     return;
                 case S.Ended:
