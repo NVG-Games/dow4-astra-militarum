@@ -110,10 +110,10 @@ namespace AstraMilitarum.Guard
         internal static readonly Text LoginFailed = new Text
         {
             TitleEn = "Astra Militarum mod",
-            BodyEn = "The last start with PrivateLobbies = true did not log in: there was no connection, or KING Art's servers do not accept the mod. " +
+            BodyEn = "The mod could not confirm that the last start with PrivateLobbies = true logged in. Perhaps there was no connection, or KING Art's servers do not accept the mod. " +
                      "The setting is off again, and so is online play.\n" + HowToPlayOnlineEn,
             TitleRu = "Мод «Астра Милитарум»",
-            BodyRu = "При прошлом запуске с PrivateLobbies = true вход не удался: не было связи или серверы KING Art не принимают мод. " +
+            BodyRu = "Мод не смог подтвердить, что при прошлом запуске с PrivateLobbies = true вход удался. Возможно, не было связи или серверы KING Art не принимают мод. " +
                      "Настройка снова выключена, сетевая игра недоступна.\n" + HowToPlayOnlineRu,
         };
 

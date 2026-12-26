@@ -45,7 +45,7 @@ namespace AstraMilitarum.Guard
 
         /// <summary>The setting is on, every hook is in, the checksum tells of the mod, and no test plan runs.</summary>
         internal static bool Allowed => _hooked && _folded && string.IsNullOrEmpty(TestDriver.Plan);
-        /// <summary>This session began with the setting on and switched it off: the login of the start before had not succeeded.</summary>
+        /// <summary>This session began with the setting on and switched it off: the login of the start before was not confirmed.</summary>
         internal static bool SwitchedOff { get; private set; }
         /// <summary>What friends compare: the same code, the same content.</summary>
         internal static string Code { get; private set; } = "";
@@ -63,8 +63,8 @@ namespace AstraMilitarum.Guard
                 {
                     setting.Value = false;   // saved at once
                     SwitchedOff = true;
-                    Plugin.Logger.LogWarning("Private lobbies: the last start with PrivateLobbies = true did not log in to KING Art's servers (no connection, or they do not " +
-                                             "accept the mod). The setting is off again.");
+                    Plugin.Logger.LogWarning("Private lobbies: the login of the last start with PrivateLobbies = true was not confirmed (perhaps no connection, or KING Art's " +
+                                             "servers do not accept the mod). The setting is off again.");
                 }
             }
             if (!setting.Value) return;
