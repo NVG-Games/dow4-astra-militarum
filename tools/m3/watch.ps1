@@ -6,7 +6,7 @@ param([int]$Id, [string]$Out, [int]$MaxGpuTemp = 72, [int]$MinFreeMb = 6000)
 $csv = Join-Path $Out 'load.csv'
 if (-not (Test-Path $csv)) { 'time,cpu,gpu_temp,gpu_use,gpu_watt,gpu_mb,game_mb,free_mb' | Out-File $csv -Encoding ascii }
 $start = Get-Date; $silent = 0; $busy = 0
-$smi = [bool](Get-Command nvidia-smi -ErrorAction SilentlyContinue)   # without it (another make of card) only memory and the event log are watched
+$smi = [bool](Get-Command nvidia-smi -ErrorAction SilentlyContinue)   # without it (another make of card) everything but the card is watched
 $game = Get-Process -Id $Id -ErrorAction SilentlyContinue
 if (-not $game -or $game.ProcessName -ne 'DawnOfWar4') { exit }   # never another program
 try { $game.PriorityClass = 'BelowNormal' } catch { }

@@ -35,7 +35,8 @@ namespace AstraMilitarum.Testing
             if (_width > 0 && _turns < 20 && (Screen.width != _width || Screen.height != _height || Screen.fullScreenMode != FullScreenMode.Windowed))   // 20: a screen too small for it
             {
                 _turns++;
-                _own = (Screen.width, Screen.height, Screen.fullScreenMode);
+                if (Screen.fullScreenMode != FullScreenMode.Windowed || Screen.width > _width || Screen.height > _height)   // not our own, cut to a small screen
+                    _own = (Screen.width, Screen.height, Screen.fullScreenMode);
                 Plugin.Logger.LogInfo($"Test window: from {Screen.width} x {Screen.height} ({Screen.fullScreenMode}) to {_width} x {_height}");
                 Screen.SetResolution(_width, _height, FullScreenMode.Windowed);
             }
