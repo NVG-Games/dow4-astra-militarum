@@ -48,7 +48,7 @@ already has, plus our own where nothing exists.
 | M2 | Full build tree with an Enginseer builder, economy, research, stratagems, interface | done, verified in game build 7153.120364: builder, Infantry Command, Tarantula, power and requisition points, tiers with research, Scout Sentinel and Rogal Dorn, stratagems and wargear, Kasrkin, Special Weapons and Command Squads, Lord Commissar, Field Ordnance Battery, Bunker, Aegis line, mines, Forward Command, Valkyrie Landing Pad, Cadian Sharpshooters, Tank Commander, Castigator, squad orders, Auspex skull, krak grenades, eight more research items, building colours, Maelstrom and two Defence maps |
 | M3 | An AI that plays the Imperial Guard | done; in test matches on Hard, one for each opponent, it beat the AdMech in 11 minutes and the Space Marines in 9 and lost to the Orks after 38 (that one before the last changes of the balance); the one against the Necrons was stopped after 27 minutes without a winner |
 | M4 | Balance | set by about 160 test fights for the same money and by full matches; upkeep, experience and population on the scale of the other factions; measured on two maps and on Hard only |
-| M5 | Multiplayer in private lobbies where every player has the same mod version | experimental, separate decision |
+| M5 | Multiplayer in private lobbies where every player has the same mod version | experiment, written, never tried against KING Art's servers |
 | Models | Guard models from Dawn of War II: Retribution and Dawn of War Gold, converted on your PC; four more vehicles | done, verified in game build 7153.120364: converter, 19 models, four vehicles |
 
 ## Settings
@@ -63,6 +63,7 @@ In `BepInEx/config/nvg.dow4.astramilitarum.cfg`, section `[General]`. Restart th
 | `DefenceMaps` | `true` | the Guard can play the Defence maps Avenues of Steel and Chill Grave |
 | `GuardAi` | `true` | computer players can take the Imperial Guard |
 | `OldGameModels` | `true` | models from the older games, if you own them on Steam; `false`: DoW4 stand-ins only |
+| `PrivateLobbies` | `false` | experiment, at your own risk: online with friends who have the same mod, see [Multiplayer](#multiplayer) |
 
 ## Models from the older Dawn of War games
 
@@ -90,20 +91,28 @@ contain them.
 
 ## Multiplayer
 
-Dawn of War IV runs every player's simulation in lockstep, so a match only works if all players have exactly the same
-content. The mod will therefore:
+With the mod off (`Mode = Vanilla`, the default) the game is untouched, and normal online play works as always. With the mod on,
+everything online is refused, and the game tells you so: multiplayer lobbies, quick match, parties, Last Stand (an online lobby
+even when you play it alone) and co-op campaign. To play online, set `Mode = Vanilla` (or use the manager's clean game switch)
+and restart the game.
 
-- stay off unless you switch it on (`Mode = Vanilla` by default), so the game is untouched for normal online play;
-- refuse ranked, quick match and public lobbies while it is on;
-- only allow private lobbies in which every member runs the same mod version, checked before the match starts.
+### Private lobbies with friends (experiment)
 
-Until private lobbies are done (M5), the mod refuses all online play while it is on and tells you so in the game:
-multiplayer lobbies, quick match, parties, Last Stand (an online lobby even when you play it alone) and co-op campaign.
-To play online, set `Mode = Vanilla` (or use the manager's clean game switch) and restart the game: the refusals are
-installed when the game starts.
+`PrivateLobbies = true` opens one thing: private lobbies in which everybody has this mod.
 
-DoW4 Mod Manager will help everyone in a group install the same set of mods. Using a modified client online can still
-risk your account; the mod never hides itself from the game's servers.
+**It is at your own risk.** The game has no LAN or direct play: every lobby and match runs over KING Art's servers, and a changed
+game there can cost you your account. Nobody has tried yet whether the servers accept it.
+
+- Everyone needs the same version of the mod and the same `[General]` settings. Only the looks may differ (`GuardColours`, the
+  colours, `OldGameModels`, `HudBuildButton`). The multiplayer screen shows a code such as `1A2B-3C4D`; with the same code you fit.
+- Create a game and invite your friends through Steam. Lobbies are always private; lobbies from the browser cannot be joined.
+- Quick match, ranked, public lobbies, Last Stand and co-op campaign stay off, and computer players cannot take the Guard online.
+- The mod does not hide. The game logs in with a checksum of its data, and the mod's content goes into it. So players without the
+  mod, or with another version, cannot join you.
+- If the servers refuse the login, the game may close at the start. The next start then switches `PrivateLobbies` off again. There is
+  no way around a refusal, and the mod does not look for one.
+- "Connection Error 32" in a match means that the players' games drifted apart. Compare your codes and your other mods. If they are
+  the same, please report it with the BepInEx log.
 
 If you allow the game to send telemetry, its end-of-match report names the hero you played, so a Guard skirmish
 reports the mod's hero ids (such as `unit_imp_commander_skm`) to the publisher. The mod does not change or hide this.
@@ -178,7 +187,7 @@ Dawn of War IV is developed by KING Art. This project is not affiliated with or 
 | M2 | Полное дерево построек со строителем-техножрецом, экономика, исследования, стратагемы, интерфейс | готово, проверено на сборке 7153.120364: строитель, пехотное командование, «Тарантул», энергоузлы и точки реквизиции, уровни с исследованиями, «Часовой» и «Рогал Дорн», стратагемы и снаряжение, касркины, отделения спецоружия и командное, лорд-комиссар, батарея полевой артиллерии, бункер, «Эгида», мины, передовой КП, посадочная площадка, кадианские снайперы, танковый командир, «Кастигатор», приказы, сервочереп «Ауспекс», крак-гранаты, ещё восемь исследований, цвета построек, «Мальстрём» и две карты «Обороны» |
 | M3 | ИИ, который играет за Гвардию | готов; в тестовых матчах на сложном уровне, по одному на противника, победил Механикус за 11 минут и космодесант за 9, а оркам проиграл на 38-й (этот матч был до последних правок баланса); матч с некронами остановлен на 27-й минуте без победителя |
 | M4 | Баланс | настроен по 160 тестовым стычкам за равные деньги и по полным матчам; содержание, опыт и население отрядов в масштабе других фракций; измерен только на двух картах и на сложном уровне |
-| M5 | Мультиплеер в приватных лобби, где у всех одна версия мода | эксперимент, отдельное решение |
+| M5 | Мультиплеер в приватных лобби, где у всех одна версия мода | эксперимент, написан, на серверах KING Art ещё не проверялся |
 | Модели | Модели Гвардии из Dawn of War II: Retribution и Dawn of War Gold, конвертация на вашем ПК; ещё четыре машины | готово, проверено на сборке 7153.120364: конвертер, 19 моделей, четыре машины |
 
 ## Настройки
@@ -193,6 +202,7 @@ Dawn of War IV is developed by KING Art. This project is not affiliated with or 
 | `DefenceMaps` | `true` | Гвардия может играть на картах «Обороны» «Стальные улицы» и «Холодная могила» |
 | `GuardAi` | `true` | за Имперскую Гвардию может играть компьютер |
 | `OldGameModels` | `true` | модели из старых игр, если они есть у вас в Steam; `false`: только заменители из DoW4 |
+| `PrivateLobbies` | `false` | эксперимент на свой риск: игра по сети с друзьями, у которых тот же мод, см. [Мультиплеер](#мультиплеер) |
 
 ## Модели из старых Dawn of War
 
@@ -220,19 +230,30 @@ Dawn of War IV is developed by KING Art. This project is not affiliated with or 
 
 ## Мультиплеер
 
-Симуляция у всех игроков идёт синхронно, поэтому матч возможен только при полностью одинаковом содержимом. Поэтому мод:
+Пока мод выключен (`Mode = Vanilla`, так по умолчанию), игра не изменена, и обычная сетевая игра работает как всегда. Включённый
+мод отключает всю сетевую игру и сообщает об этом в игре: мультиплеер, быстрый матч, группы, «Последний рубеж» (это сетевое
+лобби, даже если играть одному) и совместную кампанию. Чтобы играть по сети, поставьте `Mode = Vanilla` (или включите чистую
+игру в менеджере) и перезапустите игру.
 
-- по умолчанию выключен (`Mode = Vanilla`), и игра для обычного онлайна не меняется;
-- во включённом состоянии не пускает в рейтинг, быструю игру и публичные лобби;
-- разрешает только приватные лобби, где у каждого участника та же версия мода, — это проверяется перед стартом матча.
+### Приватные лобби с друзьями (эксперимент)
 
-Пока приватные лобби не готовы (M5), включённый мод отключает всю сетевую игру и сообщает об этом в игре: мультиплеер,
-быстрый матч, группы, «Последний рубеж» (это сетевое лобби, даже если играть одному) и совместную кампанию.
-Чтобы играть по сети, поставьте `Mode = Vanilla` (или включите чистую игру в менеджере) и перезапустите игру:
-ограничения ставятся при запуске игры.
+`PrivateLobbies = true` открывает одно: приватные лобби, где у всех стоит этот мод.
 
-DoW4 Mod Manager поможет всей компании поставить одинаковый набор модов. Игра в сети с изменённым клиентом всё равно
-может быть риском для аккаунта; мод никогда не скрывает себя от серверов игры.
+**Это на ваш риск.** В игре нет ни LAN, ни прямого подключения: все лобби и матчи идут через серверы KING Art, и за изменённую
+игру там можно потерять аккаунт. Примут ли её серверы, ещё никто не проверял.
+
+- У всех должны быть одна версия мода и одинаковые настройки `[General]`. Отличаться может только внешний вид (`GuardColours`,
+  сами цвета, `OldGameModels`, `HudBuildButton`). Экран мультиплеера показывает код вида `1A2B-3C4D`: если он одинаковый, вы
+  подходите друг другу.
+- Создайте игру и пригласите друзей через Steam. Лобби всегда приватные; войти в лобби из списка нельзя.
+- Быстрый матч, рейтинг, открытые лобби, «Последний рубеж» и совместная кампания отключены, а компьютер по сети за Гвардию
+  не играет.
+- Мод не прячется. При входе игра отправляет контрольную сумму своих данных, и содержимое мода входит в неё. Поэтому игроки без
+  мода или с другой версией к вам не попадут.
+- Если серверы откажут во входе, игра может закрыться при запуске. Тогда следующий запуск сам выключит `PrivateLobbies`. Обойти
+  отказ нельзя, и мод не пытается.
+- «Рассинхронизация игры» в матче значит, что игры участников разошлись. Сверьте коды и остальные моды. Если всё одинаково,
+  сообщите об этом и приложите журнал BepInEx.
 
 Если вы разрешили игре отправлять телеметрию, её отчёт о матче называет выбранного героя, поэтому схватка за Гвардию
 сообщает издателю идентификаторы героев мода (например, `unit_imp_commander_skm`). Мод это не меняет и не скрывает.

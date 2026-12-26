@@ -19,7 +19,8 @@ namespace AstraMilitarum.Guard
     /// Single-player skirmish as the Imperial Guard (milestone M1). Installed only in IG mode. The lobby and match
     /// hooks act only on skirmish scenarios, so single-player campaign and Crusade keep their vanilla behaviour.
     /// Online play is refused in IG mode, with a message to the player: multiplayer lobbies, quick match, parties,
-    /// Last Stand (an online lobby even when played alone) and co-op campaign.
+    /// Last Stand (an online lobby even when played alone) and co-op campaign. The one exception is M5's experiment, off by
+    /// default: private lobbies (PrivateLobbies), with the same lobby and match hooks.
     /// Findings behind each hook (builds 6984 and 7037, checked in the game binary) are in the research notes
     /// m1-slots/start/blockers and m1-results; RVAs in comments are build 7037.
     /// Never hook a method that takes or returns a struct of 1, 2, 4 or 8 bytes by value (Nullable&lt;enum&gt;, small
@@ -34,6 +35,11 @@ namespace AstraMilitarum.Guard
         internal static bool IgMatchRunning;
 
         private static Assets.Code.GameSetupService _gss;
+        /// <summary>The game's setup service, once a lobby or a skirmish setup has been shown.</summary>
+        internal static Assets.Code.GameSetupService Setups => _gss;
+
+        /// <summary>The setups whose player slots may take the Guard: skirmish (0), and a private lobby (1) while PrivateLobbies allows it.</summary>
+        private static bool GuardSetup(GameSetupConfig s) => (int)s.SetupType == 0 || ((int)s.SetupType == 1 && PrivateLobbies.Allowed);
 
         /// <summary>Online guards first: if they cannot be installed, nothing else is (the caller then skips the content).</summary>
         internal static void Install(Harmony h)
@@ -75,7 +81,7 @@ namespace AstraMilitarum.Guard
         private static GameSetupConfig CurrentSkirmishSetup()
         {
             var setup = _gss?.CurrentSetup;
-            return setup != null && (int)setup.SetupType == 0 && Eligible(setup.Scenario) ? setup : null;
+            return setup != null && GuardSetup(setup) && Eligible(setup.Scenario) ? setup : null;
         }
 
         private static bool IsSkirmishPlayerSlot(BattleSlotConfig c)
@@ -89,8 +95,22 @@ namespace AstraMilitarum.Guard
             return false;
         }
 
-        /// <summary>Why a computer player in this slot cannot take the Guard; null: it can, or a human sits here (M3).</summary>
-        private static Notice.Text AiRefusal(GameSetupSlot s) => s.IsOccupiedByAI ? IgContent.AiRefusal : null;
+        /// <summary>Why a computer player in this slot cannot take the Guard; null: it can, or a human sits here (M3). Never online (M5).</summary>
+        private static Notice.Text AiRefusal(GameSetupSlot s) => !s.IsOccupiedByAI ? null : (int)s.SetupType == 0 ? IgContent.AiRefusal : Notice.NoGuardAiOnline;
+
+        /// <summary>Why the slots that chose the Guard keep this setup from starting; null: they do not.</summary>
+        internal static Notice.Text GuardSlotRefusal(GameSetupConfig setup)
+        {
+            var slots = setup.SetupSlots;
+            for (int i = 0; i < slots.Count; i++)
+            {
+                var s = slots[i];
+                if (s?.BattleSetup == null || s.BattleSetup.ChosenFaction != F.ImperialGuard) continue;
+                var no = Refusal(s, setup.Scenario);
+                if (no != null) return no;
+            }
+            return null;
+        }
 
         /// <summary>Why a slot that chose the Guard cannot start on this map; null: it can.</summary>
         private static Notice.Text Refusal(GameSetupSlot s, ScenarioConfig sc)
@@ -114,7 +134,7 @@ namespace AstraMilitarum.Guard
             try
             {
                 _gss ??= __instance.GameSetupService;
-                if (!IgContent.Injected || (int)__instance.SetupType != 0 || !Eligible(__instance.Scenario)) return;
+                if (!IgContent.Injected || !GuardSetup(__instance) || !Eligible(__instance.Scenario)) return;
                 IgText.EnsureApplied();  // never throws; quiet when every key is there
                 var heroes = __instance.Scenario.FactionsAvailableHeroes;
                 if (heroes == null || heroes.ContainsKey(F.ImperialGuard)) return;
@@ -182,16 +202,8 @@ namespace AstraMilitarum.Guard
             {
                 Notice.Text refusal = null;
                 var setup = __instance.CurrentSetup;
-                if (setup != null && (int)setup.SetupType == 0)
-                {
-                    var slots = setup.SetupSlots;
-                    for (int i = 0; i < slots.Count && refusal == null; i++)
-                    {
-                        var s = slots[i];
-                        if (s?.BattleSetup == null || s.BattleSetup.ChosenFaction != F.ImperialGuard) continue;
-                        refusal = Refusal(s, setup.Scenario);
-                    }
-                }
+                if (setup != null && (int)setup.SetupType == 0) refusal = GuardSlotRefusal(setup);
+                else if (setup != null && (int)setup.SetupType == 1 && PrivateLobbies.Allowed) refusal = PrivateLobbies.Refusal(__instance, setup);   // M5
                 if (refusal != null)
                 {
                     __result = false;
@@ -410,8 +422,8 @@ namespace AstraMilitarum.Guard
         /// <summary>
         /// Every single-player battle start (lobby, restart, save load; campaign and Crusade too) passes here before the
         /// battle systems are built. For a skirmish scenario with an IG slot: mark the match and enable the Guard units.
-        /// Decided from the call's own arguments, so restarts and save loads are covered. Multiplayer (StartClient) does not come
-        /// here; replays do the same through Replays below (M3). M2.3: the Guard stratagem collection is armed only for a Guard
+        /// Decided from the call's own arguments, so restarts and save loads are covered. Matches of a private lobby (StartClient, M5) and
+        /// replays (Replays below, M3) do the same. M2.3: the Guard stratagem collection is armed only for a Guard
         /// skirmish whose slot was edited, and disarmed at every other start.
         /// M2.5: the Guard reserve (rsv_imp_main, handed out by faction at tick 0) the same way: IgContent.ArmReserve.
         /// M3: the Guard rows in the plot lists, only when a computer player has the Guard: IgContent.ArmAi.
@@ -496,16 +508,18 @@ namespace AstraMilitarum.Guard
                 IgContent.Shared.Apply(true);
                 if (anyAi && !IgContent.AiReady) Plugin.Logger.LogError("Imperial Guard: a computer player has the Guard, but its data is not there (an old save?); it will not build an army");
                 IgContent.ArmAi(anyAi && edited > 0);   // M3, last: Guard rows in the plot lists, only while a computer player has the Guard
-                Plugin.Logger.LogInfo($"Imperial Guard skirmish {(how == "StartReplay" ? "replay" : "starting")}: {scenario.Identifier}, Guard units enabled for {edited} slot(s);{players}");
+                Plugin.Logger.LogInfo($"Imperial Guard {(how == "StartClient" ? "private match starting" : how == "StartReplay" ? "skirmish replay" : "skirmish starting")}: {scenario.Identifier}, Guard units enabled for {edited} slot(s);{players}");
             }
             catch (Exception e) { Plugin.Logger.LogError($"Game.{how}: " + e); }
         }
 
         [HarmonyPatch(typeof(KingArt.Application.ServiceGame), nameof(KingArt.Application.ServiceGame.StartClient))]
         [HarmonyPrefix]
-        private static void StartClientPrefix()
+        private static void StartClientPrefix(ScenarioConfig __0, BattlePlanConfig __2, BattleSetup __3)
         {
-            // multiplayer, Last Stand and co-op never call StartLocal
+            // multiplayer, Last Stand and co-op never call StartLocal. In a private lobby every player has the mod and gets the same edits, whoever
+            // plays the Guard
+            if (PrivateLobbies.Allowed) { ArmMatch(__0, __2, __3, "StartClient"); return; }
             IgMatchRunning = false;
             IgContent.ArmAi(false);          // M3, never throws
             IgContent.Shared.Apply(false);
@@ -744,13 +758,15 @@ namespace AstraMilitarum.Guard
         /// player why (one shared text). Installed before every other IG hook; if it cannot be installed, the plugin
         /// adds no Guard content. All targets take and return only classes, strings, bools and enums (safe to hook) and
         /// have a unique RVA in builds 6984 and 7037 (7037 RVAs below).
+        /// M5: with PrivateLobbies on, what a private lobby needs goes through (the lobby browser, custom lobbies, parties and the way from a party into
+        /// its host's lobby); everything else stays refused.
         /// </summary>
         internal static class Online
         {
             internal static bool Refuse(string what)
             {
                 Plugin.Logger.LogWarning($"Astra Militarum mode is on: {what} is disabled. Set Mode = Vanilla (or use the clean game switch in DoW4 Mod Manager) to play online.");
-                Notice.Show(Notice.OnlineOff);
+                Notice.Show(PrivateLobbies.Allowed ? Notice.PrivateOnly : PrivateLobbies.SwitchedOff ? Notice.LoginFailed : Notice.OnlineOff);
                 return false;
             }
 
@@ -776,7 +792,7 @@ namespace AstraMilitarum.Guard
             /// <summary>Main menu Multiplayer button (00A5D6D0).</summary>
             [HarmonyPatch(typeof(KingArt.UI.ViewModels.MainMenuViewModel), nameof(KingArt.UI.ViewModels.MainMenuViewModel.OpenMultiplayerLobbyBrowser))]
             [HarmonyPrefix]
-            private static bool OpenLobbyBrowserPrefix() => Refuse("the multiplayer lobby browser");
+            private static bool OpenLobbyBrowserPrefix() => PrivateLobbies.Allowed || Refuse("the multiplayer lobby browser");
 
             /// <summary>Quick match from a lobby browser, Last Stand's included (00A25530).</summary>
             [HarmonyPatch(typeof(KingArt.UI.ViewModels.BaseLobbyBrowserViewModel), nameof(KingArt.UI.ViewModels.BaseLobbyBrowserViewModel.FindQuickMatch))]
@@ -792,14 +808,25 @@ namespace AstraMilitarum.Guard
             /// co-op campaign hosting (SetupGame sends every setup type except Skirmish 0 and Campaign 4 here) (00CF2390).</summary>
             [HarmonyPatch(typeof(Assets.Code.GameSetupService), nameof(Assets.Code.GameSetupService.SetupMultiplayer))]
             [HarmonyPrefix]
-            private static bool SetupMultiplayerPrefix(ref Il2CppSystem.Threading.Tasks.Task<bool> __result) =>
-                RefuseWith(ref __result, False, "online lobbies (multiplayer, Last Stand, co-op campaign)");
+            private static bool SetupMultiplayerPrefix(Assets.Code.GameSetupService __instance, ref Il2CppSystem.Threading.Tasks.Task<bool> __result) =>
+                Custom(__instance?.CurrentSetup) || RefuseWith(ref __result, False, "online lobbies (multiplayer, Last Stand, co-op campaign)");
+
+            /// <summary>M5: a custom multiplayer lobby, the only kind a private lobby can be (setup type 1; Last Stand 2, co-op 3 and 4, matchmaking 5).</summary>
+            private static bool Custom(GameSetupConfig setup)
+            {
+                try { return PrivateLobbies.Allowed && setup != null && (int)setup.SetupType == 1 && !setup.IsRankedGame; }
+                catch (Exception e)
+                {
+                    Plugin.Logger.LogError("The kind of lobby is unknown: " + e);
+                    return false;
+                }
+            }
 
             /// <summary>Joining a found match or restoring the last lobby (00CF5460).</summary>
             [HarmonyPatch(typeof(Assets.Code.GameSetupService), nameof(Assets.Code.GameSetupService.RestoreMultiplayerLobby))]
             [HarmonyPrefix]
-            private static bool RestoreLobbyPrefix(ref Il2CppSystem.Threading.Tasks.Task<bool> __result) =>
-                RefuseWith(ref __result, False, "online lobbies (restore, matchmaking)");
+            private static bool RestoreLobbyPrefix(GameSetupConfig __0, KingArt.KaosClient.Public.Clients.AdditionalLobbyParams __1, ref Il2CppSystem.Threading.Tasks.Task<bool> __result) =>
+                (Custom(__0) && (__1 == null || !__1.IsMatchmaking)) || RefuseWith(ref __result, False, "online lobbies (restore, matchmaking)");
 
             // ---- parties ----
 
@@ -815,13 +842,13 @@ namespace AstraMilitarum.Guard
             [HarmonyPatch(typeof(KingArt.Multiplayer.Invite.PartyInvite), nameof(KingArt.Multiplayer.Invite.PartyInvite.Execute))]
             [HarmonyPrefix]
             private static bool PartyInvitePrefix(ref Il2CppSystem.Threading.Tasks.Task<bool> __result) =>
-                RefuseWith(ref __result, False, "joining a party");
+                PrivateLobbies.Allowed || RefuseWith(ref __result, False, "joining a party");
 
             /// <summary>Inviting a friend, which creates the party (CreatePartyAsync is inlined here) (00DDCE00).</summary>
             [HarmonyPatch(typeof(KingArt.Multiplayer.MultiplayerInviteService), nameof(KingArt.Multiplayer.MultiplayerInviteService.CreatePartyInviteAsync))]
             [HarmonyPrefix]
             private static bool CreatePartyInvitePrefix(ref Il2CppSystem.Threading.Tasks.Task __result) =>
-                RefuseWith(ref __result, () => Il2CppSystem.Threading.Tasks.Task.CompletedTask, "inviting friends to a party");
+                PrivateLobbies.Allowed || RefuseWith(ref __result, () => Il2CppSystem.Threading.Tasks.Task.CompletedTask, "inviting friends to a party");
 
             /// <summary>
             /// Backstop: the only opener of the party connection (callers: party creation and PartyInvite.Execute, both
@@ -832,6 +859,7 @@ namespace AstraMilitarum.Guard
             private static bool CreateOrJoinPartyPrefix(
                 ref Il2CppSystem.Threading.Tasks.Task<KingArt.KaosClient.Public.ClientResult<KingArt.KaosClient.Public.Clients.PartyClient.PartyErrors>> __result)
             {
+                if (PrivateLobbies.Allowed) return true;   // M5: the servers compare version and checksum of everybody who joins
                 try { __result = Il2CppSystem.Threading.Tasks.Task.FromResult(PartyFailure()); }
                 catch (Exception e)
                 {
@@ -851,6 +879,7 @@ namespace AstraMilitarum.Guard
             [HarmonyPrefix]
             private static bool PendingInvitePrefix(KingArt.Multiplayer.MultiplayerInviteService __instance, ref Il2CppSystem.Threading.Tasks.Task __result)
             {
+                if (PrivateLobbies.Allowed) return true;
                 try
                 {
                     bool pending = false;
@@ -867,8 +896,9 @@ namespace AstraMilitarum.Guard
                 }
             }
 
-            // Following the party host. Unreachable without a party (refused above); kept as defence in depth. When
-            // Execute yields false, AbstractInvite.OnExecuteInvite makes the client leave the party by itself.
+            // Following the party host. When Execute yields false, AbstractInvite.OnExecuteInvite makes the client leave the party by
+            // itself. Without M5 there is no party (refused above). With it, a party member still follows into a custom lobby only
+            // (SetupMultiplayer decides by the kind of lobby).
 
             /// <summary>Into the host's matchmaking lobby (006CD9B0).</summary>
             [HarmonyPatch(typeof(Assets.Code.Multiplayer.Invite.MatchmakingLobbyInvite), nameof(Assets.Code.Multiplayer.Invite.MatchmakingLobbyInvite.Execute))]
@@ -886,7 +916,7 @@ namespace AstraMilitarum.Guard
             [HarmonyPatch(typeof(KingArt.Multiplayer.Invite.LobbyInvite), nameof(KingArt.Multiplayer.Invite.LobbyInvite.Execute))]
             [HarmonyPrefix]
             private static bool FollowLobbyPrefix(ref Il2CppSystem.Threading.Tasks.Task<bool> __result) =>
-                RefuseWith(ref __result, False, "following the party host into a lobby");
+                PrivateLobbies.Allowed || RefuseWith(ref __result, False, "following the party host into a lobby");
         }
     }
 }

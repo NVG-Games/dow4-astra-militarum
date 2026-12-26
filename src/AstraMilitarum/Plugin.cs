@@ -142,6 +142,14 @@ namespace AstraMilitarum
                 }
                 if (hooked)
                 {
+                    // M5: off by default; without all of its hooks everything online stays refused
+                    var privateLobbies = Config.Bind("General", "PrivateLobbies", false,
+                        "EXPERIMENT, at your own risk: private online lobbies with friends who have the same mod version and settings. The game has no other network play than " +
+                        "KING Art's servers, and a changed game there can cost you your account. The mod does not hide: its content goes into the checksum the game logs in " +
+                        "with, so unmodified players cannot join you. Quick match, ranked, public lobbies, Last Stand and co-op campaign stay off. If the login fails, the next " +
+                        "start switches this off again. Restart the game after changing it.");
+                    try { Guard.PrivateLobbies.Install(harmony, privateLobbies); }
+                    catch (Exception e) { Log.LogError("Private lobbies could not be set up; online play stays off: " + e); }
                     try { harmony.CreateClassProcessor(typeof(Guard.IgContent.InjectPatch)).Patch(); }
                     catch (Exception e) { Log.LogError("Imperial Guard content hook failed; the faction stays unavailable: " + e); }
                     // M3: without it the content refuses the Guard to computer players (IgContent.AddAi). Both run after Load: the content is

@@ -94,6 +94,67 @@ namespace AstraMilitarum.Guard
                      "«Последний рубеж» и совместная кампания.\n" + HowToPlayOnlineRu,
         };
 
+        // ---- private lobbies (M5) ----
+
+        /// <summary>Everything a private lobby is not, while PrivateLobbies is on.</summary>
+        internal static readonly Text PrivateOnly = new Text
+        {
+            TitleEn = "Astra Militarum mod",
+            BodyEn = "With the mod on, only private lobbies work: create a game and invite friends who have the same mod. Quick match, ranked, public lobbies, " +
+                     "Last Stand and co-op campaign are off.\n" + HowToPlayOnlineEn,
+            TitleRu = "Мод «Астра Милитарум»",
+            BodyRu = "С включённым модом работают только приватные лобби: создайте игру и пригласите друзей с тем же модом. Быстрый матч, рейтинг, открытые лобби, " +
+                     "«Последний рубеж» и совместная кампания отключены.\n" + HowToPlayOnlineRu,
+        };
+
+        internal static readonly Text LoginFailed = new Text
+        {
+            TitleEn = "Astra Militarum mod",
+            BodyEn = "The mod could not confirm that the last start with PrivateLobbies = true logged in. Perhaps there was no connection, or KING Art's servers do not accept the mod. " +
+                     "The setting is off again, and so is online play.\n" + HowToPlayOnlineEn,
+            TitleRu = "Мод «Астра Милитарум»",
+            BodyRu = "Мод не смог подтвердить, что при прошлом запуске с PrivateLobbies = true вход удался. Возможно, не было связи или серверы KING Art не принимают мод. " +
+                     "Настройка снова выключена, сетевая игра недоступна.\n" + HowToPlayOnlineRu,
+        };
+
+        internal static readonly Text LobbyNotPrivate = new Text
+        {
+            TitleEn = "Astra Militarum mod",
+            BodyEn = "This lobby is public. With the mod on, a match starts only in a private lobby.",
+            TitleRu = "Мод «Астра Милитарум»",
+            BodyRu = "Это открытое лобби. С включённым модом матч начинается только в приватном.",
+        };
+
+        internal static readonly Text NoGuardAiOnline = new Text
+        {
+            TitleEn = "Astra Militarum mod",
+            BodyEn = "Online, only players can take the Imperial Guard. Choose another faction for the computer player.",
+            TitleRu = "Мод «Астра Милитарум»",
+            BodyRu = "По сети за Астра Милитарум могут играть только люди. Выберите компьютерному игроку другую фракцию.",
+        };
+
+        internal static Text LobbyRules(string code) => new Text
+        {
+            TitleEn = "Astra Militarum: private lobbies",
+            BodyEn = "This is an experiment, and you are online with a changed game. KING Art may restrict accounts for that; you play at your own risk.\n" +
+                     "Only private lobbies work. Create a game and invite your friends: everyone needs the same mod version and settings. Your code: " + code + ".\n" +
+                     "Quick match, ranked, public lobbies, Last Stand and co-op campaign are off.",
+            TitleRu = "«Астра Милитарум»: приватные лобби",
+            BodyRu = "Это эксперимент, и вы в сети с изменённой игрой. KING Art может ограничить за это аккаунт; вы играете на свой риск.\n" +
+                     "Работают только приватные лобби. Создайте игру и пригласите друзей: у всех должны быть одна версия мода и одинаковые настройки. Ваш код: " + code + ".\n" +
+                     "Быстрый матч, рейтинг, открытые лобби, «Последний рубеж» и совместная кампания отключены.",
+        };
+
+        internal static Text OutOfSync(string code) => new Text
+        {
+            TitleEn = "Astra Militarum mod",
+            BodyEn = "The players' games drifted apart. Compare your codes (yours: " + code + "), your other mods and the game version, then start a new match. " +
+                     "If everything is the same, it is a bug of the mod: please report it with the BepInEx log.",
+            TitleRu = "Мод «Астра Милитарум»",
+            BodyRu = "Игры участников разошлись. Сверьте коды (ваш: " + code + "), остальные моды и версию игры, затем начните новый матч. " +
+                     "Если всё совпадает, это ошибка мода: сообщите о ней и приложите журнал BepInEx.",
+        };
+
         internal static readonly Text NoGuardAi = new Text
         {
             TitleEn = "Astra Militarum mod",
