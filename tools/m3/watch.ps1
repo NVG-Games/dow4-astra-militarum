@@ -2,7 +2,7 @@
 # Looks after the PC while run_m3.sh plays (M3_WATCH=1 starts it). It gives the game a low priority, writes the load to <Out>/load.csv every 10 s
 # and closes that game when the graphics card gets hot, the processor stays at its limit, memory runs short, or Windows logs a hardware or display
 # driver error. Then it leaves the file <Out>/stop with the reason, and run_m3.sh starts nothing more until somebody deletes it.
-param([int]$Id, [string]$Out, [int]$MaxGpuTemp = 72, [int]$MinFreeMb = 7000)
+param([int]$Id, [string]$Out, [int]$MaxGpuTemp = 72, [int]$MinFreeMb = 6000)
 $csv = Join-Path $Out 'load.csv'
 if (-not (Test-Path $csv)) { 'time,cpu,gpu_temp,gpu_use,gpu_watt,gpu_mb,game_mb,free_mb' | Out-File $csv -Encoding ascii }
 $start = Get-Date; $silent = 0; $busy = 0
