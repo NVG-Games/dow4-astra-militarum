@@ -604,6 +604,7 @@ namespace AstraMilitarum.Guard
             if (PadReady) Part("Valkyrie Landing Pad", SelfTestPad);
             if (RefillReady) Part("Reinforcement", SelfTestRefill);
             Part("Upkeep", SelfTestUpkeep);
+            Part("Experience", SelfTestVeterancy);
             if (HeroModelsReady) Part("Commander and Veteran", SelfTestHeroes);
             if (MinesReady) Part("Mine Field", SelfTestMines);
             Part("M2.6", SelfTestM26);   // each check in its own part; problems are listed, nothing is dropped

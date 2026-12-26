@@ -223,6 +223,10 @@ namespace AstraMilitarum.Guard
             // on nothing, and the Dome bunker's garrison points must still be removable from the unit clones (DropBunker) when it fails.
             RegisterRefill(refill);
             RegisterHeroPlasma(heroModels);
+            var units = new List<UnitData> { commander, veteran, commissar?.Unit, wargear?.Cadians, wargear?.Shock, sws?.Unit, kasrkin?.Unit, cmd?.Unit, snipers?.Unit,
+                tiers?.Sentinel, tiers?.Swap?.Missile, tiers?.Swap?.Plasma, tiers?.Dorn, tank?.Unit };
+            if (armour != null) units.AddRange(armour.Items.ConvertAll(x => x.Unit));
+            SetVeterancy(units);
             if (bunker != null && !RegisterBunker(bunker)) { DropBunker(bunker, enginseer); bunker = null; }
             if (aegis != null && !RegisterAegis(aegis)) { DropConstruction(aegis.Con, enginseer, Aegis); aegis = null; }
             // the M2.3 wargear next: the barracks, the HQ and the Commander point at its clones while they are still
