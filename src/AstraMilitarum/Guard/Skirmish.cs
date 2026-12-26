@@ -717,7 +717,9 @@ namespace AstraMilitarum.Guard
                     const float max = 1.4f;
                     mult = Math.Clamp((max - 1f) / maxLevel * level + 1f, 1f, max);
                 }
-                __result = (int)MathF.Round(data.GetRatingForSkirmish() * mult);
+                // without the wargear (M2.3) the Guard fields the campaign's squads, which have no rating of their own
+                int rating = id == IgContent.CadiansSource ? IgContent.CadianRating : id == IgContent.ShockSource ? IgContent.ShockRating : data.GetRatingForSkirmish();
+                __result = (int)MathF.Round(rating * mult);
                 return false;
             }
             catch (Exception e)

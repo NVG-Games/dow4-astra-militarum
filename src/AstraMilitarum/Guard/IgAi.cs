@@ -48,9 +48,9 @@ namespace AstraMilitarum.Guard
 
         /// <summary>One game phase [P]; the class that reads it is the Ork one (IgAiHook). Required strength = the phase before's
         /// desired strength, as in vanilla. The strengths are what the wanted number of squads comes to with the Guard's ratings (IgContent.CadianRating and
-        /// so on; two builders are in the counts): an army that has its count but cannot have its strength stops buying squads. Phase 1's target income
-        /// is out of reach on purpose: its score then stays 0.5 for a small army, so a wiped-out
-        /// rich player is not sent to the End phase for good (SetGamePhase 03629E30 only moves forward).
+        /// so on; two builders are in the counts). The wish for more squads stays high until both are reached (CombatUnitAgent.GetNecessityUtilityValue
+        /// 036615C0). Phase 1's target income is out of reach on purpose: its score then stays 0.5 for a small army, so a wiped-out rich player is not
+        /// sent to the End phase for good (SetGamePhase 03629E30 only moves forward).
         /// Buildings: how many of AiBuildOrder. Upgrades: living unit upgrades wanted.</summary>
         private sealed class AiPhaseRow
         {

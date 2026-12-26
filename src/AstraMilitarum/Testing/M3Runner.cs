@@ -520,7 +520,7 @@ namespace AstraMilitarum.Testing
                 if (r.M.Sample > 0 && tick % r.M.Sample != 0) Sample(view, tick);
                 r.End = "won";
             }
-            else if (r.Reference == null && tick >= (int)(r.M.Minutes * TicksPerMinute)) r.End = "limit";
+            else if (r.Reference == null && tick >= (int)(r.M.Minutes * TicksPerMinute)) r.End = r.M.Duels == "" ? "limit" : "duels";   // the rest of the duels in the next session
         }
 
         private static IntPtr _lastBattle;
