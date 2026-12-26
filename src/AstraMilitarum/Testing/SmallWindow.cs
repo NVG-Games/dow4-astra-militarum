@@ -1,6 +1,9 @@
 // Test runs that spare the PC: a small window and few frames from the first second on. At the player's own size and without a limit the start and
 // the main menu were the heaviest minute of a whole session (126 W and 61 degrees on the graphics card, against 40 to 70 W in the match).
 // Unity keeps the last window for the next start, so the player's own goes back before the game quits. Developer test code.
+using System;
+using System.IO;
+using BepInEx;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -9,12 +12,18 @@ namespace AstraMilitarum.Testing
     internal static class SmallWindow
     {
         private static int _width, _height, _fps, _turns;
+        private static bool _asked;
+        /// <summary>The player's window, once this code has put its own in the place of it.</summary>
         private static (int Width, int Height, FullScreenMode Mode)? _own;
         private static float _next, _quitAt = -1f;
 
         /// <summary>Frames of the game per picture on the screen. A match that nobody watches needs one picture a second: the simulation, the interface and
         /// the computer players go on in every frame, the graphics card rests. The setter is not in this build, the engine reads the field.</summary>
         internal static int FramesPerPicture = 1;
+
+        /// <summary>The player's window on disk, for as long as ours is on the screen: a run that was killed leaves its small window behind, and the next
+        /// run still knows what to put back.</summary>
+        private static string Kept => Path.Combine(Paths.CachePath, "nvg.dow4.astramilitarum.window");
 
         /// <summary>Width 0 leaves the window alone; 0 frames a second: no limit of ours. The simulation needs 16 frames a second at normal speed.</summary>
         internal static void Want(int width, int height, int fps) { _width = width; _height = height; _fps = fps; }
@@ -32,11 +41,12 @@ namespace AstraMilitarum.Testing
             }
             if (now < _next) return;
             _next = now + 1f;
+            if (_width > 0 && !_asked) { _asked = true; _own = Read(); }
             if (_width > 0 && _turns < 20 && (Screen.width != _width || Screen.height != _height || Screen.fullScreenMode != FullScreenMode.Windowed))   // 20: a screen too small for it
             {
                 _turns++;
-                if (Screen.fullScreenMode != FullScreenMode.Windowed || Screen.width > _width || Screen.height > _height)   // not our own, cut to a small screen
-                    _own = (Screen.width, Screen.height, Screen.fullScreenMode);
+                if (_own == null || Screen.fullScreenMode != FullScreenMode.Windowed || Screen.width > _width || Screen.height > _height)   // not our own, cut to a small screen
+                    Remember((Screen.width, Screen.height, Screen.fullScreenMode));
                 Plugin.Logger.LogInfo($"Test window: from {Screen.width} x {Screen.height} ({Screen.fullScreenMode}) to {_width} x {_height}");
                 Screen.SetResolution(_width, _height, FullScreenMode.Windowed);
             }
@@ -46,15 +56,38 @@ namespace AstraMilitarum.Testing
             if (Application.targetFrameRate != _fps) Application.targetFrameRate = _fps;
         }
 
-        /// <summary>The player's own window again. A game that started small and never got another size gets the whole screen, the game's default.</summary>
+        /// <summary>The player's own window again; one that had our size from the start stays as it is.</summary>
         internal static void Restore()
         {
             FramesPerPicture = 1;
             OnDemandRendering.m_RenderFrameInterval = 1;
             if (_width <= 0) return;
-            var own = _own ?? (Display.main.systemWidth, Display.main.systemHeight, FullScreenMode.FullScreenWindow);
             _width = 0;
+            if (!(_own is { } own)) return;
             Screen.SetResolution(own.Width, own.Height, own.Mode);
+            Remember(null);
+        }
+
+        private static (int Width, int Height, FullScreenMode Mode)? Read()
+        {
+            try
+            {
+                if (!File.Exists(Kept)) return null;
+                var v = Array.ConvertAll(File.ReadAllText(Kept).Trim().Split(' '), int.Parse);
+                return (v[0], v[1], (FullScreenMode)v[2]);
+            }
+            catch (Exception e) { Plugin.Logger.LogWarning("Test window: the player's window is not known: " + e.Message); return null; }
+        }
+
+        private static void Remember((int Width, int Height, FullScreenMode Mode)? own)
+        {
+            _own = own;
+            try
+            {
+                if (own is { } o) { Directory.CreateDirectory(Paths.CachePath); File.WriteAllText(Kept, $"{o.Width} {o.Height} {(int)o.Mode}"); }
+                else File.Delete(Kept);
+            }
+            catch (Exception e) { Plugin.Logger.LogWarning("Test window: the player's window is not on disk: " + e.Message); }
         }
 
         /// <summary>A new size counts from the next frame on, and only a size that counts is kept for the next start: the game closes two seconds later.</summary>
