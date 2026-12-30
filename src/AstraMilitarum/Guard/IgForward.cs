@@ -36,7 +36,7 @@ namespace AstraMilitarum.Guard
         /// <summary>The role stems: the copy keeps bdg_imp_production1_s1's ("Headquarters") as an HQ, else the Space Marine
         /// barracks' ("Production Structure").</summary>
         internal const string ForwardRoleHq = "bdg_imp_production1_s1", ForwardRoleNotHq = "bdg_spm_production1_s1";
-        /// <summary>Finished and site health and armour [P] (the Regimental Command has 7000/9).</summary>
+        /// <summary>Finished and site health and armour [P] (the Regimental Command has 12000/9).</summary>
         private const int ForwardHp = 4000, ForwardArmour = 8, ForwardSiteHp = 2000, ForwardSiteArmour = 8;
 
         private sealed class ForwardContent
