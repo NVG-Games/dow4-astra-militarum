@@ -1,0 +1,6 @@
+# determinism, one process
+D2a	H	501	15	1=IG:3 2=ORK:3	sum=1
+D3	H	501	15	1=IG:3 2=ORK:3	sum=1
+D2b	H	501	15	1=IG:3 2=ORK:3	sum=1 fresh=1
+D8	H	502	15	1=IG:3 2=ORK:3	sum=1 fresh=1
+D6	H	501	15	1=IG:3 2=ORK:3	sum=1 fresh=1 replay=1

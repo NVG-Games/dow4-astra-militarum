@@ -57,7 +57,7 @@ namespace AstraMilitarum.Guard
 
         private sealed class OrderSpec
         {
-            internal string Key, BuffId, AbiId, UpgId, SetDonor, StatName, Icon, Shout;
+            internal string Key, BuffId, AbiId, UpgId, SetDonor, StatName, Icon, Shout, Hint;   // Hint: M3, null = no computer player uses it
             internal Func<TypeReference> Tag;
             internal float Radius, Duration, Cooldown;
             internal Action<KCode.BuffModifierComponentData> Tune;
@@ -162,7 +162,7 @@ namespace AstraMilitarum.Guard
             ab.ShoutIdentifiers.Clear();
             if (o.Shout != null) ab.ShoutIdentifiers.Add(o.Shout);
             ab.OnStartSfxAssignment = Get<AbstractAbilityData>("abi_imp_commander_battlecry_multistep").OnStartSfxAssignment;   // the Guard battle cry
-            ab.AutoAbilityInfo = null;                                       // AI is M3
+            ab.AutoAbilityInfo = AiHint(o.Hint);                             // M3
             ab.Icon = o.Icon;
             ab.ToolTipLocaKeyNameOverride = "";                              // -> tooltip_<id>_title/_content
             ab.ToolTipLocaKeyDescriptionOverride = "";
@@ -197,7 +197,7 @@ namespace AstraMilitarum.Guard
             var s = ab.SimulationData;
             Check(ab.MultipleComponentBasedBuffData?.Pointer == c.Buff.Pointer && s._radius == o.Radius && s._duration == o.Duration && s._cooldown == o.Cooldown
                   && s.ApplicationTarget == BuffApplicationTarget.TargetBattleSlot && ab.OnStartExecutionActions._list.Count == 2 && ab.OnFinishExecutionActions._list.Count == 1
-                  && ab.ShoutIdentifiers.Count == (o.Shout == null ? 0 : 1) && ab.AutoAbilityInfo == null && ab.Icon == o.Icon
+                  && ab.ShoutIdentifiers.Count == (o.Shout == null ? 0 : 1) && ab.AutoAbilityInfo?.Pointer == AiHint(o.Hint)?.Pointer && ab.Icon == o.Icon
                   && ab.ToolTipLocaKeyNameOverride == "" && ab.ToolTipLocaKeyDescriptionOverride == "",
                 $"{o.AbiId}: buff, {s._radius}/{s._duration}/{s._cooldown}, {s.ApplicationTarget}, actions, shouts, AI hint, icon or tooltip keys");
             CheckAbilityUpgrade(c.Upgrade, ab, o.Icon);
@@ -205,9 +205,9 @@ namespace AstraMilitarum.Guard
                   && CondCount2(c.Slot) == 0, o.UpgId + ": slot");
         }
 
-        private static OrderSpec InfantryOrder(string key, string donor, string stat, string icon, Action<KCode.BuffModifierComponentData> tune) => new OrderSpec
+        private static OrderSpec InfantryOrder(string key, string donor, string stat, string icon, string hint, Action<KCode.BuffModifierComponentData> tune) => new OrderSpec
         {
-            Key = key, BuffId = OrderBuff(key), AbiId = OrderAbility(key), UpgId = OrderUpgrade(key), SetDonor = donor, StatName = stat, Icon = icon,
+            Key = key, BuffId = OrderBuff(key), AbiId = OrderAbility(key), UpgId = OrderUpgrade(key), SetDonor = donor, StatName = stat, Icon = icon, Hint = hint,
             Tag = () => TypeRef<Tag.Type_Infantry>(), Radius = OrderRadius, Duration = OrderTimes[key].Duration, Cooldown = OrderTimes[key].Cooldown, Tune = tune,
             Shout = null,   // the Command Squad speaker's only action_use_* event is the grenade launcher [V 2-units §2.2]
         };
@@ -235,12 +235,12 @@ namespace AstraMilitarum.Guard
             }
             var specs = new[]
             {
-                InfantryOrder("frfsrf", "buff_ork_gorkanaut_fire_rate", "FiringRateBuffComponentData", "UpgradeIconsAtlas$$Icon_abi_spm_chflibruniq_rapid",
+                InfantryOrder("frfsrf", "buff_ork_gorkanaut_fire_rate", "FiringRateBuffComponentData", "UpgradeIconsAtlas$$Icon_abi_spm_chflibruniq_rapid", "ranged_combat_aoe_buff",
                     m => { Check(Near(m._relativeModifier, 2f), "gorkanaut fire rate modifier"); m._relativeModifier = FrfsrfRel; }),
                 InfantryOrder("takecover", "buff_spm_termcptuniq_active_defence", "IncomingDamageMultiplierBuffComponentData",
-                    "UpgradeIconsAtlas$$Icon_abi_spm_chflibruniq_attach_buff_defensive",
+                    "UpgradeIconsAtlas$$Icon_abi_spm_chflibruniq_attach_buff_defensive", "combat_aoe_buff",
                     m => { Check(Near(m._relativeModifier, -0.5f), "active defence modifier"); m._relativeModifier = TakeCoverRel; }),
-                InfantryOrder("forward", "buff_spm_chaplainuniq_charge", "MotionSpeedBuffComponentData", "UpgradeIconsAtlas$$Icon_abi_spm_chaplainuniq_charge",
+                InfantryOrder("forward", "buff_spm_chaplainuniq_charge", "MotionSpeedBuffComponentData", "UpgradeIconsAtlas$$Icon_abi_spm_chaplainuniq_charge", null,   // no hint fits a speed order
                     m => { Check(Near(m._absoluteModifier, 4f) && m._relativeModifier == 0f, "chaplain charge modifier"); m._absoluteModifier = 0f; m._relativeModifier = ForwardRel; }),
             };
             for (int i = 0; i < 3; i++) c.Orders.Add(BuildOrder(specs[i], picked[i]));

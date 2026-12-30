@@ -94,7 +94,7 @@ namespace AstraMilitarum.Guard
             c.Order = BuildOrder(new OrderSpec
             {
                 Key = "tank", BuffId = BuffTankOrder, AbiId = AbiTankOrder, UpgId = UpgTankOrder, SetDonor = "buff_ork_warbossuniq_toughness_buff",
-                StatName = "ArmorBuffComponentData", Icon = "UpgradeIconsAtlas$$Icon_abi_spm_termcptuniq_battlecry",
+                StatName = "ArmorBuffComponentData", Icon = "UpgradeIconsAtlas$$Icon_abi_spm_termcptuniq_battlecry", Hint = "combat_aoe_buff",
                 Shout = "cannonshot",                                         // the speaker's only action_use_* event [V 2-units §3.5]
                 Tag = () => TypeRef<Tag.Type_Vehicle>(), Radius = TankOrderRadius, Duration = TankOrderDuration, Cooldown = TankOrderCooldown,
                 Tune = m => { Check(Near(m._absoluteModifier, 4f) && m._relativeModifier == 0f, "warboss toughness modifier"); m._absoluteModifier = TankOrderArmour; },

@@ -1,0 +1,26 @@
+# M3: five difficulties, five opponents (Very Easy against Medium), three heroes
+G0ORK	H	300	60	1=IG:0 2=ORK:2	shot=6,15
+G0ADM	N	301	60	1=ADM:2 2=IG:0	shot=6,15
+G0NEC	F	302	60	1=IG:0 2=NEC:2	shot=6,15
+G0SPM	H	303	60	1=SPM:2 2=IG:0	shot=6,15
+G0IG	N	304	60	1=IG:0 2=IG:2	shot=6,15
+G1ORK	N	310	60	1=ORK:1 2=IG:1	shot=6,15
+G1ADM	F	311	60	1=IG:1 2=ADM:1	shot=6,15
+G1NEC	H	312	60	1=NEC:1 2=IG:1	shot=6,15
+G1SPM	N	313	60	1=IG:1 2=SPM:1	shot=6,15
+G1IG	F	314	60	1=IG:1 2=IG:1	shot=6,15
+G2ORK	F	320	60	1=IG:2:unit_imp_veteran_skm 2=ORK:2	shot=6,15
+G2ADM	H	321	60	1=ADM:2 2=IG:2	shot=6,15
+G2NEC	N	322	60	1=IG:2 2=NEC:2	shot=6,15
+G2SPM	F	323	60	1=SPM:2 2=IG:2	shot=6,15
+G2IG	H	324	60	1=IG:2 2=IG:2	shot=6,15
+G3ORK	H	330	60	1=ORK:3 2=IG:3	shot=6,15
+G3ADM	N	331	60	1=IG:3 2=ADM:3	shot=6,15
+G3NEC	F	332	60	1=NEC:3 2=IG:3	shot=6,15
+G3SPM	H	333	60	1=IG:3:unit_imp_commissar_skm 2=SPM:3	shot=6,15
+G3IG	N	334	60	1=IG:3 2=IG:3	shot=6,15
+G4ORK	N	340	60	1=IG:4 2=ORK:4	shot=6,15
+G4ADM	F	341	60	1=ADM:4 2=IG:4	shot=6,15
+G4NEC	H	342	60	1=IG:4 2=NEC:4	shot=6,15
+G4SPM	N	343	60	1=SPM:4 2=IG:4	shot=6,15
+G4IG	F	344	60	1=IG:4:unit_imp_veteran_skm 2=IG:4:unit_imp_commissar_skm	shot=6,15

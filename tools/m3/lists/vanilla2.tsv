@@ -1,0 +1,4 @@
+# the same stock matches after a Guard match in the same process; Mode AstraMilitarum, compared with the Vanilla-mode series
+W0	H	510	4	1=IG:2 2=ORK:2	
+V1	H	511	15	1=ORK:3 2=ADM:3	sum=1 fresh=1
+V2	N	512	15	1=NEC:3 2=SPM:3	sum=1 fresh=1

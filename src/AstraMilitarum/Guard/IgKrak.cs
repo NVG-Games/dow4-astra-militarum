@@ -68,7 +68,9 @@ namespace AstraMilitarum.Guard
             s._cooldown = KrakCooldown;                                       // range 25, one member, bone eff_R_hand kept
             a.ShoutIdentifiers.Clear();                                       // krakgrenade/fraggrenade are SPM events
             a.ToolTipLocaKeyNameOverride = "";                                // -> tooltip_<id>_title/_content
-            a.ToolTipLocaKeyDescriptionOverride = "";                         // icon inherited; AutoAbilityInfo kept (shared, inert: no Guard AI)
+            a.ToolTipLocaKeyDescriptionOverride = "";                         // icon inherited
+            // M3: the donor's hint looks for large squads; krak is for armour
+            a.AutoAbilityInfo = AiHint("ranged_damage_armor_prio") ?? a.AutoAbilityInfo;
             k.Upgrade = AbilityUpgrade(UpgKrak, a, KrakIcon);
             // the intercessor's ability slot (slot [1], no options) and its holder (for a Kasrkin without slots)
             var donor = DonorCopy<UnitData>(Intercessor);

@@ -137,6 +137,7 @@ namespace AstraMilitarum
                 postfix: new HarmonyMethod(typeof(TestDriver), nameof(UiTick)));
             Testing.M27Test.Log = Plugin.Logger;
             if (Observer27) Testing.SetupScreen.InstallCapture(harmony);   // for the Start button; no other hook
+            if (Testing.M3Runner.On) Testing.M3Runner.Install(harmony);
             if (M1)
             {
                 Testing.StartTrace.Log = Plugin.Logger;
@@ -180,6 +181,11 @@ namespace AstraMilitarum
                 {
                     Plugin.Logger.LogWarning($"Test driver: EventSystem.Update did not run for 5 s; running '{_uiActionName}' from ExecuteTasks");
                     RunUiAction();
+                }
+                if (Plan == "m3")
+                {
+                    if (Testing.M3Runner.On && now >= StartupGrace) Testing.M3Runner.Frame(now);   // its own poll; every frame because of ExtraTicks
+                    return;
                 }
                 if (_phase == Phase.Done || now < _nextPoll) return;
                 _nextPoll = now + 0.2f;

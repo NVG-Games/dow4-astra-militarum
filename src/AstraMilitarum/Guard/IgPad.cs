@@ -351,11 +351,8 @@ namespace AstraMilitarum.Guard
 
         /// <summary>Faction 5 (armed) from the Game.StartLocal prefix of a Guard skirmish until the next StartLocal or
         /// StartClient, 99 at every other start. Logs every call that names a scenario (StartLocal), else only changes, so a
-        /// log shows the disarm before every campaign or Crusade start. Known gap, the same as ArmStratagems': Game.StartReplay
-        /// (ServiceGame.StartReplay, not hooked) passes neither prefix, so a replay started right after a Guard match sees the
-        /// reserve armed; a recording with faction-5 slots (Last Stand, campaign) would then get rsv_imp_main at its tick 0, one
-        /// reserve per such slot that the recording never had. Reached only through LoadServerReplayTask (the result screen's
-        /// OpenReplay is the shared empty stub 004FCA90). Accepted, as for the stratagems. Never throws.</summary>
+        /// log shows the disarm before every campaign or Crusade start. M3: Game.StartReplay arms and disarms the same way
+        /// (Skirmish.Replays). Never throws.</summary>
         internal static void ArmReserve(bool on, string scenario = null)
         {
             try

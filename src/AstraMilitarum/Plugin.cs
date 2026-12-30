@@ -129,6 +129,12 @@ namespace AstraMilitarum
                     "Maelstrom match of the Guard still loads. Restart the game after changing it.").Value;
                 Guard.IgContent.DefenceMapsOn = Config.Bind("General", "DefenceMaps", true,
                     "The Guard can play two of the four Defence skirmish maps (Avenues of Steel and Chill Grave). Restart the game after changing it.").Value;
+                // M3: read here, before the content is injected
+                Guard.IgContent.AiOn = Config.Bind("General", "GuardAi", true,
+                    "Computer players may take the Imperial Guard in the skirmish lobby. Off: only a human can play it, and the lobby says so. " +
+                    "Saved matches with a Guard computer player need it on. Restart the game after changing it.").Value;
+                Guard.IgContent.AiFailForTest = Config.Bind("Test", "M3FailAi", false,
+                    "Developer test: the Guard's computer player fails to load in this session, to see the lobby's refusal.").Value;
                 // online guards and match hooks first; the content is added only when all of them are in place
                 bool hooked = false;
                 try
@@ -144,6 +150,18 @@ namespace AstraMilitarum
                 {
                     try { harmony.CreateClassProcessor(typeof(Guard.IgContent.InjectPatch)).Patch(); }
                     catch (Exception e) { Log.LogError("Imperial Guard content hook failed; the faction stays unavailable: " + e); }
+                    // M3: without it the content refuses the Guard to computer players (IgContent.AddAi). Both run after Load: the content is
+                    // injected later, at InitializeSystemsTask.Run
+                    try
+                    {
+                        harmony.PatchAll(typeof(Guard.IgAiHook));
+                        Guard.IgContent.AiHooked = true;
+                        Log.LogInfo("Imperial Guard computer player hook installed");
+                    }
+                    catch (Exception e) { Log.LogError("Imperial Guard computer player hook failed; only a human can play the Guard: " + e); }
+                    // the same: without it only a replay of a Guard match does not start
+                    try { harmony.PatchAll(typeof(Guard.Skirmish.Replays)); }
+                    catch (Exception e) { Log.LogError("Imperial Guard replay hook failed; replays of Guard matches do not work: " + e); }
                     // nothing depends on these: a failure only leaves the HUD as in vanilla
                     try
                     {
@@ -219,7 +237,8 @@ namespace AstraMilitarum
                 "type adds: Maelstrom drops, Domination flags, Defence waves, allies); it takes its own screenshots and, on the map m21 to m26 use, wins the match at " +
                 "its end and goes on to the prologue in the same session, watched as by m27v. m27v: only reads, in both modes, without a Guard slot: a skirmish " +
                 "map as the lobby opens it, a campaign mission directly. m21 to m26 use " +
-                "positions for AutoStartScenario = " + M21Scenario + ". A plan stops when its battle ends.");
+                "positions for AutoStartScenario = " + M21Scenario + ". A plan stops when its battle ends. " +
+                "m3: plays the match list M3List between computer players; tools/m3/run_m3.sh sets everything for it, and without that script it does nothing.");
             var hero = Config.Bind("Test", "Hero", "",
                 "Guard hero picked in the lobby (unit_imp_commander_skm, unit_imp_veteran_skm or unit_imp_commissar_skm); empty = the " +
                 "lobby default (Commander), except plan m24, which picks unit_imp_commissar_skm when he loaded.");
@@ -232,6 +251,30 @@ namespace AstraMilitarum
                 "Plan m26 only: every M2.6 research item takes this many seconds in this session (0 = their own durations). 10 for the m26 run.");
             var failScheme = Config.Bind("Test", "M27FailScheme", false,
                 "Plan m27 only: building the Guard's paint scheme fails in this session, to test that the buildings go back to their donors' colours.");
+            // plan m3: a list of matches between computer players (Testing/M3Runner.cs), in both modes; started by tools/m3/run_m3.sh only
+            var m3List = Config.Bind("Test", "M3List", "matches.tsv", "Plan m3: the match list, a path or a file in BepInEx/m3.");
+            var m3Speed = Config.Bind("Test", "M3Speed", 5f, "Plan m3: game speed (1 to 5 as the game's own table; more raises its last entry). At most one tick per frame.");
+            var m3Extra = Config.Bind("Test", "M3ExtraTicks", 0, "Plan m3: further simulation ticks per frame.");
+            var m3Sample = Config.Bind("Test", "M3SampleTicks", 160, "Plan m3: one row per slot in samples.csv every N ticks (16 per second; 0 = none).");
+            var m3Low = Config.Bind("Test", "M3LowGraphics", true, "Plan m3: a 960x540 window and the lowest Unity quality for this session.");
+            var m3Session = Config.Bind("Test", "M3SessionMatches", 10, "Plan m3: quit after this many matches; the run script starts the game again.");
+            var m3NoTelemetry = Config.Bind("Test", "M3NoTelemetry", false, "Plan m3: do not send the game's match_result report for these test matches (only computer players take part).");
+            if (plan.Value.Trim().ToLowerInvariant() == "m3")
+            {
+                TestDriver.Plan = "m3";
+                TestDriver.QuitAfterShots = quit.Value;
+                TestDriver.StartupGrace = grace.Value;
+                Testing.M3Runner.ListFile = m3List.Value.Trim();
+                Testing.M3Runner.Speed = m3Speed.Value;
+                Testing.M3Runner.ExtraTicks = m3Extra.Value;
+                Testing.M3Runner.SampleTicks = m3Sample.Value;
+                Testing.M3Runner.LowGraphics = m3Low.Value;
+                Testing.M3Runner.SessionMatches = Math.Max(1, m3Session.Value);
+                Testing.M3Runner.NoTelemetry = m3NoTelemetry.Value;
+                TestDriver.Install(harmony);
+                Log.LogInfo("Test driver on: plan m3");
+                return;
+            }
             if (string.IsNullOrWhiteSpace(scenario.Value) && string.IsNullOrWhiteSpace(shots.Value) && waitShots.Value <= 0) return;
             TestDriver.Plan = plan.Value.Trim().ToLowerInvariant();
             TestDriver.Hero = hero.Value.Trim();

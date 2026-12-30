@@ -26,7 +26,8 @@ It is built as a BepInEx plugin and installed with [DoW4 Mod Manager](https://gi
 > items are spread over the Guard's buildings (M2.6). The buildings borrowed from other factions wear the Guard's colours,
 > olive drab and khaki, and you can choose three colours of your own; the Guard can also play Maelstrom and two of the four
 > Defence maps, Avenues of Steel and Chill Grave (M2.7). The buildings still have the shapes of other factions; models of the
-> Guard's own come later.
+> Guard's own come later. A computer player can take the Imperial Guard in the skirmish lobby, at all five difficulties (M3; not
+> tested in full matches yet).
 
 ## Why this is possible
 
@@ -43,7 +44,7 @@ already has, plus our own where nothing exists.
 | M0 | Loader for DoW4, plugin skeleton, game-build check, data enumeration | done, verified in game builds 6968.118629 and 6984.118777 |
 | M1 | Imperial Guard selectable in skirmish; starts with an HQ and units; playable against the stock AI | done, verified in game builds 7037.119288, 7087.119646 and 7153.120364 |
 | M2 | Full build tree with an Enginseer builder, economy, research, stratagems, interface | done, last full test in the game still to come: builder, Infantry Command, Tarantula, power and requisition points, tiers with research, Scout Sentinel and Rogal Dorn, stratagems and wargear, Kasrkin, Special Weapons and Command Squads, Lord Commissar, Field Ordnance Battery, Bunker, Aegis line, mines, Forward Command, Valkyrie Landing Pad, Cadian Sharpshooters, Tank Commander, Castigator, squad orders, Auspex skull, krak grenades, eight more research items, building colours, Maelstrom and two Defence maps done |
-| M3 | An AI that plays the Imperial Guard | planned |
+| M3 | An AI that plays the Imperial Guard | written, test matches still to come |
 | M4 | Balance | planned |
 | M5 | Multiplayer in private lobbies where every player has the same mod version | experimental, separate decision |
 | Models | Guard models from Dawn of War II: Retribution and Dawn of War Gold, converted on your PC | first model works in game (experimental) |
@@ -58,6 +59,7 @@ In `BepInEx/config/nvg.dow4.astramilitarum.cfg`, section `[General]`. Restart th
 | `GuardColourPrimary`, `GuardColourSecondary`, `GuardColourTertiary` | `4A5532`, `9A8E74`, `231F20` | main colour, second colour and trim, as RRGGBB |
 | `Maelstrom` | `true` | the Guard can play Maelstrom maps |
 | `DefenceMaps` | `true` | the Guard can play the Defence maps Avenues of Steel and Chill Grave |
+| `GuardAi` | `true` | computer players can take the Imperial Guard |
 
 ## Models from the older Dawn of War games
 
@@ -140,7 +142,8 @@ Dawn of War IV is developed by KING Art. This project is not affiliated with or 
 > «Вперёд!») и запускает сервочереп «Ауспекс»; касркины могут купить крак-гранаты; в зданиях Гвардии появилось ещё восемь
 > исследований (M2.6). Постройки, взятые у других фракций, окрашены в цвета Гвардии, оливковый и хаки, и можно задать три
 > своих цвета; Гвардия может играть и в «Мальстрём», и на двух из четырёх карт «Обороны»: «Стальные улицы» и «Холодная
-> могила» (M2.7). Формы построек пока чужие; собственные модели Гвардии появятся позже.
+> могила» (M2.7). Формы построек пока чужие; собственные модели Гвардии появятся позже. За Имперскую
+> Гвардию может играть и компьютер, на всех пяти уровнях сложности (M3; полных тестовых матчей ещё не было).
 
 ## Почему это возможно
 
@@ -156,7 +159,7 @@ Dawn of War IV is developed by KING Art. This project is not affiliated with or 
 | M0 | Загрузчик для DoW4, каркас плагина, проверка версии игры, список данных | готово, проверено на сборках 6968.118629 и 6984.118777 |
 | M1 | Гвардию можно выбрать в скирмише; старт со штабом и войсками; игра против обычного ИИ | готово, проверено на сборках 7037.119288, 7087.119646 и 7153.120364 |
 | M2 | Полное дерево построек со строителем-техножрецом, экономика, исследования, стратагемы, интерфейс | готово, последняя полная проверка в игре впереди: строитель, пехотное командование, «Тарантул», энергоузлы и точки реквизиции, уровни с исследованиями, «Часовой» и «Рогал Дорн», стратагемы и снаряжение, касркины, отделения спецоружия и командное, лорд-комиссар, батарея полевой артиллерии, бункер, «Эгида», мины, передовой КП, посадочная площадка, кадианские снайперы, танковый командир, «Кастигатор», приказы, сервочереп «Ауспекс», крак-гранаты ещё восемь исследований, цвета построек, «Мальстрём» и две карты «Обороны» готовы |
-| M3 | ИИ, который играет за Гвардию | в планах |
+| M3 | ИИ, который играет за Гвардию | написан, тестовые матчи впереди |
 | M4 | Баланс | в планах |
 | M5 | Мультиплеер в приватных лобби, где у всех одна версия мода | эксперимент, отдельное решение |
 | Модели | Модели Гвардии из Dawn of War II: Retribution и Dawn of War Gold, конвертация на вашем ПК | первая модель работает в игре (эксперимент) |
@@ -171,6 +174,7 @@ Dawn of War IV is developed by KING Art. This project is not affiliated with or 
 | `GuardColourPrimary`, `GuardColourSecondary`, `GuardColourTertiary` | `4A5532`, `9A8E74`, `231F20` | основной цвет, второй цвет и отделка, RRGGBB |
 | `Maelstrom` | `true` | Гвардия может играть на картах «Мальстрёма» |
 | `DefenceMaps` | `true` | Гвардия может играть на картах «Обороны» «Стальные улицы» и «Холодная могила» |
+| `GuardAi` | `true` | за Имперскую Гвардию может играть компьютер |
 
 ## Модели из старых Dawn of War
 

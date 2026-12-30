@@ -89,13 +89,14 @@ namespace AstraMilitarum.Guard
             return false;
         }
 
-        /// <summary>The one place that decides whether a computer player may take the Guard: not yet (M3).</summary>
-        private static bool AiRefused(GameSetupSlot s) => s.IsOccupiedByAI;
+        /// <summary>Why a computer player in this slot cannot take the Guard; null: it can, or a human sits here (M3).</summary>
+        private static Notice.Text AiRefusal(GameSetupSlot s) => s.IsOccupiedByAI ? IgContent.AiRefusal : null;
 
         /// <summary>Why a slot that chose the Guard cannot start on this map; null: it can.</summary>
         private static Notice.Text Refusal(GameSetupSlot s, ScenarioConfig sc)
         {
-            if (AiRefused(s)) return Notice.NoGuardAi;
+            var no = AiRefusal(s);
+            if (no != null) return no;
             // before Eligible, which turns such a map down for the same reason but could not name it. Not with the switch off: nothing failed then
             if (sc != null && sc.SelectedGameMode == GameMode.Dropzone && IgContent.MaelstromOn && !IgContent.DropzoneReady) return Notice.NoGuardMaelstrom;
             return Eligible(sc) ? null : Notice.NoGuardOnThisMap;
@@ -137,7 +138,7 @@ namespace AstraMilitarum.Guard
             catch (Exception e) { Plugin.Logger.LogError("GetAvailableFactionsAsList: " + e); }
         }
 
-        /// <summary>No IG AI yet (M3): refuse the Guard for an AI-occupied slot, and say why.</summary>
+        /// <summary>Refuses the Guard to a computer player when it cannot play it (AiRefusal), and says why.</summary>
         [HarmonyPatch(typeof(GameSetupSlot), nameof(GameSetupSlot.SwitchFaction))]
         [HarmonyPrefix]
         private static bool SwitchFactionPrefix(GameSetupSlot __instance, F __0)
@@ -145,10 +146,11 @@ namespace AstraMilitarum.Guard
             try
             {
                 if (__0 != F.ImperialGuard || CurrentSkirmishSetup() == null) return true;
-                if (AiRefused(__instance))
+                var no = AiRefusal(__instance);
+                if (no != null)
                 {
-                    Plugin.Logger.LogInfo("The Imperial Guard can only be played by a human for now");
-                    Notice.Show(Notice.NoGuardAi);
+                    Plugin.Logger.LogInfo("Faction refused: " + no.BodyEn);
+                    Notice.Show(no);
                     return false;
                 }
                 if (!IsSkirmishPlayerSlot(__instance.DefaultConfig))
@@ -166,7 +168,7 @@ namespace AstraMilitarum.Guard
         private static Notice.Text _gateShown;
 
         /// <summary>
-        /// Start gate: an AI cannot play the Guard yet, Dropzone ("Maelstrom") needs the Guard drop configuration, and only
+        /// Start gate: a computer player needs its data (M3), Dropzone ("Maelstrom") needs the Guard drop configuration, and only
         /// eligible skirmish maps are prepared (Refusal). The footer's start (MenuFooterViewModel.FullSizeStart 00A89C90) runs only
         /// when this returns true. The reason is display text: the game localizes its own before returning it, and the
         /// session bar shows it as given (SessionStateModuleViewModel.RefreshSessionState 00AB9A10), so it is written in
@@ -408,23 +410,54 @@ namespace AstraMilitarum.Guard
         /// <summary>
         /// Every single-player battle start (lobby, restart, save load; campaign and Crusade too) passes here before the
         /// battle systems are built. For a skirmish scenario with an IG slot: mark the match and enable the Guard units.
-        /// Decided from the call's own arguments, so restarts and save loads are covered. Multiplayer (StartClient) and
-        /// replays (StartReplay) do not come here. M2.3: the Guard stratagem collection is armed only for a Guard
-        /// skirmish whose slot was edited, and disarmed at every other start (see IgContent.ArmStratagems for the replay gap).
+        /// Decided from the call's own arguments, so restarts and save loads are covered. Multiplayer (StartClient) does not come
+        /// here; replays do the same through Replays below (M3). M2.3: the Guard stratagem collection is armed only for a Guard
+        /// skirmish whose slot was edited, and disarmed at every other start.
         /// M2.5: the Guard reserve (rsv_imp_main, handed out by faction at tick 0) the same way: IgContent.ArmReserve.
+        /// M3: the Guard rows in the plot lists, only when a computer player has the Guard: IgContent.ArmAi.
         /// M2.7: the Guard's paint scheme the same way: IgContent.GuardScheme.
         /// </summary>
         [HarmonyPatch(typeof(KingArt.GameLib.Game), nameof(KingArt.GameLib.Game.StartLocal))]
         [HarmonyPrefix]
         private static void StartLocalPrefix(ScenarioConfig __0, BattlePlanConfig __2, BattleSetup __3) => ArmMatch(__0, __2, __3, "StartLocal");
 
-        /// <summary>The body of the start prefix, on its own so that Game.StartReplay, which has the same first four arguments, can call
-        /// it too (M3). how names the caller for the log.</summary>
+        /// <summary>
+        /// M3: a replay is a new run of the simulation from the recorded setup, commands and seed, so it needs the same arming as the
+        /// match: without it the Guard slot has no units, stratagems or command points, and GetUnitRatingPrefix is off, so any computer
+        /// player ends the replay with the error popup. It also disarms what a Guard match left on before the replay of another match.
+        /// Reached only through LoadServerReplay (test plan m3; the game has no menu entry for local replays). Patched on its own
+        /// (Plugin.Load): without it only Guard replays do not work.
+        /// </summary>
+        internal static class Replays
+        {
+            /// <summary>Game.StartReplay 03964790 (7153), 1 alias: classes, an array, int, bool; the first four arguments are StartLocal's.</summary>
+            [HarmonyPatch(typeof(KingArt.GameLib.Game), nameof(KingArt.GameLib.Game.StartReplay))]
+            [HarmonyPrefix]
+            private static void StartReplayPrefix(ScenarioConfig __0, BattlePlanConfig __2, BattleSetup __3) => ArmMatch(__0, __2, __3, "StartReplay");
+        }
+
+        /// <summary>A computer player? The slot's AIType alone does not say so: the lobby leaves AIType.Skirmish on the human's own slot
+        /// (GetBattleSetup 006E0D30 hands the slots out as the map has them) and names the players in OperatorsConfig (StartGame 00AB82C0),
+        /// which saves and replays keep. A direct start has no operators yet; the game then makes them from the AIType
+        /// (ServiceGame.CreateOperatorsConfig 00F67CD0).</summary>
+        private static bool IsComputer(BattleSetup setup, BattleSetup.Slot slot)
+        {
+            const KingArt.BattleLib.Config.OperatorConfigs.AIType skirmish = KingArt.BattleLib.Config.OperatorConfigs.AIType.Skirmish;
+            var operators = setup.OperatorsConfig?.Operators;
+            if (operators == null || operators.Count == 0) return slot.AIType == skirmish;
+            for (int i = 0; i < operators.Count; i++)
+                if (operators[i] != null && operators[i].BattleSlotId == slot.BattleSlotId)
+                    return operators[i].TryCast<KingArt.BattleLib.Config.OperatorConfigs.AIOperatorConfig>()?.AIType == skirmish;
+            return false;
+        }
+
+        /// <summary>The body of both start prefixes. how names the caller for the log.</summary>
         private static void ArmMatch(ScenarioConfig scenario, BattlePlanConfig plan, BattleSetup setup, string how)
         {
             try
             {
                 IgMatchRunning = false;
+                IgContent.ArmAi(false);          // M3: the plot rows; never throws
                 IgContent.Shared.Apply(false);
                 IgContent.ArmStratagems(false);  // before any return: campaign, Crusade and other starts get no Guard stratagem
                 IgContent.ArmReserve(false, scenario?.Identifier ?? "?");   // the same for the reserve; logged per start (never throws)
@@ -434,14 +467,19 @@ namespace AstraMilitarum.Guard
                 int type = (int)scenario.ScenarioType;
                 if ((type & ScenarioSkirmish) == 0 || (type & (ScenarioCampaign | ScenarioLastStand)) != 0) return;
                 var slots = setup.Slots;
-                string heroes = "";
+                string players = "";
+                bool anyAi = false;
                 for (int i = 0; i < slots.Count; i++)
                 {
                     if (slots[i]?.ChosenFaction != F.ImperialGuard) continue;
                     IgMatchRunning = true;
+                    bool ai = IsComputer(setup, slots[i]);
+                    anyAi |= ai;
+                    // HeroSystem.RegisterFactionHeroes throws on a null list; the lobby never leaves one, a direct start could
+                    if (slots[i].ChosenHeroIdentifiers == null) slots[i].ChosenHeroIdentifiers = new Il2CppSystem.Collections.Generic.List<string>();
                     // HeroSystem.RegisterFactionHeroes registers exactly these as the slot's buildable heroes
                     var chosen = slots[i].ChosenHeroIdentifiers;
-                    heroes += $" slot {(int)slots[i].BattleSlotId} hero {(chosen != null && chosen.Count > 0 ? chosen[0] : "none")};";
+                    players += $" slot {(int)slots[i].BattleSlotId} {(ai ? "AI " + slots[i].AIDifficulty : "human")}, team {(int)slots[i].ChosenTeam}, hero {(chosen != null && chosen.Count > 0 ? chosen[0] : "none")};";
                 }
                 if (!IgMatchRunning) return;
                 // the mod's names, in the language of this match; first, so a failing whitelist edit cannot skip it
@@ -456,7 +494,9 @@ namespace AstraMilitarum.Guard
                 // register Hidden, with the game's "No Whitelist entry found" warnings)
                 IgContent.ArmStratagems(edited > 0 && listed);
                 IgContent.Shared.Apply(true);
-                Plugin.Logger.LogInfo($"Imperial Guard skirmish starting: {scenario.Identifier}, Guard units enabled for {edited} slot(s);{heroes}");
+                if (anyAi && !IgContent.AiReady) Plugin.Logger.LogError("Imperial Guard: a computer player has the Guard, but its data is not there (an old save?); it will not build an army");
+                IgContent.ArmAi(anyAi && edited > 0);   // M3, last: Guard rows in the plot lists, only while a computer player has the Guard
+                Plugin.Logger.LogInfo($"Imperial Guard skirmish {(how == "StartReplay" ? "replay" : "starting")}: {scenario.Identifier}, Guard units enabled for {edited} slot(s);{players}");
             }
             catch (Exception e) { Plugin.Logger.LogError($"Game.{how}: " + e); }
         }
@@ -467,6 +507,7 @@ namespace AstraMilitarum.Guard
         {
             // multiplayer, Last Stand and co-op never call StartLocal
             IgMatchRunning = false;
+            IgContent.ArmAi(false);          // M3, never throws
             IgContent.Shared.Apply(false);
             IgContent.ArmStratagems(false);  // never throws
             IgContent.ArmReserve(false);     // never throws

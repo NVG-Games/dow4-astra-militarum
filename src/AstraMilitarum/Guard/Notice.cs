@@ -97,9 +97,18 @@ namespace AstraMilitarum.Guard
         internal static readonly Text NoGuardAi = new Text
         {
             TitleEn = "Astra Militarum mod",
-            BodyEn = "The Imperial Guard has no computer opponent yet: only a human player can play it.",
+            BodyEn = "The Imperial Guard's computer player did not load in this session (see the BepInEx log). Only a human player can play it.",
             TitleRu = "Мод «Астра Милитарум»",
-            BodyRu = "У Астра Милитарум пока нет компьютерного противника: играть за неё может только человек.",
+            BodyRu = "Компьютерный игрок за Астра Милитарум в этой сессии не загрузился (см. журнал BepInEx). Играть за неё может только человек.",
+        };
+
+        /// <summary>M3: General.GuardAi = false.</summary>
+        internal static readonly Text GuardAiOff = new Text
+        {
+            TitleEn = "Astra Militarum mod",
+            BodyEn = "Computer players are not allowed to play the Imperial Guard: GuardAi = false in BepInEx/config/nvg.dow4.astramilitarum.cfg.",
+            TitleRu = "Мод «Астра Милитарум»",
+            BodyRu = "Компьютерным игрокам запрещено играть за Астра Милитарум: в BepInEx/config/nvg.dow4.astramilitarum.cfg стоит GuardAi = false.",
         };
 
         internal static readonly Text NoGuardMaelstrom = new Text

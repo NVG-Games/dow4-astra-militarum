@@ -35,6 +35,9 @@ namespace AstraMilitarum.Guard
         /// initializers in different files of a partial class run in no guaranteed order.</summary>
         internal static readonly List<string> Buildable = new List<string> { CadiansSource, ShockSource, Commander, Veteran, Enginseer };
 
+        /// <summary>[P] The Chaplain and the Chief Librarian have 10.</summary>
+        private const int HeroRating = 10;
+
         internal static bool Injected { get; private set; }
         /// <summary>VanillaUiPrint at the top of Inject (D16), compared in SelfTestNames.</summary>
         private static string _vanillaUi;
@@ -320,6 +323,7 @@ namespace AstraMilitarum.Guard
             catch (Exception e) { Plugin.Logger.LogError("Imperial Guard content self-test failed: " + e); }
             if (nodes != null) AddNodes(nodes);   // ends with the capture-point name check
             SelfTestM27();   // after the last Register; never throws
+            AddAi();   // M3: the computer player's data; everything it names is registered by now. Never throws
         }
 
         /// <summary>Prepares one part (M2.4 on); null (logged) if it throws, so the rest of the faction goes on without it.</summary>
@@ -462,6 +466,7 @@ namespace AstraMilitarum.Guard
             var source = Get<UnitData>(sourceId);
             var hero = Copy<UnitData>(sourceId, id);
             hero.SimulationData.IsHeroUnit = true;
+            hero.SimulationData.RatingForSkirmish = HeroRating;   // M3: what every skirmish AI thinks he is worth; vanilla: -1, i.e. _rating 5, a Cadian squad's
             AddTag(hero.GameplayTags, TypeRef<KingArt.BattleLib.Public.Tag.Type_Hero>());
             AddTag(hero.SpawnlordTags, TypeRef<KingArt.BattleLib.Public.SpawnlordTag.Hero_Any>());
             // heroes of the playable factions carry no population cost
