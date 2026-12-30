@@ -45,6 +45,7 @@ namespace AstraMilitarum.Guard
             "UpgradeIconsAtlas$$Icon_abi_imp_commander_global_antiork_buff", "UpgradeIconsAtlas$$Icon_abi_imp_rogaldorntank_cannon_attack",
             "UpgradeIconsAtlas$$Icon_abi_spm_chaplainuniq_boost_offense", "UpgradeIconsAtlas$$Icon_abi_spm_chaplainuniq_charge",
             "UpgradeIconsAtlas$$Icon_abi_spm_chflibruniq_attach_buff_defensive", "UpgradeIconsAtlas$$Icon_abi_spm_chflibruniq_rapid",
+            "UpgradeIconsAtlas$$Icon_abi_spm_dreadnoughtrdm_macroplasmainci_overcharge",   // the game's own for the heroes' Plasma Supercharge
             "UpgradeIconsAtlas$$Icon_abi_spm_general_grenade_throw", "UpgradeIconsAtlas$$Icon_abi_spm_infiltrat_heal",
             "UpgradeIconsAtlas$$Icon_abi_spm_phoboscptuniq_bomb_plant", "UpgradeIconsAtlas$$Icon_abi_spm_phoboscptuniq_snipershot",
             "UpgradeIconsAtlas$$Icon_abi_spm_termcptuniq_battlecry", "UpgradeIconsAtlas$$Icon_res_adm_fortification_price_reduction",

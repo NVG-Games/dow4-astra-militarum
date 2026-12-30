@@ -1,0 +1,21 @@
+# Space Marine squads against Ork squads for about the same money (requisition + 3 x power). id, side a, side b
+int.choppa	spm_intercessor_boltrifle*2	ork_choppaboy_choppa*5
+int.shoota	spm_intercessor_boltrifle*2	ork_shootaboy_shoota*5
+int.dread	spm_intercessor_boltrifle*2	ork_deffdread_bigshoota*2
+int.mega	spm_intercessor_boltrifle*2	ork_meganob_kustomshoota*2
+asi.choppa	spm_asintercessor_chainswd*2	ork_choppaboy_choppa*5
+asi.shoota	spm_asintercessor_chainswd*2	ork_shootaboy_shoota*5
+asi.mega	spm_asintercessor_chainswd*2	ork_meganob_kustomshoota*2
+inf.choppa	spm_infiltrat_boltcarbine*3	ork_choppaboy_choppa*6
+blade.choppa	spm_bladeguard*1	ork_choppaboy_choppa*4
+blade.mega	spm_bladeguard*2	ork_meganob_kustomshoota*3
+term.choppa	spm_terminator_stormbolter*1	ork_choppaboy_choppa*4
+term.mega	spm_terminator_stormbolter*1	ork_meganob_kustomshoota*2
+drd.choppa	spm_dreadnoughtrdm_onsgatling*1	ork_choppaboy_choppa*5
+drd.shoota	spm_dreadnoughtrdm_onsgatling*1	ork_shootaboy_shoota*5
+drd.dread	spm_dreadnoughtrdm_onsgatling*1	ork_deffdread_bigshoota*2
+glad.choppa	spm_gladiator_reaper*1	ork_choppaboy_choppa*5
+glad.dread	spm_gladiator_reaper*1	ork_deffdread_bigshoota*2
+glad.gork	spm_gladiator_reaper*1	ork_gorkanaut_megashoota*1
+rep.choppa	spm_repulsorexec_plasmainci*1	ork_choppaboy_choppa*6
+rep.dread	spm_repulsorexec_plasmainci*1	ork_deffdread_bigshoota*2

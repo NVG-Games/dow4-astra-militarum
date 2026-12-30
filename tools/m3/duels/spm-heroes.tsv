@@ -1,0 +1,7 @@
+# heroes against Ork squads for about the same money. id, side a, side b
+tcpt.choppa	spm_termcptuniq*1	ork_choppaboy_choppa*4
+tcpt.shoota	spm_termcptuniq*1	ork_shootaboy_shoota*4
+libr.choppa	spm_chflibruniq*1	ork_choppaboy_choppa*3
+libr.shoota	spm_chflibruniq*1	ork_shootaboy_shoota*3
+chap.choppa	spm_chaplainuniq*1	ork_choppaboy_choppa*4
+chap.shoota	spm_chaplainuniq*1	ork_shootaboy_shoota*4

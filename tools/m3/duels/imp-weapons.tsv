@@ -1,0 +1,12 @@
+# Cadians who buy a special weapon first (its price is in the number after @): is it worth more than another squad? id, side a, side b
+cadF.choppa	imp_guardsman_lasgun[flamer]@120*7	ork_choppaboy_choppa*5
+cadF.beast	imp_guardsman_lasgun[flamer]@120*7	ork_beastboy_choppa*4
+cadG.choppa	imp_guardsman_lasgun[grenadelauncher]@130*6	ork_choppaboy_choppa*5
+cadG.dread	imp_guardsman_lasgun[grenadelauncher]@130*8	ork_deffdread_bigshoota*2
+cadG.mega	imp_guardsman_lasgun[grenadelauncher]@130*7	ork_meganob_kustomshoota*2
+cadM.choppa	imp_guardsman_lasgun[meltagun]@130*6	ork_choppaboy_choppa*5
+cadM.dread	imp_guardsman_lasgun[meltagun]@130*8	ork_deffdread_bigshoota*2
+cadM.mega	imp_guardsman_lasgun[meltagun]@130*7	ork_meganob_kustomshoota*2
+cadP.choppa	imp_guardsman_lasgun[plasmagun]@125*6	ork_choppaboy_choppa*5
+cadP.dread	imp_guardsman_lasgun[plasmagun]@125*8	ork_deffdread_bigshoota*2
+cadP.mega	imp_guardsman_lasgun[plasmagun]@125*7	ork_meganob_kustomshoota*2

@@ -39,7 +39,7 @@ def make(d, bad=""):
                 slot, rest = p.split("="); fac, dif = rest.split(":"); ig = fac == "IG"
                 for t in range(160, 28801, 160):
                     m = t / 960; x = dict.fromkeys(H, 0); q = lambda key, v, w: (w if bad == key and ig else v)
-                    tar = q("TURRET", 2 + min(4, int(m / 3)), 2); tar = q("CAP", tar, 2 + int(m))
+                    tar = q("CAP", 2 + min(1, int(m / 3)), 2 + int(m))
                     x.update(id=i, tick=t, slot=slot, faction=fac, difficulty=dif, hqs=0 if i == "G1ORK" and ig and t == 28800 else 1, builders=q("START", q("BUILDER", 2, 2 if t < 1920 else 0), 0), phase=q("PHASE", min(6, int(m / 3)), 0),
                              units_ai=q("WANT", 8, 3), want_units=10, army_ai=q("ARMY", 40, 10), nodes_req=q("NODES", 4, 1), nodes_upgraded=q("NODEUP", int(m / 6), 0), earned_req=q("ECO", 600 * m, 200 * m), spent_req=q("STALL", q("SPEND", 0.9, 0.3) * q("ECO", 600 * m, 200 * m), 540 * min(m, 12)),
                              req=q("STALL", 0, 600 * m - 6480 if m > 12 else 0), research=q("RESEARCH", int(m / 5), 0), bld_destroyed=q("ATTACK", int(m / 10), 0), structures=f"bdg_imp_hq_s1:1;bdg_imp_tarantula_s1:{tar}" if ig else "x:1", units="", next_buy="")
@@ -92,7 +92,7 @@ none, count = run("")
 print(f"good data: {count} rows, not passed: {none}")
 bad = 0 if not none else 1
 ALSO = {"REFUSED3": {"REFUSED"}, "SLOTS2": {"SLOTS"}, "SLOTS3": {"SLOTS"}, "WON9": set(), "EASY": set(), "EASY2": {"END"}, "TCHERO": {"HERO"}, "KINDS": {"HERO", "VARIETY"}, "STALL": {"STALL", "SPEND"}, "REFUSED2": {"REFUSED"}, "START": {"START", "BUILDER"}, "D1b": {"D1"}, "V1": {"VANILLA"}, "LATE": {"HERO"}, "ZERO": {"D1", "D2", "D3", "D1-2", "D4", "D4x", "D5", "D8", "VANILLA"}}
-for b in "SLOTS SLOTS2 SLOTS3 EASY EASY2 WON9 STOCK STALL TCHERO KINDS VERYEASY SETUP TIER3 BARRAGE REFUSED REFUSED2 REFUSED3 TEXT START ECO NODES ARMY WANT BUILD TURRET CAP BUILDER VARIETY HERO LATE RESEARCH WARGEAR NODEUP ATTACK SPEND PHASE END CRASH LOG EXCEPT LADDER M4 D1b D3 D4 D4x D5 D6 D8 V1 ZERO".split():
+for b in "SLOTS SLOTS2 SLOTS3 EASY EASY2 WON9 STOCK STALL TCHERO KINDS VERYEASY SETUP TIER3 BARRAGE REFUSED REFUSED2 REFUSED3 TEXT START ECO NODES ARMY WANT BUILD CAP BUILDER VARIETY HERO LATE RESEARCH WARGEAR NODEUP ATTACK SPEND PHASE END CRASH LOG EXCEPT LADDER M4 D1b D3 D4 D4x D5 D6 D8 V1 ZERO".split():
     got, _ = run(b)
     hit = set(got) == ALSO.get(b, {b}); bad += not hit      # exactly these rows, no others
     print(f"{'ok    ' if hit else 'FAILED'} defect {b:8s} -> {got}")

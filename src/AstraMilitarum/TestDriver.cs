@@ -187,9 +187,11 @@ namespace AstraMilitarum
                     Plugin.Logger.LogWarning($"Test driver: EventSystem.Update did not run for 5 s; running '{_uiActionName}' from ExecuteTasks");
                     RunUiAction();
                 }
+                if (Plan == "m3" && !Testing.M3Runner.On) return;
+                Testing.SmallWindow.Keep(now);   // before the start-up grace and after the plan's end, too: it also closes the game
                 if (Plan == "m3")
                 {
-                    if (Testing.M3Runner.On && now >= StartupGrace) Testing.M3Runner.Frame(now);   // its own poll; every frame because of ExtraTicks
+                    if (now >= StartupGrace) Testing.M3Runner.Frame(now);   // its own poll; every frame because of ExtraTicks
                     return;
                 }
                 if (_phase == Phase.Done || now < _nextPoll) return;
@@ -225,7 +227,7 @@ namespace AstraMilitarum
             var battle = KingArt.BattleLib.Battle.Instance;
             if (!(M1 || Observer27) || !QuitAfterShots || (battle != null && battle.Pointer != _battle)) return;
             Plugin.Logger.LogInfo("Test driver: quitting after the stop");
-            Application.Quit();
+            Testing.SmallWindow.Quit();
         }
 
         /// <summary>Queues an action that stands in for a click; it runs in the next EventSystem.Update. A throwing action
@@ -414,7 +416,7 @@ namespace AstraMilitarum
                         if ((M1 || Observer27) && QuitAfterShots && battle == null)   // never in another battle
                         {
                             Plugin.Logger.LogInfo("Test driver: quitting after the stop");
-                            Application.Quit();
+                            Testing.SmallWindow.Quit();
                         }
                         return;
                     }
@@ -539,7 +541,7 @@ namespace AstraMilitarum
                         {
                             Plugin.Logger.LogInfo("Test driver: quitting after the screenshots");
                             _phase = Phase.Done;
-                            Application.Quit();
+                            Testing.SmallWindow.Quit();
                         }
                     }
                     return;

@@ -24,6 +24,9 @@ namespace AstraMilitarum.Guard
         internal const string ShockSource = "unit_imp_guardsman_shocktroop-lasgun";
         internal const string CadiansSkm = "unit_imp_guardsman_lasgun_skm";
         internal const string ShockSkm = "unit_imp_guardsman_shocktroop_skm";
+        /// <summary>[P] M4: ten men with the Cadians' lasguns; vanilla asks 150 for half a squad of theirs (100). At 80 they still were a third
+        /// weaker than Cadians for the same money (plan duels). They keep a weapon slot for every five men.</summary>
+        internal const float ShockPrice = 60f;
         internal const string ArtilleryAbility = "abi_imp_commander_artillery_skm";
         internal const string UpgCmdArtillery = "upg_imp_commander_artillery_skm";
         internal const string UpgCmdPlasma = "upg_imp_commander_plasma_skm";
@@ -36,7 +39,9 @@ namespace AstraMilitarum.Guard
         /// <summary>Special weapons for both squads: requisition, power, seconds [P] (DESIGN 3.2).</summary>
         internal static readonly (string Weapon, float Req, float Pow, float Seconds)[] GuardsmanWeapons =
         {
-            ("flamer", 35f, 0f, 15f), ("grenadelauncher", 45f, 0f, 15f), ("meltagun", 50f, 5f, 18f), ("plasmagun", 40f, 5f, 18f),   // M4 [P]: was 60/10 for about 350 damage a minute; the meltagun does 1570 for 50/5
+            // M4 [P]: about the prologue's prices again (20, 30, 30, 40), and no power. One gun among twenty lasguns is worth a fifth to a third of a
+            // squad (100); at 35 to 65 two more squads always beat three armed ones (plan m3's duels)
+            ("flamer", 20f, 0f, 12f), ("grenadelauncher", 30f, 0f, 12f), ("meltagun", 30f, 0f, 12f), ("plasmagun", 25f, 0f, 12f),
         };
         /// <summary>Vanilla requisition of the weapon upgrades (all 5 s, no power), checked to stay as it is.</summary>
         private static readonly Dictionary<string, float> VanillaWeaponReq =
@@ -120,7 +125,9 @@ namespace AstraMilitarum.Guard
                 for (int i = 0; i < l.Count; i++) l[i] = w.Weapons[l[i]._identifier];  // a class list: set_Item is safe
             }
             w.Cadians = Squad(CadiansSource, CadiansSkm, w.Weapons, ownName: false);
+            w.Cadians.SimulationData.RatingForSkirmish = CadianRating;
             w.Shock = Squad(ShockSource, ShockSkm, w.Weapons, ownName: true);
+            w.Shock.SimulationData.RatingForSkirmish = ShockRating;
             if (CommanderWargear) PrepareCommanderWargear(w);
             ValidateWargear(w, commander);
             if (w.CommanderSlot != null) HeroSlots(commander).Add(w.CommanderSlot);  // a class list; DropWargear takes it out again
@@ -448,7 +455,7 @@ namespace AstraMilitarum.Guard
                 Check(string.Join(",", found) == tags, $"{squad.Identifier}: slots [{string.Join(", ", found)}]");
             }
             if (w.CmdArtillery == null) return;
-            foreach (var (id, r, p, ability) in new[] { (UpgCmdArtillery, 150f, 30f, ArtilleryAbility), (UpgCmdPlasma, 75f, 15f, "abi_imp_commander_plasma_overcharge") })
+            foreach (var (id, r, p, ability) in new[] { (UpgCmdArtillery, 150f, 30f, ArtilleryAbility), (UpgCmdPlasma, 75f, 15f, PlasmaAbility) })
             {
                 UpgradeSimulationData s = null;
                 Check(AbstractSimulationData<UpgradeSimulationData>.TryGetEntry(id, out s) && s != null, id + " has no simulation data");
@@ -528,7 +535,7 @@ namespace AstraMilitarum.Guard
                 string layout = string.Join("; ", text);
                 string expected = hero == Commander
                     ? "ability: upg_imp_commander_areabuff_ability"
-                    : "ability: upg_imp_commander_areabuff_ability; ability: upg_imp_commander_plasma_supercharge";
+                    : "ability: upg_imp_commander_areabuff_ability; ability: " + VeteranPlasma;
                 if (hero == Commander && CommanderWargearReady)
                 {
                     if (!equipment) problems.Add($"{hero}: no equipment slot with {UpgCmdArtillery}, {UpgCmdPlasma} ({layout})");

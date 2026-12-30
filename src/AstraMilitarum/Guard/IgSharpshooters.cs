@@ -79,7 +79,7 @@ namespace AstraMilitarum.Guard
             var vpop = Find<PopulationCostOptionData>(Get<UnitData>(CadiansSource).UnitySystemData);
             Check(pop?.SimulationData != null, CadiansSource + " has no population cost");
             CheckOwn(Sharpshooters, (pop, vpop, "population cost"), (pop.SimulationData, vpop?.SimulationData, "population simulation data"));
-            pop.SimulationData._amount = 1;                               // [P] ROSTER 1.5 (Cadians 2)
+            pop.SimulationData._amount = 1;                               // [P] ROSTER 1.5 (Cadians 4)
 
             // Aimed Shot: ability, upgrade and a one-cell slot holder (all built before the unit's lists are touched again)
             TriggerWeaponAbilityData abi = null;
@@ -123,7 +123,7 @@ namespace AstraMilitarum.Guard
             var s2 = u.SimulationData;
             s2._armor = p.Armour = 1;                                     // [P] ROSTER 1.5; +1 with Flak (Set_StarterUnits)
             s2._rangedCombatRange = 90f;                                  // closes to las-fusil range
-            s2.RatingForSkirmish = p.Rating = 6;                          // [P]
+            s2.RatingForSkirmish = p.Rating = SharpshooterRating;                          // [P]
             SquadText(u, CadiansSource, "IngameHUDAtlas$$Generic_Icon_Sniper");   // the cards stay the Guardsman's
             p.Option = InfantryOption(u, 15f, 150f, 10f, t.Tactica);      // [P] ROSTER 1.5; T2
             p.Weapons.AddRange(new[] { fusil, aimed });

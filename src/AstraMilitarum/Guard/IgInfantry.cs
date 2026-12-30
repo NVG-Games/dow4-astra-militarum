@@ -239,6 +239,10 @@ namespace AstraMilitarum.Guard
 
         // ---- Special Weapons Squad (T1) ----------------------------------------------------------------------
 
+        /// <summary>[P] M4: ten men. With six (270 health) the squad fell in 12 s to Deff Dreads for the same money, after two volleys (plan duels).</summary>
+        internal const int SwsTroopers = 6;
+        internal static readonly (float Req, float Pow) SwsPrice = (110f, 5f);
+
         private static SquadContent PrepareSws()
         {
             string vanilla = VanillaInfantryPrint();
@@ -248,14 +252,14 @@ namespace AstraMilitarum.Guard
             var ms = u.Models;
             Check(ms.Count == 3 && ms[0].Model?._identifier == Trooper && ms[0].Amount == 18 && ms[1].Model?._identifier == SergeantModel
                   && ms[1].Amount == 1 && ms[2].Model?._identifier == MeltaModel && ms[2].Amount == 1, MeltaSquadSource + " changed shape: " + ModelsOf(u));
-            ms[0].Amount = 2;   // 2 lasguns, 1 sergeant, 3 meltas = 6 men (ROSTER 1.1 row 3); ModelAmount is a class
+            ms[0].Amount = SwsTroopers;   // and the sergeant and 3 meltas; ModelAmount is a class
             ms[2].Amount = 3;
             if (SquadModelClones) TryModels(p.Part, () =>
             {
                 var melta = WeaponClone("wpn_imp_guardsman_meltagun", WpnSwsMelta, 80f, 10);   // [P] ROSTER "AP 5 -> ~10"; MaxRange 40 kept
                 var model = ModelClone(MeltaModel, MdlSwsMelta, 45, new Dictionary<string, WeaponSharedData> { ["wpn_imp_guardsman_meltagun"] = melta });
                 // three men, three hits: the recipe counted 3 x 80 per 3 s, but the vanilla melta's mount is shared and gave one (m24 runs).
-                // 80 a man stays [P]: against armour 8 and 9 that is 0.9 and 1.0 x three Eradicators, on 270 health. 60 would be 0.7 x (M4)
+                // 80 a man stays [P]: against armour 8 and 9 that is 0.9 and 1.0 x three Eradicators, on 450 health
                 OwnMounts(model, MeltaModel, WpnSwsMelta);
                 p.Weapons.Add(melta);
                 p.AddModel(model, 45);
@@ -272,9 +276,9 @@ namespace AstraMilitarum.Guard
             var s = u.SimulationData;
             s._armor = p.Armour = 1;        // [P] ROSTER 1.5; the source's value
             s._rangedCombatRange = 40f;     // [P] closes to melta range (the source's 50 leaves the meltas idle at 40-50)
-            s.RatingForSkirmish = p.Rating = 7;   // [P] AI rating (GetRatingForSkirmish 032C2680)
+            s.RatingForSkirmish = p.Rating = SwsRating;   // [P] AI rating (GetRatingForSkirmish 032C2680)
             SquadText(u, MeltaSquadSource, "IngameHUDAtlas$$Generic_Icon_ArmorPen");
-            p.Option = InfantryOption(u, 15f, 120f, 15f, tactica: null);   // [P] ROSTER 1.5; T1
+            p.Option = InfantryOption(u, 15f, SwsPrice.Req, SwsPrice.Pow, tactica: null);   // [P] T1
             p.SimCheck = CheckSwsSim;
             ValidateSws(p);
             Check(VanillaInfantryPrint() == vanilla, "an SWS edit reached vanilla data");
@@ -282,6 +286,12 @@ namespace AstraMilitarum.Guard
         }
 
         // ---- Kasrkin (T2) --------------------------------------------------------------------------------------
+
+        /// <summary>[P] M4: with 100 health a man and 220 damage a minute, for 200 + 15, the Kasrkin still lost to Ork boyz for the same money and
+        /// left them 84 % (plan duels); Sicarians left 47 %, Intercessors won with 54 %.</summary>
+        internal const int KasrkinHp = 120, KasrkinArmour = 4, HellgunAp = 5;
+        internal const float HellgunDamage = 270f;
+        internal static readonly (float Req, float Pow) KasrkinPrice = (190f, 5f);
 
         /// <summary>The Kasrkin; w (the M2.3 wargear) may be null: then they come without equipment slots.</summary>
         private static SquadContent PrepareKasrkin(TierContent t, WargearContent w)
@@ -296,14 +306,14 @@ namespace AstraMilitarum.Guard
                   && ms[1].Model?._identifier == SergeantModel && ms[1].Amount == 1, ShockSource + " changed shape: " + ModelsOf(u));
             if (SquadModelClones) TryModels(p.Part, () =>
             {
-                var hg = WeaponClone("wpn_imp_guardsman_lasgun", WpnHellgun, 180f, 4);               // [P] ROSTER "AP ~4"; vanilla 100 dpm, AP 1
-                var hgm = WeaponClone("wpn_imp_guardsman_lasgun_moving", WpnHellgunMoving, 180f, 4); // keeps its x0.7 moving modifier
+                var hg = WeaponClone("wpn_imp_guardsman_lasgun", WpnHellgun, HellgunDamage, HellgunAp);               // [P] vanilla 100 dpm, AP 1
+                var hgm = WeaponClone("wpn_imp_guardsman_lasgun_moving", WpnHellgunMoving, HellgunDamage, HellgunAp); // keeps its x0.7 moving modifier
                 var map = new Dictionary<string, WeaponSharedData> { ["wpn_imp_guardsman_lasgun"] = hg, ["wpn_imp_guardsman_lasgun_moving"] = hgm };
-                var trooper = ModelClone(Trooper, MdlKasrkin, 70, map);        // [P] melee kept: 2 of 3 WeaponData retargeted
-                var sgt = ModelClone(SergeantModel, MdlKasrkinSgt, 70, map);   // [P] 10 x 70 = 700 (ROSTER 1.5: 650-700)
+                var trooper = ModelClone(Trooper, MdlKasrkin, KasrkinHp, map);        // [P] melee kept: 2 of 3 WeaponData retargeted
+                var sgt = ModelClone(SergeantModel, MdlKasrkinSgt, KasrkinHp, map);
                 p.Weapons.AddRange(new[] { hg, hgm });
-                p.AddModel(trooper, 70);
-                p.AddModel(sgt, 70);
+                p.AddModel(trooper, KasrkinHp);
+                p.AddModel(sgt, KasrkinHp);
                 p.Fallback.Add((ms[0], ms[0].Model));
                 p.Fallback.Add((ms[1], ms[1].Model));
                 ms[0].Model = trooper;   // sergeant last, as in the source: the swap walks from the last entry and skips it
@@ -324,10 +334,10 @@ namespace AstraMilitarum.Guard
                 if (KasrkinWargear) Plugin.Logger.LogWarning("Kasrkin (M2.4): the M2.3 wargear is not in; Kasrkin without equipment slots");
             }
             var s = u.SimulationData;
-            s._armor = p.Armour = p.Cloned ? 3 : 4;   // [P] ROSTER 1.5 armour 3; Flak +1 through the inherited gameplay tag Set_StarterUnits
-            s.RatingForSkirmish = p.Rating = 8;       // [P]
+            s._armor = p.Armour = KasrkinArmour;   // [P] the storm troopers' carapace; Flak +1 through the inherited gameplay tag Set_StarterUnits
+            s.RatingForSkirmish = p.Rating = KasrkinRating;       // [P]
             SquadText(u, ShockSource, "IngameHUDAtlas$$Generic_Icon_HeavyRanged");
-            p.Option = InfantryOption(u, 20f, 200f, 20f, t.Tactica);   // [P] ROSTER 1.5; T2
+            p.Option = InfantryOption(u, 20f, KasrkinPrice.Req, KasrkinPrice.Pow, t.Tactica);   // [P] T2
             p.SimCheck = CheckKasrkinSim;
             ValidateKasrkin(p, t, w);
             Check(VanillaInfantryPrint() == vanilla, "a Kasrkin edit reached vanilla data");
@@ -466,7 +476,7 @@ namespace AstraMilitarum.Guard
 
             var s = u.SimulationData;
             s._armor = p.Armour = 2;              // [P] ROSTER 1.5
-            s.RatingForSkirmish = p.Rating = 6;   // [P]
+            s.RatingForSkirmish = p.Rating = CommandRating;   // [P]
             SquadText(u, CadiansSource, "IngameHUDAtlas$$Generic_Icon_Tactical");
             p.Option = InfantryOption(u, 18f, 160f, 15f, t.Tactica);   // [P] ROSTER 1.5; T2
             p.SimCheck = CheckCommandSquadSim;
@@ -523,7 +533,7 @@ namespace AstraMilitarum.Guard
         private static void ValidateSws(SquadContent p)
         {
             var u = p.Unit;
-            ValidateSquadCommon(p, $"{Trooper} 2, {SergeantModel} 1, {(p.Cloned ? MdlSwsMelta : MeltaModel)} 3", 15f, 120f, 15f);
+            ValidateSquadCommon(p, $"{Trooper} {SwsTroopers}, {SergeantModel} 1, {(p.Cloned ? MdlSwsMelta : MeltaModel)} 3", 15f, SwsPrice.Req, SwsPrice.Pow);
             if (p.Cloned)
             {
                 var w = p.Weapons[0];
@@ -544,11 +554,11 @@ namespace AstraMilitarum.Guard
         private static void ValidateKasrkin(SquadContent p, TierContent t, WargearContent w)
         {
             var u = p.Unit;
-            ValidateSquadCommon(p, p.Cloned ? $"{MdlKasrkin} 9, {MdlKasrkinSgt} 1" : $"{Trooper} 9, {SergeantModel} 1", 20f, 200f, 20f);
+            ValidateSquadCommon(p, p.Cloned ? $"{MdlKasrkin} 9, {MdlKasrkinSgt} 1" : $"{Trooper} 9, {SergeantModel} 1", 20f, KasrkinPrice.Req, KasrkinPrice.Pow);
             if (p.Cloned)
             {
                 foreach (var x in p.Weapons)
-                    Check(x.Damage == 180f && x.ArmorPenetration == 4, $"{x.Identifier}: {x.Damage}, AP {x.ArmorPenetration}");
+                    Check(x.Damage == HellgunDamage && x.ArmorPenetration == HellgunAp, $"{x.Identifier}: {x.Damage}, AP {x.ArmorPenetration}");
                 foreach (var m in p.Models)
                 {
                     var weapons = ModelWeapons(m);
