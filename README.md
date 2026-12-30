@@ -8,7 +8,9 @@ It is built as a BepInEx plugin and installed with [DoW4 Mod Manager](https://gi
 > **Status: early development.** The Imperial Guard can be played in single-player skirmish against the stock AI:
 > an HQ, Cadian and Shock Troop squads, two commanders (M1), and a Tech-Priest Enginseer who builds an Infantry Command
 > and Tarantula turrets; captured power nodes and requisition points take a Plasma Generator and a Vox Relay (M2.1).
-> Research, armour, stratagems and the Guard's own look come with the rest of M2.
+> Tactica Control opens the second tier: the Mechanized Command builds Scout Sentinels, and after the Armoured Regiment
+> Mobilisation research the Armoured Command builds up to two Rogal Dorn tanks; the Infantry Command researches Drill
+> Sergeants and Flak Armour (M2.2). Stratagems, wargear and the Guard's own look come with the rest of M2.
 
 ## Why this is possible
 
@@ -24,7 +26,7 @@ already has, plus our own where nothing exists.
 |---|---|---|
 | M0 | Loader for DoW4, plugin skeleton, game-build check, data enumeration | done, verified in game builds 6968.118629 and 6984.118777 |
 | M1 | Imperial Guard selectable in skirmish; starts with an HQ and units; playable against the stock AI | done, verified in game build 7037.119288 |
-| M2 | Full build tree with an Enginseer builder, economy, research, stratagems, interface | in progress: builder, Infantry Command, Tarantula, power and requisition points done |
+| M2 | Full build tree with an Enginseer builder, economy, research, stratagems, interface | in progress: builder, Infantry Command, Tarantula, power and requisition points, tiers with research, Scout Sentinel and Rogal Dorn done |
 | M3 | An AI that plays the Imperial Guard | planned |
 | M4 | Balance | planned |
 | M5 | Multiplayer in private lobbies where every player has the same mod version | experimental, separate decision |
@@ -92,7 +94,10 @@ Dawn of War IV is developed by KING Art. This project is not affiliated with or 
 > **Статус: ранняя разработка.** За Имперскую Гвардию можно играть в одиночном «Столкновении» против обычного ИИ:
 > штаб, кадианцы и штурмовики, два командира (M1), а также техножрец-инженер, который строит пехотное командование
 > и турели «Тарантул»; на захваченных энергоузлах и точках реквизиции ставятся плазменный генератор и вокс-ретранслятор (M2.1).
-> Исследования, бронетехника, стратагемы и собственный облик Гвардии появятся в остальной части M2.
+> Тактический центр открывает второй уровень: механизированное командование производит разведывательных «Часовых»,
+> а после исследования «Мобилизация бронетанкового полка» бронетанковое командование строит до двух танков «Рогал Дорн»;
+> в пехотном командовании исследуются «Сержанты-инструкторы» и «Флак-броня» (M2.2). Стратагемы, снаряжение и собственный
+> облик Гвардии появятся в остальной части M2.
 
 ## Почему это возможно
 
@@ -107,7 +112,7 @@ Dawn of War IV is developed by KING Art. This project is not affiliated with or 
 |---|---|---|
 | M0 | Загрузчик для DoW4, каркас плагина, проверка версии игры, список данных | готово, проверено на сборках 6968.118629 и 6984.118777 |
 | M1 | Гвардию можно выбрать в скирмише; старт со штабом и войсками; игра против обычного ИИ | готово, проверено на сборке 7037.119288 |
-| M2 | Полное дерево построек со строителем-техножрецом, экономика, исследования, стратагемы, интерфейс | в работе: строитель, пехотное командование, «Тарантул», энергоузлы и точки реквизиции готовы |
+| M2 | Полное дерево построек со строителем-техножрецом, экономика, исследования, стратагемы, интерфейс | в работе: строитель, пехотное командование, «Тарантул», энергоузлы и точки реквизиции, уровни с исследованиями, «Часовой» и «Рогал Дорн» готовы |
 | M3 | ИИ, который играет за Гвардию | в планах |
 | M4 | Баланс | в планах |
 | M5 | Мультиплеер в приватных лобби, где у всех одна версия мода | эксперимент, отдельное решение |

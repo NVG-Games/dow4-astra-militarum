@@ -212,6 +212,10 @@ namespace AstraMilitarum.Guard
                     if (c.ProductionWhitelist == null) continue;
                     MakeVisible(c.ProductionWhitelist);
                     MakeConstructionsVisible(c.ConstructionWhitelist);
+                    MakeResearchVisible(c.ResearchWhitelist, (int)s.BattleSlotId);
+                    // both false in the 6968 template; true would drop the tier gates (no conditions model is built)
+                    Plugin.Logger.LogInfo($"Slot {(int)s.BattleSlotId}: IgnoreConditionsForResearch {c.IgnoreConditionsForResearch}, " +
+                                          $"IgnoreResearchConditionsForConstruction {c.IgnoreResearchConditionsForConstruction}");
                     EnsureUpgrades(c.UpgradesWhitelist, (int)s.BattleSlotId);
                     edited++;
                 }
@@ -266,6 +270,31 @@ namespace AstraMilitarum.Guard
             }
         }
 
+        /// <summary>
+        /// Research missing from the whitelist is Hidden (ResearchSystem.InitializeResearchOptions, 7087 0369AEC0): the HUD
+        /// skips it and CanBeResearched refuses it. The list is read once, in the Battle constructor, like the production
+        /// list. Other slots get Hidden models for the Guard research, as for vanilla's ~100 unlisted items.
+        /// </summary>
+        private static void MakeResearchVisible(Il2CppSystem.Collections.Generic.List<ResearchWhitelistEntry> list, int slot)
+        {
+            if (list == null) { Plugin.Logger.LogError($"Slot {slot} has no research whitelist; Guard research stays hidden"); return; }
+            int before = list.Count, added = 0;
+            foreach (var id in IgContent.Research)
+            {
+                bool found = false;
+                for (int i = 0; i < list.Count; i++)
+                {
+                    if (list[i]?.Identifier != id) continue;
+                    list[i].Status = KingArt.BattleLib.Research.ResearchOptionModel.ResearchOptionStatus.Visible;
+                    found = true;
+                }
+                if (found) continue;
+                list.Add(new ResearchWhitelistEntry(id, KingArt.BattleLib.Research.ResearchOptionModel.ResearchOptionStatus.Visible));  // a class: generic Add is safe
+                added++;
+            }
+            Plugin.Logger.LogInfo($"Research whitelist of slot {slot}: {before} entries (6968 template: 87), {added} Guard entries added");
+        }
+
         private static void MakeVisible(Il2CppSystem.Collections.Generic.List<ProductionWhitelistEntry> list)
         {
             if (list == null) return;
@@ -312,6 +341,8 @@ namespace AstraMilitarum.Guard
                     heroes += $" slot {(int)slots[i].BattleSlotId} hero {(chosen != null && chosen.Count > 0 ? chosen[0] : "none")};";
                 }
                 if (!IgMatchRunning) return;
+                // the mod's names, in the language of this match; first, so a failing whitelist edit cannot skip it
+                IgText.Apply();  // never throws
                 int edited = EnableGuardUnits(__0, __3);
                 IgContent.Shared.Apply(true);
                 Plugin.Logger.LogInfo($"Imperial Guard skirmish starting: {__0.Identifier}, Guard units enabled for {edited} slot(s);{heroes}");
