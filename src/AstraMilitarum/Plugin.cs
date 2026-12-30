@@ -43,12 +43,12 @@ namespace AstraMilitarum
         public override void Load()
         {
             Logger = Log;
-            ModeSetting = Config.Bind("General", "Mode", Mode.Vanilla,
-                "Vanilla: the plugin does nothing and the game is unchanged. " +
+            ModeSetting = Config.Bind("General", "Mode", Mode.AstraMilitarum,
                 "AstraMilitarum: adds the Imperial Guard as a playable faction (single-player skirmish only for now). " +
                 "Multiplayer, parties, Last Stand and co-op campaign are disabled while this mode is on. " +
+                "Vanilla: the plugin does nothing and the game is unchanged. " +
                 "Restart the game after changing it.");
-            DumpIds = Config.Bind("Diagnostics", "DumpRegisteredIds", true,
+            DumpIds = Config.Bind("Diagnostics", "DumpRegisteredIds", false,
                 "Write the identifiers of every registered game data object to BepInEx/AstraMilitarum-ids.txt after loading.");
 
             string build = BuildGate.ReadGameBuild();

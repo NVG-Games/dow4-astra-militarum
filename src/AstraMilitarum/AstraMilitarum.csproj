@@ -14,6 +14,8 @@
     <CheckEolTargetFramework>false</CheckEolTargetFramework>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
     <DebugType>embedded</DebugType>
+    <!-- The symbols go into the public dll: they name the files of the repository, not the folder on the PC that built it. -->
+    <DeterministicSourcePaths>true</DeterministicSourcePaths>
     <GameDir Condition="'$(GameDir)' == '' and '$(DOW4_GAME_DIR)' != ''">$(DOW4_GAME_DIR)</GameDir>
     <GameDir Condition="'$(GameDir)' == ''">C:\Program Files (x86)\Steam\steamapps\common\DawnOfWar4\DawnOfWar4</GameDir>
     <BepInExCore>$(GameDir)\BepInEx\core</BepInExCore>

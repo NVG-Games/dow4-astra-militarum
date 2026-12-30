@@ -5,7 +5,17 @@ It is built as a BepInEx plugin and installed with [DoW4 Mod Manager](https://gi
 
 [Русская версия ниже](#astra-militarum-для-dawn-of-war-iv)
 
-> **Status: early development.** The Imperial Guard can be played in single-player skirmish against the stock AI:
+## Install
+
+1. Download [DoW4ModManager.exe](https://github.com/NVG-Games/dow4-mod-manager/releases/latest/download/DoW4ModManager.exe) and start it. It finds the game through Steam.
+2. On the **BepInEx** tab press **Install BepInEx**. This is the loader every code mod needs.
+3. On the **Get mods** tab press **Install** next to Astra Militarum.
+4. Press **Play**. The first start takes a few minutes and needs the internet: BepInEx prepares its files for your game version.
+
+Then choose the Astra Militarum in a skirmish. While the mod is on, everything online is refused (see [Multiplayer](#multiplayer)); the
+manager's **Switch all mods off** gives you the unchanged game back. To remove the mod, press **Remove** next to it on the **Mods** tab.
+
+> **Status: first public release (0.1.0), a beta.** The Imperial Guard can be played in single-player skirmish against the stock AI:
 > an HQ, Cadian and Shock Troop squads, two commanders (M1), and a Tech-Priest Enginseer who builds an Infantry Command
 > and Tarantula turrets; captured power nodes and requisition points take a Plasma Generator and a Vox Relay (M2.1).
 > Tactica Control opens the second tier: the Mechanized Command builds Scout Sentinels, and after the Armoured Regiment
@@ -57,6 +67,7 @@ In `BepInEx/config/nvg.dow4.astramilitarum.cfg`, section `[General]`. Restart th
 
 | Key | Default | What it does |
 |---|---|---|
+| `Mode` | `AstraMilitarum` | `Vanilla`: the mod does nothing, and the game is unchanged |
 | `GuardColours` | `true` | Guard colours on the borrowed buildings; `false`: the colours of the faction they come from |
 | `GuardColourPrimary`, `GuardColourSecondary`, `GuardColourTertiary` | `4A5532`, `9A8E74`, `231F20` | main colour, second colour and trim, as RRGGBB |
 | `Maelstrom` | `true` | the Guard can play Maelstrom maps |
@@ -91,7 +102,7 @@ contain them.
 
 ## Multiplayer
 
-With the mod off (`Mode = Vanilla`, the default) the game is untouched, and normal online play works as always. With the mod on,
+With the mod off (`Mode = Vanilla`) the game is untouched, and normal online play works as always. With the mod on,
 everything online is refused, and the game tells you so: multiplayer lobbies, quick match, parties, Last Stand (an online lobby
 even when you play it alone) and co-op campaign. To play online, set `Mode = Vanilla` (or use the manager's clean game switch)
 and restart the game.
@@ -143,7 +154,17 @@ Dawn of War IV is developed by KING Art. This project is not affiliated with or 
 Мод, который делает **Астра Милитарум (Имперскую Гвардию)** пятой играбельной фракцией в Warhammer 40,000: Dawn of War IV.
 Это плагин BepInEx, ставится через [DoW4 Mod Manager](https://github.com/NVG-Games/dow4-mod-manager).
 
-> **Статус: ранняя разработка.** За Имперскую Гвардию можно играть в одиночном «Столкновении» против обычного ИИ:
+## Установка
+
+1. Скачайте [DoW4ModManager.exe](https://github.com/NVG-Games/dow4-mod-manager/releases/latest/download/DoW4ModManager.exe) и запустите. Игру он найдёт сам через Steam.
+2. На вкладке **BepInEx** нажмите **Установить BepInEx**. Это загрузчик, он нужен любому моду с кодом.
+3. На вкладке **Найти моды** нажмите **Установить** рядом с Astra Militarum.
+4. Нажмите **Играть**. Первый запуск займёт несколько минут, и нужен интернет: BepInEx готовит файлы под вашу версию игры.
+
+Дальше выберите Астра Милитарум в «Столкновении». Пока мод включён, вся сетевая игра отключена (см. [Мультиплеер](#мультиплеер)); кнопка
+**Выключить все моды** в менеджере возвращает неизменённую игру. Чтобы убрать мод, нажмите **Удалить** рядом с ним на вкладке **Моды**.
+
+> **Статус: первый открытый выпуск (0.1.0), бета.** За Имперскую Гвардию можно играть в одиночном «Столкновении» против обычного ИИ:
 > штаб, кадианцы и штурмовики, два командира (M1), а также техножрец-инженер, который строит пехотное командование
 > и турели «Тарантул»; на захваченных энергоузлах и точках реквизиции ставятся плазменный генератор и вокс-ретранслятор (M2.1).
 > Тактический центр открывает второй уровень: механизированное командование производит разведывательных «Часовых»,
@@ -196,6 +217,7 @@ Dawn of War IV is developed by KING Art. This project is not affiliated with or 
 
 | Ключ | По умолчанию | Что делает |
 |---|---|---|
+| `Mode` | `AstraMilitarum` | `Vanilla`: мод ничего не делает, игра не изменена |
 | `GuardColours` | `true` | цвета Гвардии на заимствованных постройках; `false`: цвета фракции, у которой они взяты |
 | `GuardColourPrimary`, `GuardColourSecondary`, `GuardColourTertiary` | `4A5532`, `9A8E74`, `231F20` | основной цвет, второй цвет и отделка, RRGGBB |
 | `Maelstrom` | `true` | Гвардия может играть на картах «Мальстрёма» |
@@ -230,7 +252,7 @@ Dawn of War IV is developed by KING Art. This project is not affiliated with or 
 
 ## Мультиплеер
 
-Пока мод выключен (`Mode = Vanilla`, так по умолчанию), игра не изменена, и обычная сетевая игра работает как всегда. Включённый
+Пока мод выключен (`Mode = Vanilla`), игра не изменена, и обычная сетевая игра работает как всегда. Включённый
 мод отключает всю сетевую игру и сообщает об этом в игре: мультиплеер, быстрый матч, группы, «Последний рубеж» (это сетевое
 лобби, даже если играть одному) и совместную кампанию. Чтобы играть по сети, поставьте `Mode = Vanilla` (или включите чистую
 игру в менеджере) и перезапустите игру.
