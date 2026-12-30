@@ -12,8 +12,9 @@ namespace AstraMilitarum.Guard
     /// and since M2.4 in the skirmish lobby when a key is missing (EnsureApplied: the hero picker shows the Lord
     /// Commissar's name), in the current text language. LocalizationTextManager.LocalizeString (7087 03A2BA40) looks a key up in _baseTable
     /// first, and a missing key shows as the raw key (it is not logged). They are unique *_imp_* ids no vanilla key
-    /// collides with. Besides the M2.2 names this holds the Enginseer's name and description, so the M2.1 builder depends
-    /// on it too (also when the tiers fall back): if the table cannot be reached, it shows raw keys like the M2.2 objects.
+    /// collides with. Besides the M2.2 names this holds the Enginseer's name and description and (M2.5) the names of the
+    /// M2.1 HQ, barracks, Tarantula and capture-point chain, so the M2.1 content depends on it too (also when the tiers
+    /// fall back): if the table cannot be reached, those show raw keys like the M2.2 objects (logged).
     /// A language change (Options -> OnSettingsChanged 03A28280 -> SetLanguage -> SetTextLanguage 03A28D70) creates new
     /// tables (+0x197, +0x23A) and refills them (UpdateLanguageTable +0x316, +0x328); LanguageHook adds the keys again
     /// right after, before the fonts load and the change is announced (Task.ContinueWith +0x499). Fallback if the table
@@ -39,6 +40,13 @@ namespace AstraMilitarum.Guard
 
         /// <summary>The Rogal Dorn limit line (HasUnitAmountConditionData.LocaOverride; shown as is, no $...$ replacement).</summary>
         internal const string DornLimitKey = "imp_condition_rogaldorn_limit";
+        /// <summary>M2.5 (D17): "Build limit: 1" for the Forward Command and the landing pad (the vanilla line for Amount 1 reads
+        /// "Must not have structure: X").</summary>
+        internal const string LimitOneKey = "imp_condition_build_limit_1";
+
+        /// <summary>A description line in the vanilla style ("• " + indented text); EN lines end without a period, RU with one.</summary>
+        private static string Line(string text) => "• <indent=3%>" + text + "</indent>";
+        private static string Lines(params string[] lines) => string.Join("\n", Array.ConvertAll(lines, Line));
 
         // names: the stems of the clones' UIEntityData (OwnText) and of the research ids (getters append _name / _description,
         // 0116C9D0 / 01177D20); the condition lines read StructureIdentifier / ResearchIdentifier + "_name" (0116A450, 01169BA0)
@@ -156,26 +164,122 @@ namespace AstraMilitarum.Guard
             (Tip(IgContent.StratIronDiscipline, "content"),
                 "Your units in the target area deal 30% more damage and gain experience faster for 20 seconds.",
                 "Ваши боевые единицы в указанной области 20 секунд наносят на 30% больше урона и быстрее получают опыт."),
+
+            // M2.5. Own names for the M2.1 buildings (their vanilla source texts read "Forward Command", "Chapel Barracks",
+            // "Power Generator", "Auspex Shrine"); the vanilla bdg_imp_production1_s1 keys are never written (the campaign).
+            (IgContent.Hq + "_name", "Regimental Command", "Полковой штаб"),
+            (IgContent.Hq + "_description",
+                Lines("Trains Enginseers, Cadians and the regiment's commander", "Coordinates Astra Militarum forces", "Losing every headquarters loses the battle"),
+                Lines("Готовит техножрецов-энжинсиров, кадианцев и командира полка.", "Координирует действия войск Астра Милитарум.", "Потеря всех штабов означает поражение.")),
+            (IgContent.Barracks + "_name", "Infantry Command", "Пехотное командование"),
+            // the barracks' description depends on whether it hosts the research: AllEntries
+            (IgContent.Tarantula + "_name", "Tarantula Turret", "Турель «Тарантул»"),
+            (IgContent.Generator + "_name", "Plasma Generator", "Плазменный генератор"),
+            ("upg_imp_powergenerator1_name", "Plasma Generator", "Плазменный генератор"),
+            ("upg_imp_powergenerator2_name", "Plasma Generator", "Плазменный генератор"),
+            ("upg_imp_powergenerator3_name", "Plasma Generator", "Плазменный генератор"),
+            ("bdg_imp_listeningpost_s1_name", "Vox Relay I", "Вокс-ретранслятор I"),
+            ("bdg_imp_listeningpost_s2_name", "Vox Relay II", "Вокс-ретранслятор II"),
+            ("bdg_imp_listeningpost_s3_name", "Vox Relay III", "Вокс-ретранслятор III"),
+            (IgContent.ListeningPostUpgrade + "_name", "Vox Relay I", "Вокс-ретранслятор I"),
+            ("upg_imp_listeningpost_upgrade1_name", "Vox Relay II", "Вокс-ретранслятор II"),
+            ("upg_imp_listeningpost_upgrade2_name", "Vox Relay III", "Вокс-ретранслятор III"),
+            // M2.5 structures (the Forward Command's description depends on a switch: AllEntries)
+            (IgContent.ForwardCommand + "_name", "Forward Command", "Передовой командный пункт"),
+            (IgContent.ValkyriePad + "_name", "Valkyrie Landing Pad", "Посадочная площадка «Валькирий»"),
+            (IgContent.ValkyriePad + "_description",
+                Lines("Entered units are fully healed and can be redeployed by air", "Deployment requires visibility", "Holds up to 3 units"),
+                Lines("Вошедшие боевые единицы полностью восстанавливаются, их можно перебросить по воздуху.", "Перебросить можно только в разведанное место.",
+                      "Вмещает до 3 боевых единиц.")),
+            (IgContent.Bunker + "_name", "Bunker", "Бункер"),
+            (IgContent.Bunker + "_description",
+                Lines("Garrison for one infantry squad", "Occupants are protected from all sides", "Repairs itself when not under fire"),
+                Lines("Гарнизон для одного пехотного отделения.", "Защищает находящихся внутри бойцов со всех сторон.", "Восстанавливается, когда не под огнём.")),
+            (IgContent.Aegis + "_name", "Aegis Defence Line", "Линия обороны «Эгида»"),
+            (IgContent.Aegis + "_description",
+                Lines("Cover for one infantry squad", "Reduces ranged damage from the front", "No protection from flanking attacks"),
+                Lines("Укрытие для одного пехотного отделения.", "Снижает стрелковый урон с фронта.", "Не защищает от фланговых атак.")),
+            (IgContent.Emplacement + "_name", "Heavy Weapons Emplacement", "Тяжёлая огневая точка"),
+            (IgContent.Emplacement + "_description",
+                Lines("Heavy bolters and a missile launcher", "Good versus all targets", "Can be refitted with heavy flamers"),
+                Lines("Тяжёлые болтеры и ракетная установка.", "Эффективна против всех целей.", "Можно перевооружить тяжёлыми огнемётами.")),
+            (IgContent.EmplacementFlamer + "_name", "Heavy Flamer Emplacement", "Огнемётная огневая точка"),
+            (IgContent.EmplacementFlamer + "_description",
+                Lines("Heavy flamers and a missile launcher", "Excels versus infantry and garrisons", "Short range"),
+                Lines("Тяжёлые огнемёты и ракетная установка.", "Очень эффективна против пехоты и гарнизонов.", "Малая дальность.")),
+            (IgContent.UpgMines + "_name", "Mine Field", "Минное поле"),
+            (IgContent.UpgMines + "_description", Line("Grants ability: Lay Mines"), Line("Дает способность «Заложить мины».")),
+            (Tip(IgContent.AbiMines, "title"), "Lay Mines", "Заложить мины"),
+            (Tip(IgContent.AbiMines, "content"),
+                "Plant a proximity mine with Stealth at target location. It detonates when an enemy comes close and stays until triggered or destroyed. Up to 3 charges.",
+                "Закладывает в указанном месте неконтактную мину со скрытностью. Срабатывает, когда рядом оказывается противник, и остаётся на поле, пока не взорвётся или не будет уничтожена. До 3 зарядов."),
+            (IgContent.MineCbd + "_name", "Mine", "Мина"),
+            (IgContent.MineCbd + "_role", "Explosive Hazard", "Взрывоопасный предмет"),
+            (IgContent.MineCbd + "_description", Lines("Explodes when an enemy comes close", "Invisible at a distance"),
+                Lines("Взрывается, когда рядом оказывается противник.", "Невидима на расстоянии.")),
+            (LimitOneKey, "Build limit: 1", "Лимит строительства: 1"),
         };
+
+        /// <summary>The Forward Command's description: its third line only when it counts as a headquarters (D4).</summary>
+        private static string ForwardDescription(bool ru)
+        {
+            var l = new List<string>
+            {
+                ru ? "Передовой штаб: готовит техножрецов-энжинсиров и кадианцев." : "Forward headquarters: trains Enginseers and Cadians",
+                ru ? "Пополняет отряды поблизости, к нему можно отступать." : "Reinforces nearby squads; units can retreat to it",
+            };
+            if (IgContent.ForwardCommandIsHq) l.Add(ru ? "Считается штабом." : "Counts as a headquarters");
+            return Lines(l.ToArray());
+        }
+
+        /// <summary>The Infantry Command's description: "Provides research" only when it hosts the M2.2 research (the tiers can
+        /// fail, or HostResearch find the donor changed; then it offers none).</summary>
+        private static string BarracksDescription(bool ru)
+        {
+            var l = new List<string> { ru ? "Производит пехоту." : "Produces infantry" };
+            if (IgContent.BarracksHostsResearch) l.Add(ru ? "Позволяет проводить исследования." : "Provides research");
+            return Lines(l.ToArray());
+        }
 
         /// <summary>The Kasrkin's description: the plasma gun and meltagun line only when they have their equipment slots (the M2.3
         /// wargear can fail; then they come without).</summary>
         private static string KasrkinDescription(bool ru)
         {
-            string s = ru ? "• <indent=3%>Элитные штурмовики с хеллганами.</indent>\n• <indent=3%>Эффективны против тяжелой пехоты.</indent>"
-                          : "• <indent=3%>Elite storm troopers armed with hellguns</indent>\n• <indent=3%>Good versus heavy infantry</indent>";
-            if (IgContent.KasrkinSlots)
-                s += ru ? "\n• <indent=3%>Могут взять плазмомёты и мельта-ружья.</indent>" : "\n• <indent=3%>Can take plasma guns and meltaguns</indent>";
-            return s;
+            var l = new List<string>
+            {
+                ru ? "Элитные штурмовики с хеллганами." : "Elite storm troopers armed with hellguns",
+                ru ? "Эффективны против тяжелой пехоты." : "Good versus heavy infantry",
+            };
+            if (IgContent.KasrkinSlots) l.Add(ru ? "Могут взять плазмомёты и мельта-ружья." : "Can take plasma guns and meltaguns");
+            return Lines(l.ToArray());
         }
 
-        /// <summary>The static Entries plus the state-dependent ones, built when they are read (the lobby or a match start, after
-        /// Inject has settled what loaded).</summary>
+        /// <summary>The static Entries plus the state-dependent ones (the Forward Command's, the barracks' and the Kasrkin's
+        /// descriptions, the mine limit line), built when they are read: after Plugin.Load has set the switches, and at a
+        /// match start after Inject has settled BarracksHostsResearch and KasrkinSlots.</summary>
         private static List<(string Key, string En, string Ru)> AllEntries()
         {
             var l = new List<(string Key, string En, string Ru)>(Entries);
+            l.Add((IgContent.ForwardCommand + "_description", ForwardDescription(false), ForwardDescription(true)));
+            l.Add((IgContent.Barracks + "_description", BarracksDescription(false), BarracksDescription(true)));
             l.Add((IgContent.Kasrkin + "_description", KasrkinDescription(false), KasrkinDescription(true)));
+            l.Add((IgContent.MinesLimitKey, $"Mine limit: {IgContent.MineCap} on the battlefield (all players)",
+                                            $"Лимит мин: {IgContent.MineCap} на поле боя (у всех игроков)"));
             return l;
+        }
+
+        /// <summary>The game's text for a key now (the key itself when missing). Never throws. For the m25 plan.</summary>
+        internal static string Localize(string key)
+        {
+            try { return TextManager()?.LocalizeString(key, key, false) ?? key; }   // LocalizationTextManager.LocalizeString 03A2BA40
+            catch { return key; }
+        }
+
+        /// <summary>The mod's own text for a key in the current language, or null. For the m25 plan.</summary>
+        internal static string Text(string key)
+        {
+            foreach (var e in AllEntries()) if (e.Key == key) return Notice.Russian ? e.Ru : e.En;
+            return null;
         }
 
         private static string Tip(string id, string part) => "tooltip_" + id + "_" + part;
@@ -214,7 +318,7 @@ namespace AstraMilitarum.Guard
             catch (Exception e) { Plugin.Logger.LogError("Imperial Guard texts (lobby): " + e); }
         }
 
-        /// <summary>Keys the game cannot read now (null: no text table); for test plans m22, m23 and m24.</summary>
+        /// <summary>Keys the game cannot read now (null: no text table); for test plans m22 to m25.</summary>
         internal static List<string> MissingKeys()
         {
             var tm = TextManager();

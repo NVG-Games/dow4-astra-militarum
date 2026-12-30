@@ -51,6 +51,10 @@ namespace AstraMilitarum.Guard
             // Plasma Generator: built by the generator upgrades of a Guard power node (Provider Upgrade); keeps the
             // Space Marine phases, it builds itself
             var generator = GuardStructure("bdg_spm_powergenerator_s1", Generator, null);
+            // M2.5: Plasma Generator (the source reads "Power Generator"); the description stays
+            var gui = OwnUi(generator, "bdg_spm_powergenerator_s1");
+            if (gui != null) OwnNameOnly(gui, Generator);
+            else Plugin.Logger.LogError(Generator + ": UIEntityData shared or missing; keeps the vanilla name");
             var conGenerator = Copy<ConstructionOptionData>("con_spm_powergenerator_s1", ConGenerator);
             conGenerator._previewStructure = generator;
             conGenerator.SimulationData.Faction = F.ImperialGuard;
@@ -62,7 +66,7 @@ namespace AstraMilitarum.Guard
             var generatorUpgrades = new Dictionary<string, UpgradeData>();
             for (int i = 1; i <= 3; i++)
             {
-                var u = GuardUpgrade($"upg_spm_powergenerator{i}", $"upg_imp_powergenerator{i}");
+                var u = GuardUpgrade($"upg_spm_powergenerator{i}", $"upg_imp_powergenerator{i}", ownName: true);
                 var action = FirstEffect<PowerGeneratorUpgradeActionConfigData>(u)
                              ?? throw new InvalidOperationException($"upg_spm_powergenerator{i} builds no generator");
                 action.ConstructionOptionData = conGenerator;
@@ -94,10 +98,16 @@ namespace AstraMilitarum.Guard
             // Vox Relay: the Space Marine listening post chain s1 -> s2 -> s3 on a captured requisition point
             var posts = new StructureData[3];
             for (int i = 0; i < 3; i++)
+            {
                 posts[i] = GuardStructure($"bdg_spm_listeningpost_s{i + 1}", ListeningPosts[i], null, keepSpawnTags: true);
-            var upPost = GuardUpgrade("upg_spm_listeningpost", ListeningPostUpgrade);
-            var up1 = GuardUpgrade("upg_spm_listeningpost_upgrade1", "upg_imp_listeningpost_upgrade1");
-            var up2 = GuardUpgrade("upg_spm_listeningpost_upgrade2", "upg_imp_listeningpost_upgrade2");
+                // M2.5: Vox Relay I-III (the source reads "Auspex Shrine"); the description stays
+                var pui = OwnUi(posts[i], $"bdg_spm_listeningpost_s{i + 1}");
+                if (pui != null) OwnNameOnly(pui, ListeningPosts[i]);
+                else Plugin.Logger.LogError(ListeningPosts[i] + ": UIEntityData shared or missing; keeps the vanilla name");
+            }
+            var upPost = GuardUpgrade("upg_spm_listeningpost", ListeningPostUpgrade, ownName: true);
+            var up1 = GuardUpgrade("upg_spm_listeningpost_upgrade1", "upg_imp_listeningpost_upgrade1", ownName: true);
+            var up2 = GuardUpgrade("upg_spm_listeningpost_upgrade2", "upg_imp_listeningpost_upgrade2", ownName: true);
             RetargetReplace(upPost, posts[0]);
             RetargetReplace(up1, posts[1]);
             RetargetReplace(up2, posts[2]);
@@ -137,6 +147,9 @@ namespace AstraMilitarum.Guard
                 });
                 NodesReady = true;
                 Plugin.Logger.LogInfo("Imperial Guard capture points added: power nodes, Plasma Generator, Vox Relay I-III");
+                // M2.5: the node structures and upgrades register only here, after SelfTest
+                try { SelfTestNodeNames(); }
+                catch (Exception e) { Plugin.Logger.LogError("Imperial Guard capture-point names: " + e); }
             }
             catch (Exception e)
             {
@@ -147,14 +160,33 @@ namespace AstraMilitarum.Guard
         // ---- helpers ------------------------------------------------------------------------------------------
 
         /// <summary>A Guard copy of a vanilla upgrade: faction 5, the source's texts (the name and description getters
-        /// append "_name" / "_description" to the override, 7087 0117E400).</summary>
-        private static UpgradeData GuardUpgrade(string sourceId, string id)
+        /// append "_name" / "_description" to the override, 7087 0117E400); ownName (M2.5): the name stem is the id (IgText),
+        /// the description stays the source's. The overrides are string fields of the copy itself, never shared.</summary>
+        private static UpgradeData GuardUpgrade(string sourceId, string id, bool ownName = false)
         {
             var u = Copy<UpgradeData>(sourceId, id);
             u.SimulationData.Faction = F.ImperialGuard;
-            u.LocaKeyNameOverride = Stem(Get<UpgradeData>(sourceId).LocaKeyNameOverride, sourceId);
+            u.LocaKeyNameOverride = ownName ? id : Stem(Get<UpgradeData>(sourceId).LocaKeyNameOverride, sourceId);
             u.LocaKeyDescriptionOverride = Stem(Get<UpgradeData>(sourceId).LocaKeyDescriptionOverride, sourceId);
             return u;
+        }
+
+        /// <summary>M2.5: the capture-point structures and upgrades read their own name stems (non-fatal, logged).</summary>
+        private static void SelfTestNodeNames()
+        {
+            var problems = new List<string>();
+            var ids = new List<string> { Generator };
+            ids.AddRange(ListeningPosts);
+            foreach (var id in ids)
+            {
+                var ui = Find<UIEntityData>(Get<StructureData>(id).UnitySystemData);
+                if (ui?.LocaKeyNameOverride != id) problems.Add($"{id}: name stem '{ui?.LocaKeyNameOverride}'");
+            }
+            foreach (var id in new[] { "upg_imp_powergenerator1", "upg_imp_powergenerator2", "upg_imp_powergenerator3",
+                                       ListeningPostUpgrade, "upg_imp_listeningpost_upgrade1", "upg_imp_listeningpost_upgrade2" })
+                if (Get<UpgradeData>(id).LocaKeyNameOverride != id) problems.Add(id + ": name stem");
+            if (problems.Count == 0) Plugin.Logger.LogInfo("Imperial Guard capture-point names OK");
+            else Plugin.Logger.LogError("Imperial Guard capture-point names: " + string.Join("; ", problems));
         }
 
         private static T FirstEffect<T>(UpgradeData u) where T : Il2CppSystem.Object

@@ -371,6 +371,7 @@ namespace AstraMilitarum.Guard
         /// Decided from the call's own arguments, so restarts and save loads are covered. Multiplayer (StartClient) and
         /// replays (StartReplay) do not come here. M2.3: the Guard stratagem collection is armed only for a Guard
         /// skirmish whose slot was edited, and disarmed at every other start (see IgContent.ArmStratagems for the replay gap).
+        /// M2.5: the Guard reserve (rsv_imp_main, handed out by faction at tick 0) the same way: IgContent.ArmReserve.
         /// </summary>
         [HarmonyPatch(typeof(KingArt.GameLib.Game), nameof(KingArt.GameLib.Game.StartLocal))]
         [HarmonyPrefix]
@@ -381,6 +382,7 @@ namespace AstraMilitarum.Guard
                 IgMatchRunning = false;
                 IgContent.Shared.Apply(false);
                 IgContent.ArmStratagems(false);  // before any return: campaign, Crusade and other starts get no Guard stratagem
+                IgContent.ArmReserve(false, __0?.Identifier ?? "?");   // the same for the reserve; logged per start (never throws)
                 IgHud.ContextMenu = null;        // test reference: never read the previous battle's HUD
                 if (!IgContent.Injected || __0 == null || __3 == null) return;
                 int type = (int)__0.ScenarioType;
@@ -399,6 +401,7 @@ namespace AstraMilitarum.Guard
                 // the mod's names, in the language of this match; first, so a failing whitelist edit cannot skip it
                 IgText.Apply();  // never throws
                 int edited = EnableGuardUnits(__0, __3, out bool listed);
+                IgContent.ArmReserve(edited > 0, __0.Identifier);   // M2.5: the landing pad's reserve, for an edited Guard slot only
                 // only when a Guard slot's whitelists were edited, its stratagem list included (else the members would
                 // register Hidden, with the game's "No Whitelist entry found" warnings)
                 IgContent.ArmStratagems(edited > 0 && listed);
@@ -416,6 +419,7 @@ namespace AstraMilitarum.Guard
             IgMatchRunning = false;
             IgContent.Shared.Apply(false);
             IgContent.ArmStratagems(false);  // never throws
+            IgContent.ArmReserve(false);     // never throws
             IgHud.ContextMenu = null;
         }
 
