@@ -28,10 +28,12 @@ namespace AstraMilitarum
         /// Game builds this plugin was made for (first two parts of version.txt). For each new build the hook targets are
         /// compared with the previous one (unique RVAs, same code sizes), the game data the mod uses is checked for
         /// changes, and the M1 skirmish test is run in game:
-        /// 7037.119288 (2026-12-08) and 7087.119646 (2026-12-11; only LeaderboardViewModel.StartSearch changed size,
-        /// whose body the refusal skips; bdg_spm_hq_s1 only had its skirmish health raised).
+        /// 7037.119288 (2026-12-08), 7087.119646 (2026-12-11; only LeaderboardViewModel.StartSearch changed size,
+        /// whose body the refusal skips; bdg_spm_hq_s1 only had its skirmish health raised) and 7153.120364 (2026-12-17; no
+        /// hook target changed size; More Dakka, Iron Discipline's source, was rebuilt; the simulation now checks the
+        /// conditions of unit options).
         /// </summary>
-        public static readonly string[] SupportedBuilds = { "6968.118629", "6984.118777", "7037.119288", "7087.119646" };
+        public static readonly string[] SupportedBuilds = { "6968.118629", "6984.118777", "7037.119288", "7087.119646", "7153.120364" };
 
         internal static ManualLogSource Logger;
         internal static ConfigEntry<Mode> ModeSetting;

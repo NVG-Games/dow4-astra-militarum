@@ -20,9 +20,9 @@ namespace AstraMilitarum.Guard
     /// Mobilisation" unlocks the Armoured Command (T3, Rogal Dorn, at most 2). The barracks gets two research items.
     /// Everything is built and validated in PrepareTiers; Inject builds the M2.1 objects as well and only then registers,
     /// M2.2 first and in its own isolation (RegisterTiers): any failure there leaves the M2.1 build tree (DropTiers).
-    /// Gates on construction and unit options only lock the HUD button (StartProductionAction 0320BB50 and
-    /// PlaceConstructionSiteAction 0326D720 read no conditions); research conditions are enforced by the simulation
-    /// (StartResearchAction 036A0630 -> CanBeResearched).
+    /// Gates on construction options only lock the HUD button (PlaceConstructionSiteAction 0326D720 reads no conditions);
+    /// research conditions are enforced by the simulation (StartResearchAction 036A0630 -> CanBeResearched), and since build
+    /// 7153 those of unit options too: StartProductionAction (7153 0320C200) refuses such a request, without a log line.
     /// </summary>
     internal static partial class IgContent
     {
@@ -85,7 +85,8 @@ namespace AstraMilitarum.Guard
             t.ResArmoured.Icon = "UpgradeIconsAtlas$$Icon_res_spm_tank_invulsave_1";  // the donor's placeholder icon is not in the atlas
             Check((t.ResArmoured.ResearchEffects?._list?.Count ?? 0) == 0, "res_com_debug_heroplacement has effects");
 
-            // vehicles: skirmish clones, so the c00m01 prologue keeps the vanilla units
+            // vehicles: skirmish clones, so the c00m01 prologue keeps the vanilla units. The Sentinel's multi-laser stays vanilla:
+            // since build 7153 it does 4500 damage per minute in skirmish (1820 before), left to the M4 balance pass
             t.SentinelVehicle = CloneSentinelVehicle ? VehicleClone(SentinelVehicleSource, SentinelVehicle, 1300) : null;
             t.Sentinel = VehicleUnit("unit_imp_sentinel_multilas_default", Sentinel, t.SentinelVehicle, 28f, 16, TypeRef<Tag.Type_Vehicle>());
             if (SentinelSwap)
@@ -113,7 +114,7 @@ namespace AstraMilitarum.Guard
             Conds(t.DornOption.Conditions, "Rogal Dorn option").Add(ResearchGate(t.ResArmoured, onlyWhenFailing: true));
             AddUnitLimit(t.DornOption, t.Dorn, DornLimit, IgText.DornLimitKey);
             t.Arm.UnitySystemData.Add(t.DornOption);
-            // [P] T3 needs a finished Mechanized Command first; the one gate the simulation enforces (CanBeResearched)
+            // [P] T3 needs a finished Mechanized Command first; the simulation enforces it on every build (CanBeResearched)
             Conds(t.ResArmoured.Conditions, ResArmoured).Add(StructureGate(t.Mech, onlyWhenFailing: false));
 
             // construction options, each from the con of its building's donor (matching footprint); costs [P] DESIGN 3.3
@@ -442,8 +443,8 @@ namespace AstraMilitarum.Guard
         /// <summary>
         /// Build limit: locks the card while spawned + in-production units of the clone reach the limit (Source All,
         /// 032E0170), with its own tooltip line: the base text getter (011848B0) localizes LocaOverride without $...$
-        /// replacement, so the key holds the final text. Not enforced by the simulation (a scripted request still
-        /// queues), as for every unit-option condition.
+        /// replacement, so the key holds the final text. Since build 7153 the simulation refuses a request over the limit, as
+        /// for every unit-option condition; up to 7087 only the card was locked.
         /// </summary>
         private static void AddUnitLimit(UnitBuildOptionData opt, UnitData unit, int limit, string textKey)
         {

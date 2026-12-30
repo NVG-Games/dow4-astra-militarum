@@ -94,6 +94,7 @@ namespace AstraMilitarum.Testing
         private static int _buffs0, _members0, _batteryKilled = -1, _fortBuilt0 = -1;
         private static ConstructionPlacementInputMode _placement;
         private static (int Unit, int Member) _squadBuffs0;
+        private static Dictionary<int, (string Id, float Base, float Value)> _damage0;
         private static bool _fortGate0, _medicHit;
         private static string _plasmaUpgrade;
         private static readonly Dictionary<string, float> ArmourBefore = new Dictionary<string, float>();
@@ -1306,6 +1307,7 @@ namespace AstraMilitarum.Testing
             Snapshot();
             Quiet(2.5f);
             _squadBuffs0 = Buffs(_kasrkin);
+            _damage0 = DamageStats(_kasrkin);
             Trigger(IgContent.StratIronDiscipline, Pos(_kasrkin) ?? FortAt, new Vector2D(1f, 0f));
         }
 
@@ -1315,7 +1317,28 @@ namespace AstraMilitarum.Testing
             ExpectCp("Iron Discipline", Cost[IgContent.StratIronDiscipline], s != null && s.State != StratagemState.ReadyToExecute, $"state {s?.State}");
             var now = Buffs(_kasrkin);
             ExpectI(BuffRose(_squadBuffs0, now), $"Iron Discipline buffs the Kasrkin: unit {_squadBuffs0.Unit} -> {now.Unit}, member {_squadBuffs0.Member} -> {now.Member}");
+            IronDamage();
             ShotAt(Pos(_kasrkin), float.NaN, "Iron Discipline");
+        }
+
+        /// <summary>The order's +30 % on every weapon of the squad. Relative modifiers add up (FinalizeValueWithVolatileModifierBurst
+        /// 7153 01578BD0) and every vanilla damage buff is relative (7153 data), so each weapon gains 30 % of its base damage whatever
+        /// other buffs run. Readable stats before the order prove the reading; without them the check is only inferred.</summary>
+        private static void IronDamage()
+        {
+            var now = DamageStats(_kasrkin);
+            var rises = new List<string>();
+            int raised = 0;
+            foreach (var (model, before) in _damage0)
+            {
+                if (before.Base <= 0f || !now.TryGetValue(model, out var after)) continue;
+                float rise = (after.Value - before.Value) / before.Base;
+                if (Math.Abs(rise - 0.3f) <= 0.01f) raised++;
+                rises.Add($"{before.Id} {rise * 100f:+0;-0;0}%");
+            }
+            string what = $"Iron Discipline: {raised} of {rises.Count} Kasrkin weapons gained 30% of their base damage [{string.Join(", ", rises)}]";
+            if (rises.Count > 0) Expect(raised == rises.Count, what);
+            else ExpectI(false, what + "; no readable damage stats");
         }
 
         // ---- R22: isolation, R23: end --------------------------------------------------------------------------
@@ -1590,6 +1613,28 @@ namespace AstraMilitarum.Testing
             Battle.CombatSystem.CollectAllWeaponsBelongingToUnit(unit, l, Battle.UnitSystem);
             var r = new List<string>();
             for (int i = 0; i < l.Count; i++) r.Add(l[i]?.Identifier ?? "");
+            return r;
+        }
+
+        /// <summary>The Damage stat of each weapon of the unit, by weapon model: base value and value with all modifiers (per tick for a
+        /// per-minute weapon). SimpleDamage.get_Damage (7153 032B7820), what a weapon hits with, reads the same component. Never
+        /// throws: a failing read leaves the weapon out.</summary>
+        private static Dictionary<int, (string Id, float Base, float Value)> DamageStats(int unit)
+        {
+            var r = new Dictionary<int, (string, float, float)>();
+            try
+            {
+                var l = new Il2CppSystem.Collections.Generic.List<WeaponModel>();
+                Battle.CombatSystem.CollectAllWeaponsBelongingToUnit(unit, l, Battle.UnitSystem);
+                for (int i = 0; i < l.Count; i++)
+                {
+                    if (l[i] == null) continue;
+                    var handle = l[i].StatsHandle;
+                    if (Battle.Stats.TryGet<KingArt.BattleLib.Public.Combat.Components.Damage>(ref handle, out var d))
+                        r[(int)l[i].ModelId] = (l[i].Identifier, d.BaseValue, d.Value);
+                }
+            }
+            catch (Exception e) { Log.LogWarning($"[M24] damage stats of #{unit}: {e.Message}"); }
             return r;
         }
 

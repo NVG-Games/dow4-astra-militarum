@@ -35,7 +35,7 @@ already has, plus our own where nothing exists.
 | Milestone | What it brings | State |
 |---|---|---|
 | M0 | Loader for DoW4, plugin skeleton, game-build check, data enumeration | done, verified in game builds 6968.118629 and 6984.118777 |
-| M1 | Imperial Guard selectable in skirmish; starts with an HQ and units; playable against the stock AI | done, verified in game build 7037.119288 |
+| M1 | Imperial Guard selectable in skirmish; starts with an HQ and units; playable against the stock AI | done, verified in game builds 7037.119288, 7087.119646 and 7153.120364 |
 | M2 | Full build tree with an Enginseer builder, economy, research, stratagems, interface | in progress: builder, Infantry Command, Tarantula, power and requisition points, tiers with research, Scout Sentinel and Rogal Dorn, stratagems and wargear, Kasrkin, Special Weapons and Command Squads, Lord Commissar, Field Ordnance Battery, Bunker, Aegis line, mines, Forward Command, Valkyrie Landing Pad done |
 | M3 | An AI that plays the Imperial Guard | planned |
 | M4 | Balance | planned |
@@ -131,7 +131,7 @@ Dawn of War IV is developed by KING Art. This project is not affiliated with or 
 | Этап | Что даёт | Состояние |
 |---|---|---|
 | M0 | Загрузчик для DoW4, каркас плагина, проверка версии игры, список данных | готово, проверено на сборках 6968.118629 и 6984.118777 |
-| M1 | Гвардию можно выбрать в скирмише; старт со штабом и войсками; игра против обычного ИИ | готово, проверено на сборке 7037.119288 |
+| M1 | Гвардию можно выбрать в скирмише; старт со штабом и войсками; игра против обычного ИИ | готово, проверено на сборках 7037.119288, 7087.119646 и 7153.120364 |
 | M2 | Полное дерево построек со строителем-техножрецом, экономика, исследования, стратагемы, интерфейс | в работе: строитель, пехотное командование, «Тарантул», энергоузлы и точки реквизиции, уровни с исследованиями, «Часовой» и «Рогал Дорн», стратагемы и снаряжение, касркины, отделения спецоружия и командное, лорд-комиссар, батарея полевой артиллерии, бункер, «Эгида», мины, передовой КП, посадочная площадка готовы |
 | M3 | ИИ, который играет за Гвардию | в планах |
 | M4 | Баланс | в планах |

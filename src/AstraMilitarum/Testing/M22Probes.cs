@@ -24,9 +24,10 @@ namespace AstraMilitarum.Testing
     /// <summary>
     /// Runs in the battle after the m1 lobby flow, slot 1 (the local Guard player) on
     /// HiveCity_Manufactorum_HiveCity_Skirmish_2P_02_reduced10. Every expectation logs "[M22] PASS: ..." or
-    /// "[M22] FAILED: ...". Construction and unit-option gates are UI locks the simulation does not enforce, so the
-    /// plan checks their validity rather than refused requests; research is the one refused request it tests. Requests
-    /// go out at least a second apart: each tick runs the start actions before AddResourceAction.
+    /// "[M22] FAILED: ...". Construction gates are UI locks the simulation does not enforce, so the plan checks their
+    /// validity rather than refused requests. Two refused requests are tested: the T3 research without its building, and
+    /// a third Rogal Dorn (unit options are enforced since build 7153, StartProductionAction 0320C200). Requests go out
+    /// at least a second apart: each tick runs the start actions before AddResourceAction.
     /// </summary>
     internal static class M22Test
     {
@@ -245,9 +246,21 @@ namespace AstraMilitarum.Testing
                     }),
                     After(1f, () => ProductionProbe.LogAndQueueAt(Log, Slot, _arm, IgContent.RogalDorn)),
                     After(2f, () => ExpectLimit("1 Rogal Dorn queued", open: true)),
-                    // not a third: the simulation would accept it (unit-option conditions only lock the button)
                     After(1f, () => ProductionProbe.LogAndQueueAt(Log, Slot, _arm, IgContent.RogalDorn)),
-                    After(2f, () => ExpectLimit("2 Rogal Dorns queued", open: false))),
+                    After(2f, () => ExpectLimit("2 Rogal Dorns queued", open: false)),
+                    // a third, with the resources for it: only the limit can refuse it (up to 7087 the simulation accepted it)
+                    After(1f, () =>
+                    {
+                        Snapshot(quiet: true);
+                        ProductionProbe.LogAndQueueAt(Log, Slot, _arm, IgContent.RogalDorn);
+                    }),
+                    After(2f, () =>
+                    {
+                        int queued = Battle.ProductionSystem.GetUnitInProductionCountForBattleSlotWithIdentifier(slot, IgContent.RogalDorn);
+                        Expect(queued == 2 && _requisition >= 650f && _power >= 120f,
+                            $"a third Rogal Dorn refused by the limit: {queued} in production (expected 2), {_requisition:F0} requisition and {_power:F0} power at the request");
+                        ExpectPaid("refused third Rogal Dorn", false, 650f, 120f);
+                    })),
                 dorns,
                 new Chain(EndChain, () => StillOpen().Count == 0 || _t >= GiveUpAt,
                     After(1f, () =>
@@ -472,27 +485,31 @@ namespace AstraMilitarum.Testing
             var slot = (BattleSlotId)Slot;
             var rs = Battle.ResearchSystem;
             var option = rs.GetResearchOptionId(slot, id);
-            var res = Battle.ResourceSystem;
-            _requisition = res.GetResource(slot, ResourceType.Requisition);
-            _power = res.GetResource(slot, ResourceType.Power);
-            if (quiet)
-            {
-                _quietUntil = _t + 3.5f;
-                _quietOwner = _current;
-            }
+            Snapshot(quiet);
             Log.LogInfo($"[M22] requesting {id} at #{building} (option {(int)option}, can be researched {rs.CanBeResearched(slot, id)}); " +
                         $"requisition {_requisition:F0}, power {_power:F0}");
             Battle.Instance.RequestStartResearch(building, slot, option);
         }
 
-        /// <summary>What the slot paid since StartResearch; income runs meanwhile, hence the margins.</summary>
+        /// <summary>The resources before a request whose payment ExpectPaid checks; quiet: the other chains wait meanwhile.</summary>
+        private static void Snapshot(bool quiet)
+        {
+            var res = Battle.ResourceSystem;
+            _requisition = res.GetResource((BattleSlotId)Slot, ResourceType.Requisition);
+            _power = res.GetResource((BattleSlotId)Slot, ResourceType.Power);
+            if (!quiet) return;
+            _quietUntil = _t + 3.5f;
+            _quietOwner = _current;
+        }
+
+        /// <summary>What the slot paid since Snapshot; income runs meanwhile, hence the margins.</summary>
         private static void ExpectPaid(string what, bool paid, float requisition, float power)
         {
             var res = Battle.ResourceSystem;
             float r = _requisition - res.GetResource((BattleSlotId)Slot, ResourceType.Requisition);
             float p = _power - res.GetResource((BattleSlotId)Slot, ResourceType.Power);
             bool ok = paid ? r > requisition - 60f && p > power - 20f : r < requisition / 2f && p < power / 2f;
-            Expect(ok, $"{what}: {(paid ? "paid" : "nothing paid")} (requisition {-r:+0;-0;0}, power {-p:+0;-0;0} since the request; the research costs {requisition:F0}/{power:F0})");
+            Expect(ok, $"{what}: {(paid ? "paid" : "nothing paid")} (requisition {-r:+0;-0;0}, power {-p:+0;-0;0} since the request; the price is {requisition:F0}/{power:F0})");
         }
 
         private static void LogBuildTime(int building, string unit, string when)

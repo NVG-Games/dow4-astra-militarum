@@ -387,16 +387,43 @@ namespace AstraMilitarum.Guard
         }
 
         /// <summary>Iron Discipline (the Lord Commissar's, M2.4): the Ork More Dakka area order (+30 % damage, +20 % XP, radius
-        /// 12, 20 s) for command points instead of Waaagh (StratClone clears the extra cost).</summary>
+        /// 12, 20 s) for command points instead of Waaagh (StratClone clears the extra cost). Since build 7153 More Dakka has two
+        /// steps: a query of the units in the area, then the buff and a status effect on each queried unit of the caster's slot
+        /// (StratagemSequence.FillTargetEntityIds, 7153 0346A670). So the order goes to the units that stand in the area when it
+        /// is given, and stays with them; up to 7087 it was one step, an area buff on the ground.</summary>
         private static StratMember IronDiscipline(UnitData commissar)
         {
             var s = StratClone("strat_ork_buff_moredakka", StratIronDiscipline, commissar, "Icon_abi_imp_commander_global_antiork_buff");
-            var step = StepsOf(s, 1)[0];
-            var buff = Only<CreateBuffActionConfigData>(step, "more dakka");
-            Check(buff.MultipleComponentBasedBuffData?._identifier == "buff_ork_strat_moredakka" && buff.SimulationData.BuffDuration == 20f, "moredakka buff");
+            var steps = StepsOf(s, -1);
+            bool perUnit = steps.Count == 2;   // the 7153 form
+            Check(perUnit || steps.Count == 1, $"more dakka: {steps.Count} steps, expected 2 (1 up to 7087)");
+            var step = steps[steps.Count - 1];
+            var acts = ActionsOf(step);
+            var buff = acts.Count == (perUnit ? 2 : 1) ? acts[0]?.TryCast<CreateBuffActionConfigData>() : null;
+            Check(buff?.MultipleComponentBasedBuffData?._identifier == "buff_ork_strat_moredakka" && buff.SimulationData.BuffDuration == 20f && buff.OnlyApplyToSingleTarget
+                  && buff.SimulationData.BuffTarget == (perUnit ? SimAct.BuffTarget.Target : SimAct.BuffTarget.Position), "moredakka buff");
+            if (perUnit)
+            {
+                var query = Only<QueryModelsInAreaActionConfigData>(steps[0], "more dakka query").SimulationData;
+                var fx = acts[1]?.TryCast<TriggerStatusEffectActionConfigData>()?.SimulationData;
+                // without the multi-target flag the buff step gets none of the queried units (StratagemSequence.Plan, 7153 03469D40)
+                Check(query.Radius == 12f && (query.TypedTags?.Count ?? 0) == 0 && step.MultiTargetSelectionIfPossible
+                      && fx != null && fx.EffectDuration == 20f && fx.OnTarget, "moredakka query, multi-target flag or status effect");
+            }
             step.OnStartSfxCollection = null;   // the Ork step sound (vanilla steps without one exist)
             Check(s.IndicatorType == StratagemIndicatorType.AreaTarget && s.AreaIndicatorRadius == 12f, "moredakka indicator");
-            return new StratMember { Id = StratIronDiscipline, Data = s, Sim = sim => StepCount(sim) == 1 ? null : $"{StepCount(sim)} steps" };
+            return new StratMember { Id = StratIronDiscipline, Data = s, Sim = sim => IronDisciplineSim(sim, perUnit) };
+        }
+
+        /// <summary>The registered order: one buff, in the 7153 form behind one query and with the flag that hands it the queried
+        /// units.</summary>
+        private static string IronDisciplineSim(StratagemSimulationData sim, bool perUnit)
+        {
+            var queries = SimActionsOf<SimAct.QueryModelsInAreaActionSimulationData>(sim);
+            var buffs = SimActionsOf<SimAct.CreateBuffActionConfigSimulationData>(sim);
+            bool ok = StepCount(sim) == (perUnit ? 2 : 1) && buffs.Count == 1 && buffs[0].BuffIdentifier == "buff_ork_strat_moredakka" && buffs[0].OnlyApplyToSingleTarget
+                      && (perUnit ? queries.Count == 1 && queries[0].Radius == 12f && sim.Sequences[0].Steps[1].MultiTargetSelectionIfPossible : queries.Count == 0);
+            return ok ? null : $"{StepCount(sim)} steps, {queries.Count} queries, {buffs.Count} buffs, or a wrong radius, buff id or target flag";
         }
 
         /// <summary>
