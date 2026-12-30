@@ -471,13 +471,18 @@ namespace AstraMilitarum.Testing
     {
         internal static void LogAndQueue(ManualLogSource log, int slot, params string[] queue)
         {
-            var battle = Battle.Instance;
-            var ps = Battle.ProductionSystem;
-            if (battle == null || ps == null) { log.LogError("[M1Test] no battle or production system"); return; }
             var hqs = new IlList();
             Battle.StructureSystem.GetHqEntitiesOfBattleSlot((BattleSlotId)slot, hqs);
             if (hqs.Count == 0) { log.LogError($"[M1Test] slot {slot} has no HQ to produce at"); return; }
-            int hq = hqs[0];
+            LogAndQueueAt(log, slot, hqs[0], queue);
+        }
+
+        /// <summary>Same at any production building of the slot.</summary>
+        internal static void LogAndQueueAt(ManualLogSource log, int slot, int hq, params string[] queue)
+        {
+            var battle = Battle.Instance;
+            var ps = Battle.ProductionSystem;
+            if (battle == null || ps == null) { log.LogError("[M1Test] no battle or production system"); return; }
             KingArt.BattleLib.Production.ProductionProviderId provider = KingArt.BattleLib.Production.ProductionProviderId.Invalid;
             if (!ps.IsProductionProvider(hq, out provider)) { log.LogError($"[M1Test] HQ #{hq} is not a production provider"); return; }
             var options = new Il2CppSystem.Collections.Generic.List<KingArt.BattleLib.Production.ProductionOptionId>();

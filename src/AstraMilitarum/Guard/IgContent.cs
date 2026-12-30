@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using HarmonyLib;
 using Il2CppInterop.Runtime;
+using KingArt.BattleLib.Resources;
 using KingArt.Data;
 using Rotorz.Games.Reflection;
 using UnityEngine;
@@ -19,7 +20,7 @@ namespace AstraMilitarum.Guard
     /// Fresh copies of component objects (rally point, abilities, hero build options, hero data) are taken from
     /// unregistered Instantiate copies of vanilla data, never shared with it.
     /// </summary>
-    internal static class IgContent
+    internal static partial class IgContent
     {
         internal const string Hq = "bdg_imp_hq_s1";
         internal const string Commander = "unit_imp_commander_skm";
@@ -30,8 +31,8 @@ namespace AstraMilitarum.Guard
         /// <summary>Hero ids offered in the lobby; the first is the default.</summary>
         internal static readonly string[] Heroes = { Commander, Veteran };
 
-        /// <summary>Unit ids the IG player may build in M1 (made Visible in the slot whitelists).</summary>
-        internal static readonly string[] Buildable = { Cadians, ShockTroops, Commander, Veteran };
+        /// <summary>Unit ids the IG player may build (made Visible in the slot's production whitelist).</summary>
+        internal static readonly string[] Buildable = { Cadians, ShockTroops, Commander, Veteran, Enginseer };
 
         internal static bool Injected { get; private set; }
         internal static bool Failed { get; private set; }
@@ -59,14 +60,36 @@ namespace AstraMilitarum.Guard
         {
             // Build and check every clone first, register afterwards: the registry has no remove, so a failure while
             // preparing must leave nothing registered (registered faction-5 heroes would be picked up by spawn-by-tag).
-            // The HQ only references the hero objects, which need not be registered yet.
+            // Clones only reference each other as objects, which need not be registered yet; registration still goes
+            // leaves first: structures, their construction options, the builder that lists them, heroes, the HQ.
             var commander = Hero("unit_imp_commander_default", Commander);
             var veteran = Hero("unit_imp_veteran_default", Veteran);
-            var hq = HeadQuarters(commander, veteran);
+            var tarantula = BuildTarantula();
+            var barracks = BuildBarracks();
+            var conBarracks = ConstructionOption("con_spm_production1_s1", ConBarracks, barracks,
+                Costs((ResourceType.Requisition, 175f)), "UnitCardSpriteAtlas$$Icon_con_spm_production1_s1");
+            var conTarantula = ConstructionOption("con_spm_turretsmall_base_s1", ConTarantula, tarantula,
+                Costs((ResourceType.Requisition, 250f), (ResourceType.Power, 25f)), "UnitCardSpriteAtlas$$Icon_con_spm_turretsmall_base_s1");
+            var enginseer = BuildEnginseer(conBarracks, conTarantula);
+            var hq = HeadQuarters(commander, veteran, enginseer);
+            // capture points (M2.1b): if they cannot be prepared, the rest of the faction still works. They are
+            // registered even with the CapturePoints switch off, so saves that contain Guard nodes still load;
+            // the switch only keeps the shared edits (Shared.Apply) off.
+            NodeContent nodes = null;
+            try { nodes = PrepareNodes(); }
+            catch (Exception e) { Plugin.Logger.LogError("Imperial Guard capture points could not be prepared; captured nodes stay neutral: " + e); }
+            Register(tarantula);
+            Register(barracks);
+            Register(conBarracks);
+            Register(conTarantula);
+            Register(enginseer);
             Register(commander);
             Register(veteran);
             Register(hq);
-            Plugin.Logger.LogInfo($"Imperial Guard content added: {Hq} (builds {Cadians}, {ShockTroops}, {Commander}, {Veteran})");
+            Plugin.Logger.LogInfo($"Imperial Guard content added: {Hq} (builds {Enginseer}, {Cadians}, {Commander}, {Veteran}); " +
+                                  $"{Enginseer} builds {Barracks} ({Cadians}, {ShockTroops}) and {Tarantula}");
+            SelfTest();
+            if (nodes != null) AddNodes(nodes);
         }
 
         // ---- generic clone/register -----------------------------------------------------------------------
@@ -209,7 +232,7 @@ namespace AstraMilitarum.Guard
 
         // ---- headquarters -----------------------------------------------------------------------------------
 
-        private static StructureData HeadQuarters(UnitData commander, UnitData veteran)
+        private static StructureData HeadQuarters(UnitData commander, UnitData veteran, UnitData enginseer)
         {
             var hq = Copy<StructureData>("bdg_imp_production1_s1", Hq);
             var source = Get<StructureData>("bdg_imp_production1_s1");
@@ -237,21 +260,24 @@ namespace AstraMilitarum.Guard
             tags[3] = TypeRef<KingArt.BattleLib.Public.Tag.Type_Structure>();
             sim.GameplayTags = tags;
 
-            // production: Cadians and Shock Troops from the Forward Command list, nothing else from it
+            // production: Cadians from the Forward Command list (Shock Troops come from the Infantry Command), plus the
+            // Enginseer, whose option is a copy of the Cadian one (no conditions, no skirmish overrides)
             RemoveAll(hq.UnitySystemData, item =>
             {
                 var opt = item?.TryCast<UnitBuildOptionData>();
-                if (opt == null) return false;
-                string unit = opt.Unit?._identifier;
-                return unit != Cadians && unit != ShockTroops;
+                return opt != null && opt.Unit?._identifier != Cadians;
             });
             foreach (var item in Items(hq.UnitySystemData))
             {
                 var opt = item?.TryCast<UnitBuildOptionData>();
-                if (opt == null) continue;
-                // the Forward Command trains in 2 s (campaign value); skirmish-like times [P]
-                opt.SimulationData._buildTime = opt.Unit?._identifier == Cadians ? 12f : 15f;
+                // the Forward Command trains in 2 s (campaign value); skirmish-like time [P]
+                if (opt != null) opt.SimulationData._buildTime = 12f;
             }
+            var builder = UnitOption("bdg_imp_production1_s1", Cadians);
+            builder.Unit = enginseer;
+            builder.SimulationData._buildTime = 10f;
+            builder.SimulationData._buildCost = Costs((ResourceType.Requisition, 90f));
+            hq.UnitySystemData.Add(builder);
 
             // rally point, area reinforcement and the two hero options, copied from the Space Marine HQ
             var spm = Object.Instantiate(Get<StructureData>("bdg_spm_hq_s1").Cast<Object>()).Cast<StructureData>();
