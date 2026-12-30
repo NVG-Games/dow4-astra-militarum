@@ -64,6 +64,7 @@ namespace AstraMilitarum.Guard
             internal StructureData Tactica, Mech, Arm;
             internal ConstructionOptionData ConTactica, ConMech, ConArm;
             internal UnitBuildOptionData SentinelOption, DornOption;
+            internal SwapContent Swap;  // M2.3 Scout Sentinel weapon swap; null: none
         }
 
         // ---- build ------------------------------------------------------------------------------------------
@@ -87,6 +88,16 @@ namespace AstraMilitarum.Guard
             // vehicles: skirmish clones, so the c00m01 prologue keeps the vanilla units
             t.SentinelVehicle = CloneSentinelVehicle ? VehicleClone(SentinelVehicleSource, SentinelVehicle, 1300) : null;
             t.Sentinel = VehicleUnit("unit_imp_sentinel_multilas_default", Sentinel, t.SentinelVehicle, 28f, 16, TypeRef<Tag.Type_Vehicle>());
+            if (SentinelSwap)
+            {
+                // M2.3, isolated inside the tiers: a failure leaves the Sentinel as in M2.2
+                try { t.Swap = PrepareSentinelSwap(t); }
+                catch (Exception e)
+                {
+                    Plugin.Logger.LogError("Scout Sentinel weapon swap (M2.3) could not be prepared; the Sentinel keeps its multi-laser only: " + e);
+                    t.Swap = null;
+                }
+            }
             t.Dorn = VehicleUnit("unit_imp_rogaldorntank_oppressor_default", RogalDorn, null, 53f, 22, TypeRef<Tag.Set_HeavyVehicles>());
 
             // buildings. Gates read only the target's identifier, so they may point at objects not registered yet.
@@ -189,6 +200,8 @@ namespace AstraMilitarum.Guard
                     t.SentinelVehicle = null;
                 }
             }
+            // the swap's own objects first; on failure the (unregistered) Sentinel drops its slot and stays as in M2.2
+            if (t.Swap != null && !RegisterSwap(t.Swap)) DropSwap(t);
             Register(t.Sentinel);
             Register(t.Dorn);
             CheckTierLeaves(t);
@@ -201,6 +214,14 @@ namespace AstraMilitarum.Guard
             Buildable.AddRange(new[] { Sentinel, RogalDorn });
             Research.AddRange(new[] { ResDrill, ResFlak, ResArmoured });
             if (!Upgrades.Contains(CannonShotUpgrade)) Upgrades.Add(CannonShotUpgrade);  // pre-installed on the Dorn
+            if (t.Swap != null)
+            {
+                // required: a non-empty upgrades whitelist is the exact set, and the pre-install needs it (0335FCF0, 0335C1C0)
+                Upgrades.AddRange(new[] { UpgSentinelMulti, UpgSentinelMissile, UpgSentinelPlasma });
+                // converted units, as the template lists vanilla stratagem-spawned units [I purpose]
+                Buildable.AddRange(new[] { SentinelMissile, SentinelPlasma });
+                SentinelSwapReady = true;
+            }
             SentinelCloned = t.SentinelVehicle != null;
             _tiers = t;
             TiersReady = true;
@@ -624,8 +645,19 @@ namespace AstraMilitarum.Guard
             if (tactica != ResArmoured) problems.Add($"{TacticaControl} offers research {tactica}");
             if (!BarracksHostsResearch) problems.Add($"{Barracks} hosts no research");
 
+            // the M2.3 weapon swap: the Sentinel's Loadout slot is registered after RegisterSwap, so it is checked here
+            if (SentinelSwapReady)
+            {
+                try { CheckLoadoutSim(t.Sentinel, UpgSentinelMulti); }
+                catch (Exception e) { problems.Add(e.Message); }
+                foreach (var u in new[] { UpgSentinelMulti, UpgSentinelMissile, UpgSentinelPlasma })
+                    if (!Upgrades.Contains(u)) problems.Add(u + " missing from the Guard's upgrade list");
+            }
+
             // balance values (not worth dropping M2.2 for)
-            foreach (var (id, upkeep, rfs) in new[] { (Sentinel, 28f, 16), (RogalDorn, 53f, 22) })
+            var balance = new List<(string, float, int)> { (Sentinel, 28f, 16), (RogalDorn, 53f, 22) };
+            if (SentinelSwapReady) balance.AddRange(new[] { (SentinelMissile, 28f, 16), (SentinelPlasma, 28f, 16) });
+            foreach (var (id, upkeep, rfs) in balance)
             {
                 UnitSimulationData u = null;
                 if (AbstractSimulationData<UnitSimulationData>.TryGetEntry(id, out u) && u != null && (u.RatingForSkirmish != rfs || u._requisitionUpkeep != upkeep))

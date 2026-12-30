@@ -25,14 +25,15 @@ namespace AstraMilitarum.Guard
         internal const string Hq = "bdg_imp_hq_s1";
         internal const string Commander = "unit_imp_commander_skm";
         internal const string Veteran = "unit_imp_veteran_skm";
-        internal const string Cadians = "unit_imp_guardsman_lasgun_default";
-        internal const string ShockTroops = "unit_imp_guardsman_shocktroop-lasgun";
+        // Cadians / ShockTroops (the squads the Guard builds: the M2.3 clones or the vanilla ones) are in IgWargear.cs
 
         /// <summary>Hero ids offered in the lobby; the first is the default.</summary>
         internal static readonly string[] Heroes = { Commander, Veteran };
 
-        /// <summary>Unit ids the IG player may build (made Visible in the slot's production whitelist); M2.2 adds its vehicles.</summary>
-        internal static readonly List<string> Buildable = new List<string> { Cadians, ShockTroops, Commander, Veteran, Enginseer };
+        /// <summary>Unit ids the IG player may build (made Visible in the slot's production whitelist); M2.2 adds its vehicles,
+        /// M2.3 swaps in the squad clones (PublishWargear). The consts, not the Cadians/ShockTroops properties: static
+        /// initializers in different files of a partial class run in no guaranteed order.</summary>
+        internal static readonly List<string> Buildable = new List<string> { CadiansSource, ShockSource, Commander, Veteran, Enginseer };
 
         internal static bool Injected { get; private set; }
         internal static bool Failed { get; private set; }
@@ -62,11 +63,20 @@ namespace AstraMilitarum.Guard
             // preparing must leave nothing registered (registered faction-5 heroes would be picked up by spawn-by-tag).
             // Clones only reference each other as objects, which need not be registered yet; registration still goes
             // leaves first: structures, their construction options, the builder that lists them, heroes, the HQ
-            // (M2.2: research and vehicle units, its buildings, their construction options; all before M2.1's).
+            // (M2.2: research and vehicle units, its buildings, their construction options; all before M2.1's). M2.3: the
+            // wargear registers before everything, the stratagems after everything; each part in its own isolation.
             var commander = Hero("unit_imp_commander_default", Commander);
             var veteran = Hero("unit_imp_veteran_default", Veteran);
-            // tiers (M2.2): built and validated here, registered below in their own isolation. Any failure leaves the
-            // M2.1 build tree.
+            // infantry and Commander wargear (M2.3): squad clones with their own weapon upgrades, the Commander's equipment
+            // slot. Registered first, in its own isolation; a failure leaves the vanilla squads and no Commander wargear.
+            WargearContent wargear = null;
+            try { wargear = PrepareWargear(commander); }
+            catch (Exception e)
+            {
+                Plugin.Logger.LogError("Imperial Guard wargear (M2.3) could not be prepared; the Guard keeps the vanilla squads and no Commander wargear: " + e);
+            }
+            // tiers (M2.2, with the M2.3 Sentinel weapon swap inside): built and validated here, registered below in their
+            // own isolation. Any failure leaves the M2.1 build tree.
             TierContent tiers = null;
             try { tiers = PrepareTiers(); }
             catch (Exception e)
@@ -74,7 +84,7 @@ namespace AstraMilitarum.Guard
                 Plugin.Logger.LogError("Imperial Guard tiers (M2.2) could not be added; the Guard keeps the M2.1 build tree: " + e);
             }
             var tarantula = BuildTarantula();
-            var barracks = BuildBarracks(tiers?.Flak, tiers?.Drill);
+            var barracks = BuildBarracks(tiers?.Flak, tiers?.Drill, wargear);
             var conBarracks = ConstructionOption("con_spm_production1_s1", ConBarracks, barracks,
                 Costs((ResourceType.Requisition, 175f)), "UnitCardSpriteAtlas$$Icon_con_spm_production1_s1");
             var conTarantula = ConstructionOption("con_spm_turretsmall_base_s1", ConTarantula, tarantula,
@@ -83,18 +93,29 @@ namespace AstraMilitarum.Guard
             var enginseer = tiers != null
                 ? BuildEnginseer(conBarracks, tiers.ConTactica, tiers.ConMech, tiers.ConArm, conTarantula)
                 : BuildEnginseer(conBarracks, conTarantula);
-            var hq = HeadQuarters(commander, veteran, enginseer);
+            var hq = HeadQuarters(commander, veteran, enginseer, wargear);
             // capture points (M2.1b): if they cannot be prepared, the rest of the faction still works. They are
             // registered even with the CapturePoints switch off, so saves that contain Guard nodes still load;
             // the switch only keeps the shared edits (Shared.Apply) off.
             NodeContent nodes = null;
             try { nodes = PrepareNodes(); }
             catch (Exception e) { Plugin.Logger.LogError("Imperial Guard capture points could not be prepared; captured nodes stay neutral: " + e); }
-            // Everything is built: the first Register. M2.2 goes first, isolated. Of the M2.1 objects only the barracks
-            // (research options) and the Enginseer (construction options) refer to it, and they are not registered yet:
-            // if M2.2 fails they lose those references and come out exactly as in M2.1. M2.2 objects registered before
-            // the failure stay unused (research Hidden for every slot, units and buildings in no whitelist or spawn
-            // pool, construction options in no build panel).
+            // stratagems (M2.3): registered last (AddStratagems), as they depend on the wargear (which squad the drop
+            // spawns) and on the tiers (the Knight's research gate)
+            StratContent strats = null;
+            try { strats = PrepareStratagems(commander, veteran, tiers); }
+            catch (Exception e) { Plugin.Logger.LogError("Imperial Guard stratagems (M2.3) could not be prepared; the Guard has none: " + e); }
+            // Everything is built: the first Register. The M2.3 wargear goes first: the barracks, the HQ and the Commander
+            // point at its clones while they are still unregistered, so a failure can retarget them (DropWargear).
+            if (wargear != null && !RegisterWargear(wargear))
+            {
+                DropWargear(wargear, barracks, hq, commander);
+                wargear = null;
+            }
+            // M2.2 next, isolated. Of the M2.1 objects only the barracks (research options) and the Enginseer (construction
+            // options) refer to it, and they are not registered yet: if M2.2 fails they lose those references and come out
+            // exactly as in M2.1. M2.2 objects registered before the failure stay unused (research Hidden for every slot,
+            // units and buildings in no whitelist or spawn pool, construction options in no build panel).
             if (tiers != null && !RegisterTiers(tiers))
             {
                 DropTiers(tiers, barracks, enginseer, conBarracks, conTarantula);
@@ -108,12 +129,17 @@ namespace AstraMilitarum.Guard
             Register(commander);
             Register(veteran);
             Register(hq);
+            if (wargear != null) PublishWargear(wargear);
             if (tiers != null) PublishTiers(tiers);
+            if (strats != null) AddStratagems(strats, tiersIn: tiers != null);  // registers, checks and disarms in its own try
             Plugin.Logger.LogInfo($"Imperial Guard content added: {Hq} (builds {Enginseer}, {Cadians}, {Commander}, {Veteran}); " +
                                   $"{Enginseer} builds {Barracks} ({Cadians}, {ShockTroops}) and {Tarantula}" +
                                   (tiers == null ? "" : $"; tiers: {TacticaControl} ({ResArmoured}), {MechCommand} ({Sentinel}, " +
                                    $"{(SentinelCloned ? "vehicle clone" : "vanilla vehicle")}), {ArmCommand} ({RogalDorn}, limit {DornLimit}), " +
-                                   $"barracks research {(BarracksHostsResearch ? $"{ResFlak}, {ResDrill}" : "none")}"));
+                                   $"barracks research {(BarracksHostsResearch ? $"{ResFlak}, {ResDrill}" : "none")}") +
+                                  $"; squads {Cadians}, {ShockTroops} (wargear {(WargearReady ? "in" : "none")}, Commander equipment {(CommanderWargearReady ? "in" : "none")})" +
+                                  (tiers == null ? "" : SentinelSwapReady ? ", Sentinel weapon swap (missile, plasma cannon)" : ", no Sentinel weapon swap") +
+                                  $"; stratagems: {Stratagems.Count} [{string.Join(", ", Stratagems)}]");
             // everything is registered by now: a throwing check must not take the faction away
             try { SelfTest(); }
             catch (Exception e) { Plugin.Logger.LogError("Imperial Guard content self-test failed: " + e); }
@@ -128,6 +154,14 @@ namespace AstraMilitarum.Guard
             if (!AbstractScriptableData<T>.TryGetData(id, out found) || found == null)
                 throw new KeyNotFoundException($"{typeof(T).Name} '{id}' is not registered");
             return found;
+        }
+
+        /// <summary>Get, but null when this build has no such object. For the vanilla prints several members or parts share: a
+        /// missing donor must leave out only what copies it (its own Get or Copy throws), never the whole print.</summary>
+        private static T TryGet<T>(string id) where T : AbstractScriptableData<T>
+        {
+            T found = null;
+            return AbstractScriptableData<T>.TryGetData(id, out found) ? found : null;
         }
 
         /// <summary>An unregistered deep copy of registered data (its own copies of every serialized component).</summary>
@@ -151,6 +185,12 @@ namespace AstraMilitarum.Guard
             if (!AbstractScriptableData<T>.TryGetData(id, out check) || check == null || check.Pointer != data.Pointer)
                 throw new InvalidOperationException($"{typeof(T).Name} '{id}' did not register");
         }
+
+        /// <summary>A GUID derived from a name: unique per name and the same in every session. Used for the action, slot and
+        /// condition ids M2.3 sets; Guid.NewGuid() would change them at every start, and saves may key state on them [I].
+        /// (The M2.1/M2.2 ghost-phase and gate ids still use Guid.NewGuid(); left as they are for now.)</summary>
+        private static string StableId(string name) =>
+            new Guid(System.Security.Cryptography.MD5.HashData(System.Text.Encoding.UTF8.GetBytes("AstraMilitarum/" + name))).ToString();
 
         /// <summary>
         /// A tag reference with both fields the game reads: classRef (the serialized name) and the resolved type.
@@ -220,6 +260,18 @@ namespace AstraMilitarum.Guard
                 ui.CardIdentifier = "UnitCardSpriteAtlas$$Icon_UnitCard_IMP_Guardsman";
                 ui.CardSquareIdentifier = "UnitCardSpriteAtlas$$Square_UnitCard_IMP_Guardsman";
             }
+            // M2.3: the "Ork War Veteran" slot goes; its ability has no buff and no actions in skirmish (research m23
+            // 3-infantry 2.4). This changes both heroes' slot layout: M2.2-era saves holding a spawned Commander or
+            // Veteran are not supported after M2.3. Never throws: the heroes must come out either way.
+            try
+            {
+                var heroSlots = Find<UpgradeSlotsData>(hero.UnitySystemData)?.UpgradeSlots?._list;
+                int dropped = 0;
+                for (int i = (heroSlots?.Count ?? 0) - 1; i >= 0; i--)
+                    if (heroSlots[i]?.PreInstalledUpgradeData?._identifier == "upg_imp_commander_orkbonus_ability") { heroSlots.RemoveAt(i); dropped++; }
+                Plugin.Logger.LogInfo($"{id}: {dropped} Ork War Veteran slot(s) removed");  // 1 expected for each hero
+            }
+            catch (Exception e) { Plugin.Logger.LogError($"{id}: the Ork War Veteran slot could not be removed: " + e); }
             return hero;
         }
 
@@ -260,7 +312,8 @@ namespace AstraMilitarum.Guard
 
         // ---- headquarters -----------------------------------------------------------------------------------
 
-        private static StructureData HeadQuarters(UnitData commander, UnitData veteran, UnitData enginseer)
+        /// <summary>The HQ; with the M2.3 wargear in (w != null) its Cadian option builds the squad clone.</summary>
+        private static StructureData HeadQuarters(UnitData commander, UnitData veteran, UnitData enginseer, WargearContent w)
         {
             var hq = Copy<StructureData>("bdg_imp_production1_s1", Hq);
             var source = Get<StructureData>("bdg_imp_production1_s1");
@@ -293,15 +346,18 @@ namespace AstraMilitarum.Guard
             RemoveAll(hq.UnitySystemData, item =>
             {
                 var opt = item?.TryCast<UnitBuildOptionData>();
-                return opt != null && opt.Unit?._identifier != Cadians;
+                return opt != null && opt.Unit?._identifier != CadiansSource;
             });
+            if (w != null)
+                (Find<UnitBuildOptionData>(hq.UnitySystemData, o => o.Unit?._identifier == CadiansSource)
+                 ?? throw new InvalidOperationException("bdg_imp_production1_s1 has no Cadian option")).Unit = w.Cadians;
             foreach (var item in Items(hq.UnitySystemData))
             {
                 var opt = item?.TryCast<UnitBuildOptionData>();
                 // the Forward Command trains in 2 s (campaign value); skirmish-like time [P]
                 if (opt != null) opt.SimulationData._buildTime = 12f;
             }
-            var builder = UnitOption("bdg_imp_production1_s1", Cadians);
+            var builder = UnitOption("bdg_imp_production1_s1", CadiansSource);
             builder.Unit = enginseer;
             builder.SimulationData._buildTime = 10f;
             builder.SimulationData._buildCost = Costs((ResourceType.Requisition, 90f));

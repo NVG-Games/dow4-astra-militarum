@@ -37,6 +37,11 @@ namespace AstraMilitarum.Guard
         private static bool LocalIsGuard(Assets.Code.Entities.BattleParticipantService bps) =>
             bps?.GetLocalPlayerBattleSlotActor()?.SelectedFaction == F.ImperialGuard;
 
+        /// <summary>The context menu of the running Guard match, for test plan m23 only (its stratagem bar); stored by R1
+        /// only when Plan = m23 (else it would keep the last match's HUD alive until the next start), reset at every match
+        /// start (Skirmish), read by nothing else.</summary>
+        internal static SelectedEntityContextMenuViewModel ContextMenu;
+
         /// <summary>
         /// R1, construction hotkeys (Building_Slot_0..9). UpdateInputLayerActiveState (0xB08CF0) enables the construction
         /// input layer only for factions 2 and 4 when something is selected, and only for 1 and 3 when nothing is; both
@@ -50,6 +55,7 @@ namespace AstraMilitarum.Guard
             if (!Skirmish.IgMatchRunning) return;  // vanilla matches: no reads at all
             try
             {
+                if (TestDriver.Plan == "m23") ContextMenu = __instance;  // test plan m23 only: no HUD kept alive otherwise
                 if (!LocalIsGuard(__instance.BattleParticipantService)) return;
                 var grid = __instance.UnitActionGridModule;  // vanilla returns early without it
                 if (grid == null || __instance._isReserveProductionModuleVisible) return;

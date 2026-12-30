@@ -11,6 +11,7 @@ using KingArt.BattleLib.Production;
 using KingArt.BattleLib.Upgrades;
 using Rotorz.Games.Reflection;
 using F = KingArt.BattleLib.Config.Faction;
+using StratagemActor = KingArt.BattleLib.Actors.Stratagem.StratagemActor;
 
 namespace AstraMilitarum.Guard
 {
@@ -194,9 +195,11 @@ namespace AstraMilitarum.Guard
         /// the object the battle reads. ApplyTemplate deserializes the template file anew for every slot, so the list
         /// edited here belongs to this config only; the next lobby or save load re-templates it.
         /// (LoadingManager.SetupCurrentScenario itself cannot be hooked: it takes a by-value Nullable&lt;SceneLighting&gt;.)
+        /// stratagemsListed is false when an M2.3 stratagem whitelist edit failed; that slot's other edits still run.
         /// </summary>
-        private static int EnableGuardUnits(ScenarioConfig scenario, BattleSetup setup)
+        private static int EnableGuardUnits(ScenarioConfig scenario, BattleSetup setup, out bool stratagemsListed)
         {
+            stratagemsListed = true;
             var configs = scenario.BattleSlotsConfig?.BattleSlotConfigs?.Cast<Il2CppSystem.Collections.Generic.List<BattleSlotConfig>>();
             if (configs == null) return 0;
             int edited = 0;
@@ -217,6 +220,13 @@ namespace AstraMilitarum.Guard
                     Plugin.Logger.LogInfo($"Slot {(int)s.BattleSlotId}: IgnoreConditionsForResearch {c.IgnoreConditionsForResearch}, " +
                                           $"IgnoreResearchConditionsForConstruction {c.IgnoreResearchConditionsForConstruction}");
                     EnsureUpgrades(c.UpgradesWhitelist, (int)s.BattleSlotId);
+                    // M2.3 on its own: a failure here must not skip the slot count, the arming decision or the M2.1 switch
+                    try { MakeStratagemsVisible(c, (int)s.BattleSlotId); }
+                    catch (Exception e)
+                    {
+                        stratagemsListed = false;
+                        Plugin.Logger.LogError($"Guard stratagem whitelist (slot {(int)s.BattleSlotId}) could not be edited; no Guard stratagems this match: " + e);
+                    }
                     edited++;
                 }
             }
@@ -295,6 +305,43 @@ namespace AstraMilitarum.Guard
             Plugin.Logger.LogInfo($"Research whitelist of slot {slot}: {before} entries (6968 template: 87), {added} Guard entries added");
         }
 
+        /// <summary>
+        /// A slot registers a member of its faction's collection Hidden unless its stratagem whitelist lists it
+        /// (RegisterStratagemToBattleSlot 0346D7A7, with a "No Whitelist entry found" warning); the HUD shows Visible ones
+        /// only. BattleSlot..ctor (03169980) keeps this list object, so the edit is in time. The other hero's entry is
+        /// harmless: the hero filter skips that member before the whitelist is read (0346D6FA).
+        /// </summary>
+        private static void MakeStratagemsVisible(BattleSlotConfig c, int slot)
+        {
+            if (IgContent.Stratagems.Count == 0) return;
+            var list = c.StratagemWhitelist;
+            if (list == null)
+            {
+                list = new Il2CppSystem.Collections.Generic.List<StratagemWhitelistEntry>();
+                c.StratagemWhitelist = list;
+            }
+            int before = list.Count, added = 0;
+            foreach (var id in IgContent.Stratagems)
+            {
+                bool found = false;
+                for (int i = 0; i < list.Count; i++)
+                {
+                    if (list[i]?.Identifier != id) continue;
+                    list[i].Status = StratagemActor.StratagemLockStatus.Visible;
+                    found = true;
+                }
+                if (found) continue;
+                list.Add(new StratagemWhitelistEntry(id, StratagemActor.StratagemLockStatus.Visible));  // a class: generic Add is safe
+                added++;
+            }
+            if (!c.EnableStratagems)
+            {
+                c.EnableStratagems = true;
+                Plugin.Logger.LogInfo($"Slot {slot}: stratagems were disabled; enabled for the Guard");
+            }
+            Plugin.Logger.LogInfo($"Stratagem whitelist of slot {slot}: {before} entries (6968 template: 21), {added} Guard entries added");
+        }
+
         private static void MakeVisible(Il2CppSystem.Collections.Generic.List<ProductionWhitelistEntry> list)
         {
             if (list == null) return;
@@ -317,7 +364,8 @@ namespace AstraMilitarum.Guard
         /// Every single-player battle start (lobby, restart, save load; campaign and Crusade too) passes here before the
         /// battle systems are built. For a skirmish scenario with an IG slot: mark the match and enable the Guard units.
         /// Decided from the call's own arguments, so restarts and save loads are covered. Multiplayer (StartClient) and
-        /// replays (StartReplay) do not come here.
+        /// replays (StartReplay) do not come here. M2.3: the Guard stratagem collection is armed only for a Guard
+        /// skirmish whose slot was edited, and disarmed at every other start (see IgContent.ArmStratagems for the replay gap).
         /// </summary>
         [HarmonyPatch(typeof(KingArt.GameLib.Game), nameof(KingArt.GameLib.Game.StartLocal))]
         [HarmonyPrefix]
@@ -327,6 +375,8 @@ namespace AstraMilitarum.Guard
             {
                 IgMatchRunning = false;
                 IgContent.Shared.Apply(false);
+                IgContent.ArmStratagems(false);  // before any return: campaign, Crusade and other starts get no Guard stratagem
+                IgHud.ContextMenu = null;        // test reference: never read the previous battle's HUD
                 if (!IgContent.Injected || __0 == null || __3 == null) return;
                 int type = (int)__0.ScenarioType;
                 if ((type & ScenarioSkirmish) == 0 || (type & (ScenarioCampaign | ScenarioLastStand)) != 0) return;
@@ -343,7 +393,10 @@ namespace AstraMilitarum.Guard
                 if (!IgMatchRunning) return;
                 // the mod's names, in the language of this match; first, so a failing whitelist edit cannot skip it
                 IgText.Apply();  // never throws
-                int edited = EnableGuardUnits(__0, __3);
+                int edited = EnableGuardUnits(__0, __3, out bool listed);
+                // only when a Guard slot's whitelists were edited, its stratagem list included (else the members would
+                // register Hidden, with the game's "No Whitelist entry found" warnings)
+                IgContent.ArmStratagems(edited > 0 && listed);
                 IgContent.Shared.Apply(true);
                 Plugin.Logger.LogInfo($"Imperial Guard skirmish starting: {__0.Identifier}, Guard units enabled for {edited} slot(s);{heroes}");
             }
@@ -357,6 +410,8 @@ namespace AstraMilitarum.Guard
             // multiplayer, Last Stand and co-op never call StartLocal
             IgMatchRunning = false;
             IgContent.Shared.Apply(false);
+            IgContent.ArmStratagems(false);  // never throws
+            IgHud.ContextMenu = null;
         }
 
         /// <summary>
@@ -454,7 +509,9 @@ namespace AstraMilitarum.Guard
             }
         }
 
-        /// <summary>Starting squads: Cadians plus Shock Troops, deterministic (vanilla tags would give one of them at random).</summary>
+        /// <summary>Starting squads: Cadians plus Shock Troops, deterministic (vanilla tags would give one of them at random).
+        /// With the M2.3 wargear these are the squad clones, which have no spawnlord tags: the tag search cannot return
+        /// them, so they are added when the filtered result is empty.</summary>
         [HarmonyPatch(typeof(KingArt.BattleLib.Util.SpawnLordUtil), nameof(KingArt.BattleLib.Util.SpawnLordUtil.FindAvailableUnits),
             typeof(int), typeof(Il2CppSystem.Collections.Generic.List<TypeReference>), typeof(F))]
         [HarmonyPostfix]
@@ -471,11 +528,16 @@ namespace AstraMilitarum.Guard
                 {
                     for (int i = __result.Count - 1; i >= 0; i--)
                         if (__result[i]?.Identifier != IgContent.Cadians) __result.RemoveAt(i);
+                    UnitSimulationData cadians = null;
+                    if (__result.Count == 0 && AbstractSimulationData<UnitSimulationData>.TryGetEntry(IgContent.Cadians, out cadians) && cadians != null)
+                        __result.Add(cadians);
                 }
-                else if (tag.EndsWith("+Set_AdditionalStarterUnit") && __result.Count == 0)
+                else if (tag.EndsWith("+Set_AdditionalStarterUnit"))
                 {
+                    for (int i = __result.Count - 1; i >= 0; i--)
+                        if (__result[i]?.Identifier != IgContent.ShockTroops) __result.RemoveAt(i);
                     UnitSimulationData shock = null;
-                    if (AbstractSimulationData<UnitSimulationData>.TryGetEntry(IgContent.ShockTroops, out shock) && shock != null)
+                    if (__result.Count == 0 && AbstractSimulationData<UnitSimulationData>.TryGetEntry(IgContent.ShockTroops, out shock) && shock != null)
                         __result.Add(shock);
                 }
                 else if (tag.EndsWith("+Set_StarterBuilderUnit") && __result.Count == 0)

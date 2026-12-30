@@ -120,9 +120,10 @@ namespace AstraMilitarum.Guard
         /// <summary>The barracks offers the M2.2 research (false: none, as in M2.1).</summary>
         internal static bool BarracksHostsResearch { get; private set; }
 
-        /// <summary>Infantry Command: the Space Marine barracks building Cadians and Shock Troops, researching Flak
-        /// Armour and Drill Sergeants when M2.2 is in (both null: no research).</summary>
-        private static StructureData BuildBarracks(ResearchData flak, ResearchData drill)
+        /// <summary>Infantry Command: the Space Marine barracks building Cadians and Shock Troops (the M2.3 squad clones when
+        /// the wargear is in, w != null), researching Flak Armour and Drill Sergeants when M2.2 is in (both null: no
+        /// research).</summary>
+        private static StructureData BuildBarracks(ResearchData flak, ResearchData drill, WargearContent w)
         {
             const string src = "bdg_spm_production1_s1";
             var s = GuardStructure(src, Barracks, "UnitCardSpriteAtlas$$Icon_con_spm_production1_s1");
@@ -133,10 +134,16 @@ namespace AstraMilitarum.Guard
                                              || i?.TryCast<Code.Data.Systems.ProductionThunderhawkDeliveryData>() != null);
             BarracksHostsResearch = HostResearch(s, src, flak, drill);
             // the Forward Command's options carry no conditions and no skirmish overrides
-            var cadians = UnitOption("bdg_imp_production1_s1", Cadians);
+            var cadians = UnitOption("bdg_imp_production1_s1", CadiansSource);
             cadians.SimulationData._buildTime = 12f;  // [P]
-            var shock = UnitOption("bdg_imp_production1_s1", ShockTroops);
+            var shock = UnitOption("bdg_imp_production1_s1", ShockSource);
             shock.SimulationData._buildTime = 15f;    // [P]
+            if (w != null)
+            {
+                // still unregistered: a failed wargear registration points them back (DropWargear)
+                cadians.Unit = w.Cadians;
+                shock.Unit = w.Shock;
+            }
             s.UnitySystemData.Add(cadians);
             s.UnitySystemData.Add(shock);
             return s;
@@ -330,6 +337,8 @@ namespace AstraMilitarum.Guard
             if (!AbstractSimulationData<UnitSimulationData>.TryGetEntry(Enginseer, out u) || u == null) problems.Add(Enginseer + " not registered");
             else if (u.Faction != F.ImperialGuard) problems.Add($"{Enginseer}: faction {u.Faction}");
             if (TiersReady) SelfTestTiers(problems);
+            if (WargearReady) SelfTestWargear(problems);
+            if (StratagemsReady) SelfTestStratagems(problems);
             if (problems.Count == 0) Plugin.Logger.LogInfo("Imperial Guard content self-test OK");
             else Plugin.Logger.LogError("Imperial Guard content self-test: " + string.Join("; ", problems));
         }
