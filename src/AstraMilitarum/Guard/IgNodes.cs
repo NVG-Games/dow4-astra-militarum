@@ -140,13 +140,14 @@ namespace AstraMilitarum.Guard
             try
             {
                 foreach (var register in n.Register) register();
-                Shared.Prepare(n.ListeningPost);
-                Constructions.Add(ConGenerator);
+                // before anything can still fail: a loaded save may hold a Guard node whose slots name these
                 Upgrades.AddRange(new[]
                 {
                     "upg_imp_powergenerator1", "upg_imp_powergenerator2", "upg_imp_powergenerator3",
                     ListeningPostUpgrade, "upg_imp_listeningpost_upgrade1", "upg_imp_listeningpost_upgrade2",
                 });
+                Shared.Prepare(n.ListeningPost);
+                Constructions.Add(ConGenerator);
                 NodesReady = true;
                 Plugin.Logger.LogInfo("Imperial Guard capture points added: power nodes, Plasma Generator, Vox Relay I-III");
                 // M2.5: the node structures and upgrades register only here, after SelfTest

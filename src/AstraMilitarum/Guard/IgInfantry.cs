@@ -56,8 +56,8 @@ namespace AstraMilitarum.Guard
         internal static bool CommandSquadCloned { get; private set; }
         /// <summary>The registered Kasrkin offer equipment slots.</summary>
         internal static bool KasrkinSlots { get; private set; }
-        /// <summary>The M2.3 melta and plasma copies list imp_kasrkin_hellgun_skm as replaceable.</summary>
-        internal static bool KasrkinTrooperListed { get; private set; }
+        /// <summary>The M2.3 melta and plasma copies take a Kasrkin trooper too (ArmKasrkin).</summary>
+        internal static bool KasrkinArmed { get; private set; }
         /// <summary>The published squads (for the self-test).</summary>
         private static readonly List<SquadContent> _squads = new List<SquadContent>();
 
@@ -149,6 +149,18 @@ namespace AstraMilitarum.Guard
                 Check(s != null && !s.CanBeSharedWithOtherMembers && s.WeaponSharedIdentifier == m.WeaponSharedData?._identifier,
                     $"{model.Identifier}: sim mount {s?.WeaponSharedIdentifier}, shared by the squad {s?.CanBeSharedWithOtherMembers} (expected {m.WeaponSharedData?._identifier}, one per man)");
             }
+        }
+
+        /// <summary>The model swaps of an upgrade in the simulation, in order: "from, from -> to".</summary>
+        private static string SwapsOf(UpgradeSimulationData u)
+        {
+            var swaps = new List<string>();
+            for (int i = 0; u.UpgradeEffects != null && i < u.UpgradeEffects.Length; i++)
+            {
+                var swap = u.UpgradeEffects[i]?.TryCast<SimAct.ReplaceModelInUnitActionConfigSimulationData>();
+                if (swap != null) swaps.Add($"{string.Join(",", ListOf(swap.AffectedModelIdentifiers))} -> {swap.ReplacementModelIdentifier}");
+            }
+            return string.Join("; ", swaps);
         }
 
         /// <summary>For the tests, from the simulation: "own" when each carrier of this model has his own weapon model, "shared" when
@@ -319,7 +331,7 @@ namespace AstraMilitarum.Guard
             p.SimCheck = CheckKasrkinSim;
             ValidateKasrkin(p, t, w);
             Check(VanillaInfantryPrint() == vanilla, "a Kasrkin edit reached vanilla data");
-            if (slots && p.Cloned) ListKasrkinTrooper(w, p.Models[0]);   // last: the one write into the M2.3 objects
+            if (slots && p.Cloned) ArmKasrkin(w, p.Models[0]);   // last: the one write into the M2.3 objects
             return p;
         }
 
@@ -346,28 +358,57 @@ namespace AstraMilitarum.Guard
         {
             RemoveAll(p.Unit.UnitySystemData, i => i?.TryCast<UpgradeSlotsData>() != null);
             p.NoSlots = true;
-            KasrkinTrooperListed = false;   // the id stays in unused wargear copies (inert)
+            KasrkinArmed = false;   // the id stays in unused wargear copies (inert)
             Plugin.Logger.LogWarning("Kasrkin (M2.4): the M2.3 wargear did not register; Kasrkin without equipment slots");
         }
 
         /// <summary>
-        /// Appends the Kasrkin trooper to the KasrkinWeapons copies' replaceable lists (still unregistered). The list is only a
-        /// Contains filter over the squad's member entries, walked from the last one; ids are copied without lookup, so on
-        /// Cadians and Shock Troops nothing changes, and the id stays inert if the Kasrkin fail later (034C4020, 033127B0).
-        /// Checks all first, then adds.
+        /// Lets the KasrkinWeapons copies (still unregistered) take a Kasrkin trooper too. Each gets a second model swap, from a Kasrkin to
+        /// a Kasrkin with that weapon. A squad has men for only one of the two swaps; the other one is skipped when the upgrade is carried
+        /// out (StartExecution 01DA53A0 asks IsExecutable first), and the upgrade is on offer as long as either finds its man
+        /// (AvailableIfAnyEffectCanExecute, set in the vanilla upgrades; UpgradeOptionModel.IsExecutable 03354F10). The game's own
+        /// upg_spm_intercessor_auxgrenade has three such swaps. Without a model of his own the man goes to the Cadians' swap and turns
+        /// into one of them. An id stays inert if the Kasrkin fail later. Checks all first, then writes.
         /// </summary>
-        private static void ListKasrkinTrooper(WargearContent w, ModelData trooper)
+        private static void ArmKasrkin(WargearContent w, ModelData trooper)
         {
-            var lists = new List<Il2CppSystem.Collections.Generic.List<ModelData>>();
             foreach (var weapon in KasrkinWeapons)
             {
                 var u = w.Weapons[WeaponSource(weapon)];
+                var v = Get<UpgradeData>(WeaponSource(weapon));
                 var l = FirstEffect<ReplaceModelInUnitActionConfigData>(u)?.ReplaceableModelDatas;
                 Check(l != null && l.Count == 1 && l[0]?._identifier == Trooper, u.Identifier + ": replaceable list is not [imp_guardsman_lasgun]");
-                lists.Add(l);
+                Check(u.UpgradeEffects._list.Count == 1, u.Identifier + ": more than the one model swap");
+                CheckOwn(u.Identifier, (u.UpgradeEffects, v.UpgradeEffects, "effect wrapper"), (u.UpgradeEffects._list, v.UpgradeEffects?._list, "effect list"));
             }
-            foreach (var l in lists) l.Add(trooper);   // a class list made by M2.3 (new List, IgWargear.cs): generic Add is safe
-            KasrkinTrooperListed = true;
+            foreach (var weapon in KasrkinWeapons)
+            {
+                TryModels($"Kasrkin with a {weapon}", () => PrepareKasrkinCarrier(w, weapon, trooper));
+                if (!w.KasrkinCarriers.ContainsKey(weapon))
+                    FirstEffect<ReplaceModelInUnitActionConfigData>(w.Weapons[WeaponSource(weapon)]).ReplaceableModelDatas.Add(trooper);   // a class list made by M2.3: generic Add is safe
+            }
+            w.Kasrkin = trooper;
+            KasrkinArmed = true;
+        }
+
+        /// <summary>The Kasrkin with this weapon (the Cadian carrier's gun and mounts, a Kasrkin's health) and, last, the swap to him.</summary>
+        private static void PrepareKasrkinCarrier(WargearContent w, string weapon, ModelData trooper)
+        {
+            string src = CarrierSource(weapon), id = KasrkinCarrierId(weapon);
+            var u = w.Weapons[WeaponSource(weapon)];
+            Check(u.SimulationData.AvailableIfAnyEffectCanExecute, u.Identifier + ": on offer only when every effect finds its man");
+            var model = ModelClone(src, id, trooper.SimulationData._maxHealth, new Dictionary<string, WeaponSharedData>());
+            OwnMounts(model, src, "wpn_imp_guardsman_" + weapon);
+            // the swap of an unregistered copy of the vanilla upgrade
+            var swap = FirstEffect<ReplaceModelInUnitActionConfigData>(Object.Instantiate(Get<UpgradeData>(WeaponSource(weapon)).Cast<Object>()).Cast<UpgradeData>())
+                ?? throw new InvalidOperationException(WeaponSource(weapon) + ": no model swap");
+            foreach (var other in new[] { FirstEffect<ReplaceModelInUnitActionConfigData>(Get<UpgradeData>(WeaponSource(weapon))), FirstEffect<ReplaceModelInUnitActionConfigData>(u) })
+                CheckOwn(id, (swap, other, "model swap"), (swap.SimulationData, other.SimulationData, "model swap simulation data"));
+            swap.ReplaceableModelDatas = new Il2CppSystem.Collections.Generic.List<ModelData>();
+            swap.ReplaceableModelDatas.Add(trooper);
+            swap.ModelData = model;
+            u.UpgradeEffects._list.Add(swap);   // a class list
+            w.KasrkinCarriers[weapon] = model;
         }
 
         // ---- Command Squad (T2) --------------------------------------------------------------------------------
@@ -788,12 +829,11 @@ namespace AstraMilitarum.Guard
                     string id = WeaponUpgrade(weapon);
                     UpgradeSimulationData s = null;
                     if (!AbstractSimulationData<UpgradeSimulationData>.TryGetEntry(id, out s) || s == null) { problems.Add(id + " not registered"); continue; }
-                    SimAct.ReplaceModelInUnitActionConfigSimulationData swap = null;
-                    for (int i = 0; s.UpgradeEffects != null && i < s.UpgradeEffects.Length && swap == null; i++)
-                        swap = s.UpgradeEffects[i]?.TryCast<SimAct.ReplaceModelInUnitActionConfigSimulationData>();
-                    string got = string.Join(",", ListOf(swap?.AffectedModelIdentifiers));
-                    string want = KasrkinTrooperListed && Array.IndexOf(KasrkinWeapons, weapon) >= 0 ? $"{Trooper},{MdlKasrkin}" : Trooper;
-                    if (got != want) problems.Add($"{id}: replaces [{got}], expected [{want}]");
+                    string got = SwapsOf(s), want = $"{Trooper} -> {Carrier(weapon)}";
+                    if (KasrkinArmed && Array.IndexOf(KasrkinWeapons, weapon) >= 0)
+                        want = _kasrkinCarriers.Contains(weapon) ? $"{want}; {MdlKasrkin} -> {KasrkinCarrier(weapon)}" : $"{Trooper},{MdlKasrkin} -> {Carrier(weapon)}";
+                    if (got != want) problems.Add($"{id}: swaps [{got}], expected [{want}]");
+                    if (!s.AvailableIfAnyEffectCanExecute) problems.Add(id + ": on offer only when every effect finds its man");
                 }
         }
     }

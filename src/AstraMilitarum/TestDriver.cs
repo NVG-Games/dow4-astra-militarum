@@ -63,8 +63,9 @@ namespace AstraMilitarum
 
         /// <summary>Plans that run the m1 lobby flow and battle checks ("m21" adds the M2.1 construction test, "m22" the
         /// M2.2 tier test, "m23" the M2.3 stratagem and wargear test, "m24" the M2.4 roster test, "m25" the M2.5 defences test,
-        /// "m26" the M2.6 regiment test, "m27" the M2.7 colours, texts and match type test, on any map the Guard can play).</summary>
-        private static bool M1 => Plan == "m1" || Plan == "m21" || Plan == "m22" || Plan == "m23" || Plan == "m24" || Plan == "m25" || Plan == "m26" || Plan == "m27";
+        /// "m26" the M2.6 regiment test, "m27" the M2.7 colours, texts and match type test, on any map the Guard can play, "m28" the looks from
+        /// the older games and the vehicles that came with them).</summary>
+        private static bool M1 => Plan == "m1" || Plan == "m21" || Plan == "m22" || Plan == "m23" || Plan == "m24" || Plan == "m25" || Plan == "m26" || Plan == "m27" || Plan == "m28";
 
         /// <summary>Plan m27v: reads only, in both modes, no Guard slot. A skirmish map starts from the lobby as it opens (slot 1 is the
         /// player's, with the Space Marines): a direct start would leave every slot to a computer player. A campaign mission starts
@@ -82,7 +83,7 @@ namespace AstraMilitarum
                 case "m24": return Testing.M24Test.Done;
                 case "m25": return Testing.M25Test.Done;
                 case "m26": return Testing.M26Test.Done;
-                case "m27": case "m27v": return Testing.M27Test.Done;
+                case "m27": case "m27v": case "m28": return Testing.M27Test.Done;
                 default: return true;
             }
         }
@@ -96,10 +97,14 @@ namespace AstraMilitarum
 
         /// <summary>Screenshots a plan asks for (from m23 on): the camera goes to sim (X, Y) (nan = it stays) with the zoom (nan = keep), the
         /// shot follows 1.5 s later, one at a time.</summary>
-        private static readonly Queue<(float X, float Y, float Zoom, string What)> PlanShots = new Queue<(float, float, float, string)>();
+        private static readonly Queue<(float X, float Y, float Zoom, string What, float Settle)> PlanShots = new Queue<(float, float, float, string, float)>();
         private static float _planShotAt = -1, _aimedAt = -1;  // _aimedAt: when the configured schedule last moved the camera
         private static int _planShot;
-        internal static void ShotAt(float x, float y, float zoom, string what) => PlanShots.Enqueue((x, y, zoom, what));
+        /// <summary>No plan screenshot waits: the next one is taken at once.</summary>
+        internal static bool CameraFree => PlanShots.Count == 0;
+
+        /// <param name="settle">Seconds between aiming the camera and the picture.</param>
+        internal static void ShotAt(float x, float y, float zoom, string what, float settle = 1.5f) => PlanShots.Enqueue((x, y, zoom, what, settle));
 
         /// <summary>Comma list of numbers; bad entries are logged. "nan" is kept only where it means "leave as is"
         /// (<paramref name="allowNan"/>: zooms and camera targets). Those lists are read by position, so a bad or empty entry
@@ -117,7 +122,7 @@ namespace AstraMilitarum
                     if (allowNan) r.Add(float.NaN);
                     else Plugin.Logger.LogWarning($"[Test] {setting}: 'nan' is not allowed here, ignored");
                 }
-                else if (float.TryParse(part, NumberStyles.Float, CultureInfo.InvariantCulture, out float v)) r.Add(v);
+                else if (float.TryParse(part, NumberStyles.Float, CultureInfo.InvariantCulture, out float v) && float.IsFinite(v)) r.Add(v);
                 else
                 {
                     Plugin.Logger.LogWarning($"[Test] {setting}: '{part}' is not a number, {(allowNan ? "read as nan" : "ignored")}");
@@ -189,7 +194,7 @@ namespace AstraMilitarum
                 }
                 if (_phase == Phase.Done || now < _nextPoll) return;
                 _nextPoll = now + 0.2f;
-                if (_phase != _phaseSeen) { _phaseSeen = _phase; _phaseSince = now; }
+                if (_phase != _phaseSeen || now < StartupGrace) { _phaseSeen = _phase; _phaseSince = now; }
                 if ((M1 || Observer27) && _phase < Phase.InBattle && now - _phaseSince > PhaseLimit)
                 {
                     GiveUp($"nothing moves for {PhaseLimit:F0} s in phase {_phase}");
@@ -268,7 +273,7 @@ namespace AstraMilitarum
             if (Plan == "m24") Testing.M24Test.Abort(why);
             if (Plan == "m25") Testing.M25Test.Abort(why);
             if (Plan == "m26") Testing.M26Test.Abort(why);
-            if (Plan == "m27" || Observer27) Testing.M27Test.Abort(why);
+            if (Plan == "m27" || Plan == "m28" || Observer27) Testing.M27Test.Abort(why);
         }
 
         private static void Step(float now)
@@ -431,6 +436,7 @@ namespace AstraMilitarum
                         if (Plan == "m25") Testing.M25Test.Step(t);
                         if (Plan == "m26") Testing.M26Test.Step(t);
                         if (Plan == "m27") Testing.M27Test.Step(t);
+                        if (Plan == "m28") Testing.M27Test.StepModels(t);
                         if (Plan == "m1" && !_funded && t >= ProduceAt)
                         {
                             _funded = true;
@@ -476,7 +482,7 @@ namespace AstraMilitarum
                         {
                             if (aims) cam.FocusOnPosition(new Vector3(s.X, 0f, -s.Y), true);
                             if (zooms) cam.LerpToZoom(s.Zoom, 0f, null, true);
-                            _planShotAt = now + 1.5f;
+                            _planShotAt = now + s.Settle;
                             return;
                         }
                     }

@@ -3,6 +3,7 @@
 // Game calls checked against build 7087; those of the m26 fix 2 parts (R8, R21b, R22, the site watch) against build 7153.
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text;
 using BepInEx.Logging;
 using KingArt.BattleLib;
@@ -129,7 +130,9 @@ namespace AstraMilitarum.Testing
                 if (t >= EndAt)
                 {
                     // R27 by the clock (final recipe §15.4): rows still open have reported themselves at GiveUpAt
-                    Log.LogWarning($"[M26] t={t:F0}s the plan ends by its time limit (row {(_row < _rows.Count ? _rows[_row].Name : "-")} still open)");
+                    var open = _side.FindAll(s => s.Started && !s.Done).ConvertAll(s => s.Name);
+                    if (_row < _rows.Count) open.Insert(0, _rows[_row].Name);
+                    Expect(open.Count == 0, $"nothing is still running at the time limit (t={t:F0}s): [{string.Join(", ", open)}]");
                     End();
                     return;
                 }
@@ -216,7 +219,7 @@ namespace AstraMilitarum.Testing
             internal readonly float At;
             private readonly Func<bool> _trigger;
             private readonly StepDef[] _steps;
-            private int _next = -1, _tries;
+            private int _next = -1, _tries, _raced;
             private float _at;
             internal float DoneAt = -1;
             internal float BaseReq, BasePow, BaseCp, BaseAt, ReqRate, PowRate;
@@ -248,6 +251,14 @@ namespace AstraMilitarum.Testing
                 var step = _steps[_next];
                 bool ok;
                 try { ok = step.Act(); }
+                // the simulation changed a list while this step read it: read it again (at most three times a row)
+                catch (Exception e) when (_raced < 3 && e.Message.Contains("Collection was modified"))
+                {
+                    _raced++;
+                    _at = t + 0.3f;
+                    Log.LogInfo($"[M26] t={t:F0}s {Name}: step {_next + 1} read a list that was changing; once more");
+                    return;
+                }
                 catch (Exception e)
                 {
                     Expect(false, $"{Name}: step {_next + 1} threw: {e}");
@@ -398,7 +409,7 @@ namespace AstraMilitarum.Testing
                 After(1f, () => { Snapshot(); Build("the Armoured Command", IgContent.ConArmCommand, IgContent.ArmCommand, _c, ArmAt); }),
                 After(1.5f, () => ExpectPaid("Armoured Command", 450f, 50f)));
             _side.Add(r12b);
-            var r14b = On("R14b Munitorum Supply Lines II", () => Full && Researched(IgContent.ResSupply1) && Finished(_mech),
+            var r14b = On("R14b Munitorum Supply Lines II", () => Full && r9.Done && Researched(IgContent.ResSupply1) && Finished(_mech),   // R9 has measured the income by then
                 Do(() => SupplyStart(IgContent.ResSupply2)),
                 After(1.5f, () => ExpectPaid("Supply Lines II (free)", 0f, 0f)),
                 Retry(0f, () => Researched(IgContent.ResSupply2), every: 1f, tries: IgContent.Secs(IgContent.ResSupply2) + 20),
@@ -1344,7 +1355,9 @@ namespace AstraMilitarum.Testing
         {
             var cards = Cards(out int padding);
             if (cards.Count == 0) return false;
-            ExpectCards("Mechanized Command panel", cards, new List<string> { IgContent.Sentinel }, padding, 4);
+            var ids = new List<string> { IgContent.Sentinel };
+            ids.AddRange(new[] { IgContent.Chimera, IgContent.Hellhound }.Where(IgContent.ArmourUnits.Contains));
+            ExpectCards("Mechanized Command panel", cards, ids, padding, 5 - ids.Count);
             if (Full && IgContent.ChassisReady) ResearchCards("Mechanized Command", new List<string> { IgContent.ResChassis });
             return true;
         }
@@ -1355,6 +1368,7 @@ namespace AstraMilitarum.Testing
             if (cards.Count == 0) return false;
             var ids = new List<string> { IgContent.RogalDorn };
             if (IgContent.TankCommanderReady) ids.Add(IgContent.TankCommander);
+            ids.AddRange(new[] { IgContent.LemanRuss, IgContent.Basilisk }.Where(IgContent.ArmourUnits.Contains));
             ExpectCards("Armoured Command panel", cards, ids, padding, 5 - ids.Count);
             if (Full && IgContent.AblativeReady) ResearchCards("Armoured Command", new List<string> { IgContent.ResAblative });
             ShotAt(Pos(_arm), float.NaN, "Armoured Command");

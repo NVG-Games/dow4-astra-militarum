@@ -212,7 +212,9 @@ namespace AstraMilitarum.Guard
               .Append(ui?.LocaKeyNameOverride).Append('/').Append(ui?.CardIdentifier);
             foreach (var id in new[] { SkullAbility, TlsSkullAbility })
             {
-                var a = Get<AbstractAbilityData>(id).Cast<MultiStepAbilityData>();
+                // only the reveal needs the second one: without it the skull still gives vision
+                var a = (id == SkullAbility ? Get<AbstractAbilityData>(id) : TryGet<AbstractAbilityData>(id))?.Cast<MultiStepAbilityData>();
+                if (a == null) { sb.Append('\n').Append(id).Append(":-"); continue; }
                 var step = a.Steps?._list?.Count > 0 ? a.Steps._list[0] : null;
                 sb.Append('\n').Append(id).Append(':').Append(a.SimulationData._cooldown).Append('/').Append(a.SimulationData._range).Append('/')
                   .Append(a.OnCancelExecutionActions?._list?.Count).Append('/').Append(a.OnFinishExecutionActions?._list?.Count).Append('/').Append(a.ShoutIdentifiers?.Count)
@@ -230,8 +232,9 @@ namespace AstraMilitarum.Guard
             }
             foreach (var id in new[] { RevealShell, Destealth })
             {
-                var m = Get<MultipleComponentBasedBuffData>(id);
+                var m = TryGet<MultipleComponentBasedBuffData>(id);
                 sb.Append('\n').Append(id).Append(':');
+                if (m == null) { sb.Append('-'); continue; }
                 var common = m.CommonComponents?._list;
                 for (int i = 0; common != null && i < common.Count; i++) sb.Append(ComponentPrint(common[i])).Append(',');
                 var sets = m.EachBuffComponents?.ComponentSets;

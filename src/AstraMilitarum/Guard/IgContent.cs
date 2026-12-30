@@ -133,6 +133,8 @@ namespace AstraMilitarum.Guard
             // the (unregistered) Armoured Command last; the orders, the Auspex skull and Krak build only their own objects and
             // slots: the squads are linked at Register time, after the wargear result.
             var tank = tiers != null ? TryPart("Tank Commander", () => PrepareTankCommanderPart(tiers), "M2.6") : null;
+            // the Chimera, Hellhound, Leman Russ and Basilisk: their options follow those of the Sentinel, the Dorn and the Tank Commander
+            var armour = tiers != null ? TryPart("Vehicles", () => PrepareArmour(tiers), "models") : null;
             var orders = cmd != null ? TryPart("Regimental orders", PrepareOrders, "M2.6") : null;
             var auspex = cmd != null ? TryPart("Auspex Servo-skull", PrepareAuspex, "M2.6") : null;
             var krak = kasrkin != null ? TryPart("Krak Grenades", PrepareKrak, "M2.6") : null;
@@ -228,6 +230,7 @@ namespace AstraMilitarum.Guard
             // the research before all its hosts (the barracks; Tactica, Mechanized and Armoured Command inside RegisterTiers). A
             // failure takes its options out of the still unregistered hosts.
             if (tank != null && !RegisterTankCommander(tank)) { DropTankCommander(tank, tiers); tank = null; }
+            if (armour != null) RegisterArmour(armour);   // the same; one that fails leaves its building
             if (research != null && !RegisterResearch26(research)) research = null;
             if (tiers != null && !RegisterTiers(tiers))
             {
@@ -236,7 +239,7 @@ namespace AstraMilitarum.Guard
                 foreach (var p in new[] { kasrkin, cmd, snipers }) if (p != null) DropSquad(p, barracks);
                 kasrkin = cmd = snipers = null;
                 research = null;   // M2.6: registered leftovers are inert (no whitelist; DropTiers takes the barracks options)
-                tank = null; krak = null; orders = null; auspex = null;   // never linked, or inert: no whitelist, no registered panel
+                tank = null; armour = null; krak = null; orders = null; auspex = null;   // never linked, or inert: no whitelist, no registered panel
                 if (battery != null) { DropConstruction(battery.Con, enginseer, "the battery"); battery = null; }
                 if (forward != null) { DropForward(forward, enginseer); forward = null; }
                 if (pad != null) { DropPad(pad, enginseer); pad = null; }
@@ -303,6 +306,7 @@ namespace AstraMilitarum.Guard
             if (mines != null) PublishMines(mines);
             if (research != null) PublishResearch26(research);   // M2.6: registered groups only
             if (tank != null) PublishTankCommander(tank);
+            if (armour != null) PublishArmour(armour);
             if (krak != null) PublishKrak(krak);
             if (orders != null) PublishOrders(orders);
             if (auspex != null) PublishAuspex(auspex);
@@ -317,12 +321,14 @@ namespace AstraMilitarum.Guard
                                    $"barracks research {(BarracksHostsResearch ? $"{ResFlak}, {ResDrill}" : "none")}") +
                                   $"; squads {Cadians}, {ShockTroops} (wargear {(WargearReady ? $"in, a weapon for each carrier [{string.Join(", ", _carrierClones)}]" : "none")}, Commander equipment {(CommanderWargearReady ? "in" : "none")})" +
                                   (tiers == null ? "" : SentinelSwapReady ? ", Sentinel weapon swap (missile, plasma cannon)" : ", no Sentinel weapon swap") +
-                                  $"; stratagems: {Stratagems.Count} [{string.Join(", ", Stratagems)}]" + SafeM24Summary() + SafeM25Summary() + SafeM26Summary() + SafeM27Summary());
+                                  $"; stratagems: {Stratagems.Count} [{string.Join(", ", Stratagems)}]" + SafeM24Summary() + SafeM25Summary() + SafeM26Summary() + SafeM27Summary() +
+                                  $"; vehicles [{string.Join(", ", ArmourUnits)}]");
             // everything is registered by now: a throwing check must not take the faction away
             try { SelfTest(); }
             catch (Exception e) { Plugin.Logger.LogError("Imperial Guard content self-test failed: " + e); }
             if (nodes != null) AddNodes(nodes);   // ends with the capture-point name check
             SelfTestM27();   // after the last Register; never throws
+            DressCards();    // after it: the check above wants the game's own pictures behind ours to exist
             AddAi();   // M3: the computer player's data; everything it names is registered by now. Never throws
         }
 

@@ -102,7 +102,7 @@ namespace AstraMilitarum.Guard
         }
 
         /// <summary>A shopping list of the AI. It starts one only if every unit in it can be produced now; Weights: per phase, 0 = not
-        /// listed there. Tier 3 needs one list without a limited unit (t3_elite), or the tier has none while both Dorns live.</summary>
+        /// listed there. Tier 3 needs one list without a limited unit (t3_elite, t3_lemanruss), or the tier has none while both Dorns live.</summary>
         private sealed class AiComp
         {
             internal string Id;
@@ -130,6 +130,11 @@ namespace AstraMilitarum.Guard
             Add(KasrkinReady, "comp_imp_t2_kasrkin", CompTier.Tier2, W(0f, 0f, 0f, 0.8f, 0.7f, 0.5f), (Kasrkin, 2, 1));
             Add(CommandSquadReady, "comp_imp_t2_command", CompTier.Tier2, W(0f, 0f, 0.5f, 0.5f, 0.4f, 0.3f), (CommandSquad, 1, 1), (cad, 2, 2));
             Add(SharpshootersReady, "comp_imp_t2_marksmen", CompTier.Tier2, W(0f, 0f, 0f, 0.4f, 0.4f, 0.3f), (Sharpshooters, 1, 1), (shock, 1, 2));
+            bool Has(string unit) => ArmourUnits.Contains(unit);
+            Add(Has(Chimera), "comp_imp_t2_chimera", CompTier.Tier2, W(0f, 0f, 0.8f, 0.9f, 0.6f, 0.4f), (Chimera, 1, 1), (cad, 2, 2));
+            Add(Has(Hellhound), "comp_imp_t2_hellhound", CompTier.Tier2, W(0f, 0f, 0f, 0.7f, 0.7f, 0.5f), (Hellhound, 1, 1), (shock, 1, 2));
+            Add(Has(LemanRuss), "comp_imp_t3_lemanruss", CompTier.Tier3, W(0f, 0f, 0f, 0f, 1f, 1f), (LemanRuss, 2, 1), (cad, 1, 2));
+            Add(Has(LemanRuss) && Has(Basilisk), "comp_imp_t3_siege", CompTier.Tier3, W(0f, 0f, 0f, 0f, 0.4f, 0.6f), (Basilisk, 1, 1), (LemanRuss, 1, 1), (cad, 2, 2));
             Add(TiersReady, "comp_imp_t3_rogaldorn", CompTier.Tier3, W(0f, 0f, 0f, 0f, 1f, 1f), (RogalDorn, 1, 1), (cad, 1, 2));
             Add(TiersReady, "comp_imp_t3_armoured", CompTier.Tier3, W(0f, 0f, 0f, 0f, 0.7f, 1f), (RogalDorn, 1, 1), (Sentinel, 2, 2));
             Add(TankCommanderReady, "comp_imp_t3_tankcommander", CompTier.Tier3, W(0f, 0f, 0f, 0f, 1f, 1f), (TankCommander, 1, 1));

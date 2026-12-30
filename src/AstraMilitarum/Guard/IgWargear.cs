@@ -65,6 +65,11 @@ namespace AstraMilitarum.Guard
         /// <summary>The model of the man with this special weapon: the vanilla one, and the one our upgrade swaps in.</summary>
         internal static string CarrierSource(string w) => "imp_guardsman_" + w;
         internal static string Carrier(string w) => CarrierSource(w) + (_carrierClones.Contains(w) ? "_skm" : "");
+        /// <summary>The KasrkinWeapons whose Kasrkin carrier registered (PrepareKasrkinCarrier); with the others the man becomes a Cadian.</summary>
+        private static readonly List<string> _kasrkinCarriers = new List<string>();
+        internal static string KasrkinCarrierId(string w) => "imp_kasrkin_" + w + "_skm";
+        /// <summary>The model of the Kasrkin with this special weapon.</summary>
+        internal static string KasrkinCarrier(string w) => _kasrkinCarriers.Contains(w) ? KasrkinCarrierId(w) : Carrier(w);
 
         /// <summary>Fallback switch: false gives the Commander no equipment slot (the squad wargear stays).</summary>
         internal static bool CommanderWargear = true;
@@ -75,6 +80,8 @@ namespace AstraMilitarum.Guard
         {
             internal readonly Dictionary<string, UpgradeData> Weapons = new Dictionary<string, UpgradeData>();  // vanilla id -> clone
             internal readonly Dictionary<string, ModelData> Carriers = new Dictionary<string, ModelData>();     // weapon -> model clone (OwnCarriers)
+            internal readonly Dictionary<string, ModelData> KasrkinCarriers = new Dictionary<string, ModelData>();  // weapon -> the Kasrkin with it
+            internal ModelData Kasrkin;              // the Kasrkin trooper, once the upgrades take him (ArmKasrkin)
             internal UnitData Cadians, Shock;
             internal AbstractAbilityData Artillery;
             internal UpgradeData CmdArtillery, CmdPlasma;
@@ -323,6 +330,7 @@ namespace AstraMilitarum.Guard
             {
                 if (w.Artillery != null) Register(w.Artillery);
                 foreach (var weapon in OwnCarriers) RegisterCarrier(w, weapon);   // before the upgrades that name them
+                foreach (var weapon in KasrkinWeapons) RegisterKasrkinCarrier(w, weapon);
                 foreach (var u in w.Weapons.Values) Register(u);
                 if (w.CmdArtillery != null) { Register(w.CmdArtillery); Register(w.CmdPlasma); }
                 Register(w.Cadians);
@@ -344,13 +352,7 @@ namespace AstraMilitarum.Guard
             if (!w.Carriers.TryGetValue(weapon, out var model)) return;   // not prepared: logged by TryModels
             try
             {
-                Register(model);
-                ModelSimulationData s = null;   // the swap resolves the id in battle and throws without an entry
-                Check(AbstractSimulationData<ModelSimulationData>.TryGetEntry(model.Identifier, out s) && s != null && s._maxHealth == model.SimulationData._maxHealth,
-                    $"{model.Identifier}: sim max health {s?._maxHealth}, expected {model.SimulationData._maxHealth}");
-                // by name: CheckOwnMountsSim passes over a mount that stayed shared
-                string share = MountShare(model.Identifier, "wpn_imp_guardsman_" + weapon);
-                Check(share == "own", $"{model.Identifier}: wpn_imp_guardsman_{weapon} is '{share}' in the simulation, expected 'own' (one for each man)");
+                RegisterCarrierModel(model, weapon);
                 _carrierClones.Add(weapon);
             }
             catch (Exception e)
@@ -358,6 +360,37 @@ namespace AstraMilitarum.Guard
                 Plugin.Logger.LogError($"Imperial Guard {weapon} wargear (M2.3): model clone failed; using the vanilla model: " + e);
                 w.Carriers.Remove(weapon);
                 FirstEffect<ReplaceModelInUnitActionConfigData>(w.Weapons[WeaponSource(weapon)]).ModelData = Get<ModelData>(CarrierSource(weapon));
+            }
+        }
+
+        private static void RegisterCarrierModel(ModelData model, string weapon)
+        {
+            Register(model);
+            ModelSimulationData s = null;   // the swap resolves the id in battle and throws without an entry
+            Check(AbstractSimulationData<ModelSimulationData>.TryGetEntry(model.Identifier, out s) && s != null && s._maxHealth == model.SimulationData._maxHealth,
+                $"{model.Identifier}: sim max health {s?._maxHealth}, expected {model.SimulationData._maxHealth}");
+            // by name: CheckOwnMountsSim passes over a mount that stayed shared
+            string share = MountShare(model.Identifier, "wpn_imp_guardsman_" + weapon);
+            Check(share == "own", $"{model.Identifier}: wpn_imp_guardsman_{weapon} is '{share}' in the simulation, expected 'own' (one for each man)");
+        }
+
+        /// <summary>Registers the Kasrkin with this weapon. When that fails, the (unregistered) upgrade loses his swap and the Kasrkin
+        /// trooper goes to the Cadians' one.</summary>
+        private static void RegisterKasrkinCarrier(WargearContent w, string weapon)
+        {
+            if (!w.KasrkinCarriers.TryGetValue(weapon, out var model)) return;   // no Kasrkin, or logged by ArmKasrkin
+            try
+            {
+                RegisterCarrierModel(model, weapon);
+                _kasrkinCarriers.Add(weapon);
+            }
+            catch (Exception e)
+            {
+                Plugin.Logger.LogError($"Kasrkin with a {weapon} (M2.3): model clone failed; he becomes a Cadian: " + e);
+                w.KasrkinCarriers.Remove(weapon);
+                var u = w.Weapons[WeaponSource(weapon)];
+                u.UpgradeEffects._list.RemoveAt(u.UpgradeEffects._list.Count - 1);   // the swap ArmKasrkin put last
+                FirstEffect<ReplaceModelInUnitActionConfigData>(u).ReplaceableModelDatas.Add(w.Kasrkin);
             }
         }
 
@@ -388,8 +421,8 @@ namespace AstraMilitarum.Guard
                 string model = swap?.ReplacementModelIdentifier;
                 Check(model == Carrier(weapon), $"{id}: replacement model {model}, expected {Carrier(weapon)}");
                 var affected = swap.AffectedModelIdentifiers;  // read by the upgrade action state (033127B0 +0x28)
-                // M2.4 (PrepareKasrkin) may append the Kasrkin trooper; both shapes pass, whatever M2.4 does, so the wargear can
-                // never drop because of it (the self-test checks the exact state)
+                // M2.4 (ArmKasrkin) may append the Kasrkin trooper or a swap of his own; every shape passes, whatever M2.4 does, so
+                // the wargear can never drop because of it (the self-test checks the exact state)
                 bool ok = affected != null && affected.Count >= 1 && affected[0] == Trooper
                           && (affected.Count == 1 || (affected.Count == 2 && affected[1] == MdlKasrkin));
                 Check(ok, $"{id}: replaces [{(affected == null ? "" : string.Join(",", ListOf(affected)))}], expected [{Trooper}] or [{Trooper}, {MdlKasrkin}] (the sergeant must stay)");

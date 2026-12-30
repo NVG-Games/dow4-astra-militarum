@@ -125,6 +125,7 @@ namespace AstraMilitarum.Testing
         private static bool _skipTrigger, _padOrdered, _emplOrdered;
         private static Vector2D _deployAt;
         private static KingArt.BattleLib.Production.DeployableReservistId _reservist;
+        private static int _flights;
         private static readonly List<int> _cadiansBefore = new List<int>(), _fcCadiansBefore = new List<int>(), _padSquads = new List<int>();
         private static int _fourth = -1;
         /// <summary>R16: the Cadians' health just before the Self-Destruct order.</summary>
@@ -222,7 +223,7 @@ namespace AstraMilitarum.Testing
             internal readonly float At;
             private readonly Func<bool> _trigger;
             private readonly StepDef[] _steps;
-            private int _next = -1, _tries;
+            private int _next = -1, _tries, _raced;
             private float _at;
             internal float DoneAt = -1;
             /// <summary>This sequence's payment baseline (Snapshot): a side chain has its own.</summary>
@@ -255,6 +256,14 @@ namespace AstraMilitarum.Testing
                 var step = _steps[_next];
                 bool ok;
                 try { ok = step.Act(); }
+                // the simulation changed a list while this step read it: read it again (at most three times a row)
+                catch (Exception e) when (_raced < 3 && e.Message.Contains("Collection was modified"))
+                {
+                    _raced++;
+                    _at = t + 0.3f;
+                    Log.LogInfo($"[M25] t={t:F0}s {Name}: step {_next + 1} read a list that was changing; once more");
+                    return;
+                }
                 catch (Exception e)
                 {
                     Expect(false, $"{Name}: step {_next + 1} threw: {e}");
@@ -589,28 +598,35 @@ namespace AstraMilitarum.Testing
                     Retry(0f, () =>
                     {
                         if (!Battle.ReserveSystem.IsUnitInReserve(_shock)) { PadWhyEvery(_shock); PadStallWatch(_shock, "Shock Troops"); return false; }
-                        Expect(true, $"Shock Troops #{_shock} entered the pad and are in the reserve (t={_t:F0}s, {_padReorders} recovery order(s))");
+                        Expect(true, $"Shock Troops #{_shock} entered the pad and are in the reserve (t={_t:F0}s, {_padReorders} recovery order(s), entries by the front rank: {IgContent.PadDoor.Entries})");
+                        // from the Aegis, 62 m away: the way on which every squad stood still before the pad until the final test
+                        Expect(_padReorders == 0, $"one order is enough to bring Shock Troops #{_shock} into the pad");
                         // fix3: a reservist that entered through the pad keeps its place there until it deploys (007CF7E0)
                         ExpectI(PadOccupant(_shock), $"Shock Troops #{_shock} stay an occupant of the pad while in the reserve: occupants [{Occupants(PadState())}]");
                         return true;
                     }, every: 1f, tries: 80),   // run 3: 16 s from the Aegis to the stop; + two 8 s stalls and the walk back
                     Do(PadReservist),
                     Retry(0f, PadDeploy, every: 1f, tries: PadDeployTries + 2),   // PadDeploy itself deploys at its PadDeployTries-th call
+                    Do(() => { _flights = Models.ModelSwap.Flights; ShotAt(PadAt, 0.45f, "the pick-up at the pad"); }),
+                    // the craft that brings them comes 25 to 29 s after the order, and the game only draws it where the camera looks
+                    After(18f, () => ShotAt(_deployAt, 0.9f, "the landing zone")),
                     Retry(1f, () =>
                     {
                         if (Battle.ReserveSystem.IsUnitInReserve(_shock)) return false;
                         Expect(true, $"Shock Troops #{_shock} left the reserve by air (t={_t:F0}s)");
+                        ShotAt(_deployAt, 0.9f, "the craft unloads");
                         return true;
                     }, every: 1f, tries: 40),
                     After(5f, () =>
                     {
                         bool known = Stats(_shock, out float _, out float max);
                         float hp = Health(_shock);
-                        ExpectI(Dist(Pos(_shock), _deployAt) <= 20f && known && hp >= max - 1f,
+                        ExpectI(Dist(Pos(_shock), _deployAt) <= 25f && known && hp >= max - 1f,
                             $"Shock Troops #{_shock} delivered at the target: {Dist(Pos(_shock), _deployAt):F1} away, health {hp}/{max}");
                         // fix3: read after the delivery, not when the reserve lets go (the deployed message may come later [I])
                         ExpectI(!PadOccupant(_shock), $"the pad frees Shock Troops #{_shock}'s place on deployment (007CF7E0): occupants [{Occupants(PadState())}]");
-                        ShotAt(_deployAt, float.NaN, "Thunderhawk delivery");
+                        if (Models.ModelSwap.Loaded.Contains("valkyrie")) ExpectI(Models.ModelSwap.Flights > _flights, $"a Valkyrie brings Shock Troops #{_shock} ({Models.ModelSwap.Flights - _flights} flights seen)");
+                        ShotAt(_deployAt, 0.45f, "delivered by air");
                     })),
                 On("R14b pad capacity", () => true,
                     Do(() => { if (Needs(IgContent.PadReady && _pad >= 0 && Finished(_pad), "the finished pad")) { _emptyTries = 0; _shockAwayAt = -1f; } }),

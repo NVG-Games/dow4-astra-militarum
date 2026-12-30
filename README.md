@@ -25,9 +25,11 @@ It is built as a BepInEx plugin and installed with [DoW4 Mod Manager](https://gi
 > Fire!, Take Cover!, Forward!) and sends out an Auspex servo-skull; Kasrkin can buy krak grenades; and eight more research
 > items are spread over the Guard's buildings (M2.6). The buildings borrowed from other factions wear the Guard's colours,
 > olive drab and khaki, and you can choose three colours of your own; the Guard can also play Maelstrom and two of the four
-> Defence maps, Avenues of Steel and Chill Grave (M2.7). The buildings still have the shapes of other factions; models of the
-> Guard's own come later. A computer player can take the Imperial Guard in the skirmish lobby, at all five difficulties (M3; not
-> tested in full matches yet).
+> Defence maps, Avenues of Steel and Chill Grave (M2.7). A computer player can take the Imperial Guard in the skirmish lobby, at
+> all five difficulties (M3). The Mechanized Command also builds the Chimera and the Hellhound, the Armoured Command the Leman Russ
+> and the Basilisk. If you own Dawn of War Gold and Dawn of War II: Retribution on Steam, these four vehicles, most Guard buildings,
+> the Kasrkin, the Sharpshooters, the Lord Commissar and the Valkyrie wear
+> [models from those games](#models-from-the-older-dawn-of-war-games). All of this was tested in game build 7153.120364.
 
 ## Why this is possible
 
@@ -43,11 +45,11 @@ already has, plus our own where nothing exists.
 |---|---|---|
 | M0 | Loader for DoW4, plugin skeleton, game-build check, data enumeration | done, verified in game builds 6968.118629 and 6984.118777 |
 | M1 | Imperial Guard selectable in skirmish; starts with an HQ and units; playable against the stock AI | done, verified in game builds 7037.119288, 7087.119646 and 7153.120364 |
-| M2 | Full build tree with an Enginseer builder, economy, research, stratagems, interface | done, last full test in the game still to come: builder, Infantry Command, Tarantula, power and requisition points, tiers with research, Scout Sentinel and Rogal Dorn, stratagems and wargear, Kasrkin, Special Weapons and Command Squads, Lord Commissar, Field Ordnance Battery, Bunker, Aegis line, mines, Forward Command, Valkyrie Landing Pad, Cadian Sharpshooters, Tank Commander, Castigator, squad orders, Auspex skull, krak grenades, eight more research items, building colours, Maelstrom and two Defence maps done |
-| M3 | An AI that plays the Imperial Guard | written, test matches still to come |
-| M4 | Balance | first pass from calculations done, tuning after the test matches |
+| M2 | Full build tree with an Enginseer builder, economy, research, stratagems, interface | done, verified in game build 7153.120364: builder, Infantry Command, Tarantula, power and requisition points, tiers with research, Scout Sentinel and Rogal Dorn, stratagems and wargear, Kasrkin, Special Weapons and Command Squads, Lord Commissar, Field Ordnance Battery, Bunker, Aegis line, mines, Forward Command, Valkyrie Landing Pad, Cadian Sharpshooters, Tank Commander, Castigator, squad orders, Auspex skull, krak grenades, eight more research items, building colours, Maelstrom and two Defence maps |
+| M3 | An AI that plays the Imperial Guard | done, one full match at normal speed played; a longer series of test matches still to come |
+| M4 | Balance | first pass from calculations done, the vehicles' guns measured in the game; tuning after a series of test matches |
 | M5 | Multiplayer in private lobbies where every player has the same mod version | experimental, separate decision |
-| Models | Guard models from Dawn of War II: Retribution and Dawn of War Gold, converted on your PC | first model works in game (experimental) |
+| Models | Guard models from Dawn of War II: Retribution and Dawn of War Gold, converted on your PC; four more vehicles | done, verified in game build 7153.120364: converter, 19 models, four vehicles |
 
 ## Settings
 
@@ -60,19 +62,31 @@ In `BepInEx/config/nvg.dow4.astramilitarum.cfg`, section `[General]`. Restart th
 | `Maelstrom` | `true` | the Guard can play Maelstrom maps |
 | `DefenceMaps` | `true` | the Guard can play the Defence maps Avenues of Steel and Chill Grave |
 | `GuardAi` | `true` | computer players can take the Imperial Guard |
+| `OldGameModels` | `true` | models from the older games, if you own them on Steam; `false`: DoW4 stand-ins only |
 
 ## Models from the older Dawn of War games
 
-Units the DoW4 data does not have (Leman Russ, Chimera, Basilisk, Commissar, Kasrkin and more) will use models from
-Dawn of War II: Retribution and Dawn of War Gold. Those models belong to their publishers, so neither this repository nor
-the mod's releases contain them. DoW4 Mod Manager will convert them on your PC from your own copies of those games;
-without them the units keep stand-in DoW4 models. Visuals do not affect the simulation, so players with and without the
-old games can still play together.
+DoW4 has no Guard barracks, no Leman Russ and no Commissar. If you own the older games on Steam, the mod takes their models from
+your copies:
 
-How it works today: the plugin reads converted meshes (`.amsh`) and textures from
-`BepInEx/plugins/AstraMilitarum/imported/` and puts them on units whenever the game binds a model level of detail.
-The meshes are re-skinned onto the DoW4 skeleton, so the units use DoW4's own animations. The converter is not part of
-the manager yet.
+| From | Models |
+|---|---|
+| Dawn of War Gold | Infantry Command, Tactica Control, Mechanized Command, Armoured Command, Vox Relay (three levels), Hellhound, Basilisk |
+| Dawn of War II: Retribution | Plasma Generator, landing pad, Kasrkin (also with meltagun and plasma gun), Cadian Sharpshooters, Lord Commissar, Leman Russ, Chimera, Valkyrie |
+
+There is nothing to set up. At the first start with the mod on, the plugin finds both games in your Steam libraries and converts the
+models in the background, which takes about 20 seconds and 165 MB in `BepInEx/plugins/AstraMilitarum/imported/`. It only reads the
+older games. What it makes stays on your PC: the models belong to their publishers, so neither this repository nor the mod's releases
+contain them.
+
+- Without the older games everything works, too: buildings and units keep stand-ins from DoW4, and the four new vehicles look like
+  the Rogal Dorn.
+- Looks do not affect the simulation, so players with and without the older games can play together.
+- Soldiers and vehicles are put on DoW4 skeletons and move with DoW4 animations. Tracks do not roll, and side guns fire without
+  turning.
+- The Valkyrie takes the place of the Space Marine Thunderhawk when it flies for the Guard: from the landing pad and in the Air
+  Strike. Space Marines keep their Thunderhawk.
+- The unit cards and building icons are drawn from the same models.
 
 ## Multiplayer
 
@@ -142,8 +156,11 @@ Dawn of War IV is developed by KING Art. This project is not affiliated with or 
 > «Вперёд!») и запускает сервочереп «Ауспекс»; касркины могут купить крак-гранаты; в зданиях Гвардии появилось ещё восемь
 > исследований (M2.6). Постройки, взятые у других фракций, окрашены в цвета Гвардии, оливковый и хаки, и можно задать три
 > своих цвета; Гвардия может играть и в «Мальстрём», и на двух из четырёх карт «Обороны»: «Стальные улицы» и «Холодная
-> могила» (M2.7). Формы построек пока чужие; собственные модели Гвардии появятся позже. За Имперскую
-> Гвардию может играть и компьютер, на всех пяти уровнях сложности (M3; полных тестовых матчей ещё не было).
+> могила» (M2.7). За Имперскую Гвардию может играть и компьютер, на всех пяти уровнях сложности (M3). Механизированное
+> командование производит ещё «Химеру» и «Адскую гончую», бронетанковое — «Леман Русс» и «Василиск». Если у вас в Steam есть
+> Dawn of War Gold и Dawn of War II: Retribution, эти четыре машины, почти все постройки Гвардии, касркины, снайперы,
+> лорд-комиссар и «Валькирия» получают [модели из тех игр](#модели-из-старых-dawn-of-war). Всё это проверено на сборке
+> игры 7153.120364.
 
 ## Почему это возможно
 
@@ -158,11 +175,11 @@ Dawn of War IV is developed by KING Art. This project is not affiliated with or 
 |---|---|---|
 | M0 | Загрузчик для DoW4, каркас плагина, проверка версии игры, список данных | готово, проверено на сборках 6968.118629 и 6984.118777 |
 | M1 | Гвардию можно выбрать в скирмише; старт со штабом и войсками; игра против обычного ИИ | готово, проверено на сборках 7037.119288, 7087.119646 и 7153.120364 |
-| M2 | Полное дерево построек со строителем-техножрецом, экономика, исследования, стратагемы, интерфейс | готово, последняя полная проверка в игре впереди: строитель, пехотное командование, «Тарантул», энергоузлы и точки реквизиции, уровни с исследованиями, «Часовой» и «Рогал Дорн», стратагемы и снаряжение, касркины, отделения спецоружия и командное, лорд-комиссар, батарея полевой артиллерии, бункер, «Эгида», мины, передовой КП, посадочная площадка, кадианские снайперы, танковый командир, «Кастигатор», приказы, сервочереп «Ауспекс», крак-гранаты ещё восемь исследований, цвета построек, «Мальстрём» и две карты «Обороны» готовы |
-| M3 | ИИ, который играет за Гвардию | написан, тестовые матчи впереди |
-| M4 | Баланс | первый проход по расчётам готов, доводка после тестовых матчей |
+| M2 | Полное дерево построек со строителем-техножрецом, экономика, исследования, стратагемы, интерфейс | готово, проверено на сборке 7153.120364: строитель, пехотное командование, «Тарантул», энергоузлы и точки реквизиции, уровни с исследованиями, «Часовой» и «Рогал Дорн», стратагемы и снаряжение, касркины, отделения спецоружия и командное, лорд-комиссар, батарея полевой артиллерии, бункер, «Эгида», мины, передовой КП, посадочная площадка, кадианские снайперы, танковый командир, «Кастигатор», приказы, сервочереп «Ауспекс», крак-гранаты, ещё восемь исследований, цвета построек, «Мальстрём» и две карты «Обороны» |
+| M3 | ИИ, который играет за Гвардию | готов, сыгран один полный матч на обычной скорости; длинная серия тестовых матчей впереди |
+| M4 | Баланс | первый проход по расчётам готов, орудия техники измерены в игре; доводка после серии тестовых матчей |
 | M5 | Мультиплеер в приватных лобби, где у всех одна версия мода | эксперимент, отдельное решение |
-| Модели | Модели Гвардии из Dawn of War II: Retribution и Dawn of War Gold, конвертация на вашем ПК | первая модель работает в игре (эксперимент) |
+| Модели | Модели Гвардии из Dawn of War II: Retribution и Dawn of War Gold, конвертация на вашем ПК; ещё четыре машины | готово, проверено на сборке 7153.120364: конвертер, 19 моделей, четыре машины |
 
 ## Настройки
 
@@ -175,17 +192,31 @@ Dawn of War IV is developed by KING Art. This project is not affiliated with or 
 | `Maelstrom` | `true` | Гвардия может играть на картах «Мальстрёма» |
 | `DefenceMaps` | `true` | Гвардия может играть на картах «Обороны» «Стальные улицы» и «Холодная могила» |
 | `GuardAi` | `true` | за Имперскую Гвардию может играть компьютер |
+| `OldGameModels` | `true` | модели из старых игр, если они есть у вас в Steam; `false`: только заменители из DoW4 |
 
 ## Модели из старых Dawn of War
 
-Юниты, которых нет в данных DoW4 («Леман Русс», «Химера», «Василиск», комиссар, касркины и другие), получат модели из
-Dawn of War II: Retribution и Dawn of War Gold. Эти модели принадлежат их издателям, поэтому их нет ни в этом репозитории,
-ни в релизах мода. DoW4 Mod Manager будет конвертировать их на вашем ПК из ваших копий этих игр; без них юниты остаются
-на заменителях из DoW4. Внешний вид не влияет на симуляцию, так что игроки со старыми играми и без них могут играть вместе.
+В DoW4 нет ни казарм Гвардии, ни «Леман Русса», ни комиссара. Если у вас в Steam есть старые игры, мод берёт их модели из
+ваших копий:
 
-Как это работает сейчас: плагин читает сконвертированные меши (`.amsh`) и текстуры из
-`BepInEx/plugins/AstraMilitarum/imported/` и подставляет их юнитам каждый раз, когда игра выбирает уровень детализации
-модели. Меши перепривязаны к скелету DoW4, поэтому юниты двигаются родными анимациями DoW4. Конвертера в менеджере пока нет.
+| Откуда | Модели |
+|---|---|
+| Dawn of War Gold | пехотное командование, тактический центр, механизированное и бронетанковое командование, вокс-ретранслятор (три уровня), «Адская гончая», «Василиск» |
+| Dawn of War II: Retribution | плазменный генератор, посадочная площадка, касркины (и с мелтой, и с плазмой), кадианские снайперы, лорд-комиссар, «Леман Русс», «Химера», «Валькирия» |
+
+Настраивать ничего не нужно. При первом запуске с включённым модом плагин сам находит обе игры в библиотеках Steam и в фоне
+конвертирует модели. Это занимает около 20 секунд и 165 МБ в папке `BepInEx/plugins/AstraMilitarum/imported/`. Старые игры
+он только читает. Результат остаётся на вашем ПК: модели принадлежат их издателям, поэтому их нет ни в этом репозитории, ни
+в релизах мода.
+
+- Без старых игр всё тоже работает: у построек и юнитов остаются заменители из DoW4, а четыре новые машины выглядят как
+  «Рогал Дорн».
+- Внешний вид не влияет на симуляцию, так что игроки со старыми играми и без них могут играть вместе.
+- Солдаты и техника посажены на скелеты DoW4 и двигаются её анимациями. Гусеницы не крутятся, а бортовые орудия стреляют
+  не поворачиваясь.
+- «Валькирия» заменяет «Тандерхок» космодесанта, когда он летит за Гвардию: с посадочной площадки и в авиаударе. У самих
+  космодесантников остаётся «Тандерхок».
+- Карточки юнитов и иконки построек нарисованы с этих же моделей.
 
 ## Мультиплеер
 

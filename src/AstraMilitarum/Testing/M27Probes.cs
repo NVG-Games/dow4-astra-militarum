@@ -48,7 +48,7 @@ namespace AstraMilitarum.Testing
     /// result screen, and a second match follows in the same session: the prologue, watched by the rows of m27v (AfterGuard). It is the only
     /// start in all plans that finds something of a Guard match to take away. Hook-free throughout.
     /// </summary>
-    internal static class M27Test
+    internal static partial class M27Test
     {
         internal static ManualLogSource Log;
         /// <summary>The plan has finished (TestDriver's QuitAfterScreenshots waits for it).</summary>
@@ -108,22 +108,22 @@ namespace AstraMilitarum.Testing
         // entities
         private static int _eng = -1, _hq = -1, _cad = -1, _shock = -1;
 
-        internal static void Step(float t) => Run(t, observer: false);
+        internal static void Step(float t) => Run(t, Rows);
 
         /// <summary>Plan m27v: orders nothing, spawns nothing, kills nothing; in Vanilla mode it touches nothing of IgContent.</summary>
-        internal static void Observe(float t) => Run(t, observer: true);
+        internal static void Observe(float t) => Run(t, ObserverRows);
 
-        private static void Run(float t, bool observer)
+        private static void Run(float t, Func<List<Seq>> rows)
         {
             _t = t;
             if (Done || MatchOver) return;
             try
             {
-                _rows ??= observer ? ObserverRows() : Rows();
+                _rows ??= rows();
                 if (_setup && !_ending)
                 {
                     if (MatchEnded() || Heartbeat()) return;
-                    if (!Defence && t >= _nextKill) { _nextKill = t + 5f; Guarded("raid cleanup", KillRaiders); }
+                    if (!Defence && !_rangeOpen && t >= _nextKill) { _nextKill = t + 5f; Guarded("raid cleanup", KillRaiders); }
                 }
                 if (t >= _endAt + 120f)
                 {
@@ -1152,7 +1152,7 @@ namespace AstraMilitarum.Testing
             if (_t < _scanAt) return false;
             var (shown, empty) = IgImages.Scan();
             empty.ExceptWith(_baseline);   // known by now, and not ours
-            _seen.UnionWith(shown.Where(IgContent.GuardSpriteKeys.Contains));
+            _seen.UnionWith(shown.Select(Models.Cards.Vanilla).Where(IgContent.GuardSpriteKeys.Contains));
             if (_firstScan == null && empty.Count > 0)
             {
                 _firstScan = empty;
@@ -1163,7 +1163,7 @@ namespace AstraMilitarum.Testing
             if (_firstScan != null) empty.IntersectWith(_firstScan);
             foreach (string k in empty)
             {
-                bool ours = IgContent.GuardSpriteKeys.Contains(k);
+                bool ours = IgContent.GuardSpriteKeys.Contains(k) || Models.Cards.IsOurs(k);
                 if (ours) _missing.Add($"{k} ({what})");
                 else if (_baseline.Add(k)) Log.LogInfo($"[M27] C12 baseline ({what}): {k} shows no sprite (not one of ours)");
             }
@@ -1375,7 +1375,7 @@ namespace AstraMilitarum.Testing
             by.TryGetValue(GuardDrop, out int ours);
             Expect(_drops.Count >= 5 && _drops.Count > ours, $"drops come, and not only the Guard's (the reader works): {text}");
             // the picker favours the team that had none: none for us by t=900 s is a chance of 0.9 % in a team match, less in a duel
-            Expect(ours > 0, $"at least one drop for the Guard (by chance none in at most 1 of 100 matches: run it again before you look for a fault): {text}");
+            ExpectI(ours > 0, $"at least one drop for the Guard (by chance none in at most 1 of 100 matches: run it again before you look for a fault): {text}");
         }
 
         /// <summary>Two more squads: the crates come down halfway to the enemy.</summary>
