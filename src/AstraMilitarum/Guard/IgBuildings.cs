@@ -163,7 +163,7 @@ namespace AstraMilitarum.Guard
             var donor = Object.Instantiate(Get<StructureData>("bdg_adm_production1_s1").Cast<Object>()).Cast<StructureData>();
             var ghost = Phase<GhostPreviewPhaseData>(donor, 0)
                         ?? throw new InvalidOperationException("bdg_adm_production1_s1 has no ghost phase");
-            ghost.Id = Guid.NewGuid().ToString();
+            ghost.Id = StableId(s.Identifier + "/ghost");
             ghost.StructurePrefab = marker.StructurePrefab;  // the hologram prefab, as AdMech does
             ghost._simulationData.DistanceToConstructorToTriggerConstruction = GhostTriggerDistance;
             phases[0] = ghost;
@@ -534,8 +534,7 @@ namespace AstraMilitarum.Guard
             return true;
         }
 
-        /// <summary>Stable ghost and site ids after BuilderPhases, which gives the ghost Guid.NewGuid() and keeps the vanilla site
-        /// id. The M2.1/M2.2 structures stay as they are.</summary>
+        /// <summary>A stable ghost id, and a site id of its own: BuilderPhases keeps the vanilla site's. The M2.1/M2.2 structures stay as they are.</summary>
         private static void StablePhaseIds(StructureData s)
         {
             Phase<GhostPreviewPhaseData>(s, 0).Id = StableId(s.Identifier + "/ghost");

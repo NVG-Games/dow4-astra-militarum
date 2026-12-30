@@ -453,11 +453,17 @@ namespace AstraMilitarum.Guard
 
         /// <summary>"Requires structure: X" (finished, this slot, at least 1). A `new` condition has no SimulationData, so
         /// this takes a fresh donor copy each time: con_nec_production3_s1.Conditions[0] = Or(HasStructure hq_s2, ...).</summary>
+        private static int _gates;
+
+        /// <summary>The gates are made in the same order in every session and on every PC, so a running number tells them apart: an online match
+        /// compares the simulation between the players, ids included.</summary>
+        private static string NextGateId() => StableId("gate/" + ++_gates);
+
         private static HasStructureConditionData StructureGate(StructureData target, bool onlyWhenFailing)
         {
             var donor = Object.Instantiate(Get<ConstructionOptionData>("con_nec_production3_s1").Cast<Object>()).Cast<ConstructionOptionData>();
             var c = donor.Conditions._list[0].Cast<OrConditionData>().OrConditions._list[0].Cast<HasStructureConditionData>();
-            c.Id = Guid.NewGuid().ToString();                      // -> sim.UniqueId (01184830)
+            c.Id = NextGateId();                                   // -> sim.UniqueId (01184830)
             c.Structure = target;                                  // -> sim.StructureIdentifier at the owner's Register (0116A750)
             c.SimulationData.Amount = 1;
             c.SimulationData.IncludesAllStructuresPhases = false;  // finished structures only (032DC7E0)
@@ -475,7 +481,7 @@ namespace AstraMilitarum.Guard
             var donor = Object.Instantiate(Get<ConstructionOptionData>("con_spm_researchcenter_s1").Cast<Object>()).Cast<ConstructionOptionData>();
             var c = donor.ConstructionPlacementEffects._list[0].Cast<ConditionalActionConfigData>()
                          .Conditions._list[0].Cast<OrConditionData>().OrConditions._list[1].Cast<HasResearchFulfilledConfigData>();
-            c.Id = Guid.NewGuid().ToString();
+            c.Id = NextGateId();
             c.Research = research;                                 // -> sim.ResearchIdentifier (01169DA0)
             c.SimulationData.Inverse = false;
             c.DisplayInToolTip = true;
@@ -517,7 +523,7 @@ namespace AstraMilitarum.Guard
         {
             Conds(opt.Conditions, unit.Identifier + " build option").Add(new HasUnitAmountConditionData
             {
-                Id = Guid.NewGuid().ToString(),
+                Id = StableId(unit.Identifier + "/limit"),
                 DisplayInToolTip = true,
                 OnlyDisplayTooltipWhenConditionFail = false,
                 LocaOverride = textKey,
