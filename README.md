@@ -5,8 +5,8 @@ It is built as a BepInEx plugin and installed with [DoW4 Mod Manager](https://gi
 
 [Русская версия ниже](#astra-militarum-для-dawn-of-war-iv)
 
-> **Status: early development, nothing playable yet.**
-> The loader and the plugin skeleton run in the game (milestone M0). The faction itself starts with milestone M1.
+> **Status: early development.** The Imperial Guard can be played in single-player skirmish against the stock AI
+> (milestone M1): an HQ, Cadian and Shock Troop squads, two commanders. The build tree, economy and research come with M2.
 
 ## Why this is possible
 
@@ -21,7 +21,7 @@ already has, plus our own where nothing exists.
 | Milestone | What it brings | State |
 |---|---|---|
 | M0 | Loader for DoW4, plugin skeleton, game-build check, data enumeration | done, verified in game builds 6968.118629 and 6984.118777 |
-| M1 | Imperial Guard selectable in skirmish; starts with an HQ and units; playable against the stock AI | next |
+| M1 | Imperial Guard selectable in skirmish; starts with an HQ and units; playable against the stock AI | done, verified in game build 7037.119288 |
 | M2 | Full build tree with an Enginseer builder, economy, research, stratagems, interface | planned |
 | M3 | An AI that plays the Imperial Guard | planned |
 | M4 | Balance | planned |
@@ -50,8 +50,16 @@ content. The mod will therefore:
 - refuse ranked, quick match and public lobbies while it is on;
 - only allow private lobbies in which every member runs the same mod version, checked before the match starts.
 
+Until private lobbies are done (M5), the mod refuses all online play while it is on and tells you so in the game:
+multiplayer lobbies, quick match, parties, Last Stand (an online lobby even when you play it alone) and co-op campaign.
+To play online, set `Mode = Vanilla` (or use the manager's clean game switch) and restart the game: the refusals are
+installed when the game starts.
+
 DoW4 Mod Manager will help everyone in a group install the same set of mods. Using a modified client online can still
 risk your account; the mod never hides itself from the game's servers.
+
+If you allow the game to send telemetry, its end-of-match report names the hero you played, so a Guard skirmish
+reports the mod's hero ids (such as `unit_imp_commander_skm`) to the publisher. The mod does not change or hide this.
 
 ## Building
 
@@ -79,8 +87,8 @@ Dawn of War IV is developed by KING Art. This project is not affiliated with or 
 Мод, который делает **Астра Милитарум (Имперскую Гвардию)** пятой играбельной фракцией в Warhammer 40,000: Dawn of War IV.
 Это плагин BepInEx, ставится через [DoW4 Mod Manager](https://github.com/NVG-Games/dow4-mod-manager).
 
-> **Статус: ранняя разработка, играть пока нечем.**
-> Загрузчик и каркас плагина работают в игре (этап M0). Сама фракция начинается с этапа M1.
+> **Статус: ранняя разработка.** За Имперскую Гвардию можно играть в одиночном «Столкновении» против обычного ИИ
+> (этап M1): штаб, кадианцы и штурмовики, два командира. Дерево построек, экономика и исследования появятся в M2.
 
 ## Почему это возможно
 
@@ -94,7 +102,7 @@ Dawn of War IV is developed by KING Art. This project is not affiliated with or 
 | Этап | Что даёт | Состояние |
 |---|---|---|
 | M0 | Загрузчик для DoW4, каркас плагина, проверка версии игры, список данных | готово, проверено на сборках 6968.118629 и 6984.118777 |
-| M1 | Гвардию можно выбрать в скирмише; старт со штабом и войсками; игра против обычного ИИ | следующий |
+| M1 | Гвардию можно выбрать в скирмише; старт со штабом и войсками; игра против обычного ИИ | готово, проверено на сборке 7037.119288 |
 | M2 | Полное дерево построек со строителем-техножрецом, экономика, исследования, стратагемы, интерфейс | в планах |
 | M3 | ИИ, который играет за Гвардию | в планах |
 | M4 | Баланс | в планах |
@@ -120,8 +128,16 @@ Dawn of War II: Retribution и Dawn of War Gold. Эти модели прина�
 - во включённом состоянии не пускает в рейтинг, быструю игру и публичные лобби;
 - разрешает только приватные лобби, где у каждого участника та же версия мода, — это проверяется перед стартом матча.
 
+Пока приватные лобби не готовы (M5), включённый мод отключает всю сетевую игру и сообщает об этом в игре: мультиплеер,
+быстрый матч, группы, «Последний рубеж» (это сетевое лобби, даже если играть одному) и совместную кампанию.
+Чтобы играть по сети, поставьте `Mode = Vanilla` (или включите чистую игру в менеджере) и перезапустите игру:
+ограничения ставятся при запуске игры.
+
 DoW4 Mod Manager поможет всей компании поставить одинаковый набор модов. Игра в сети с изменённым клиентом всё равно
 может быть риском для аккаунта; мод никогда не скрывает себя от серверов игры.
+
+Если вы разрешили игре отправлять телеметрию, её отчёт о матче называет выбранного героя, поэтому схватка за Гвардию
+сообщает издателю идентификаторы героев мода (например, `unit_imp_commander_skm`). Мод это не меняет и не скрывает.
 
 ## Сборка
 
