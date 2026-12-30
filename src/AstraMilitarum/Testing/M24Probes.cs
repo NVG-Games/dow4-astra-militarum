@@ -13,6 +13,7 @@ using KingArt.BattleLib.Control.Commands;
 using KingArt.BattleLib.Data;
 using KingArt.BattleLib.Entities;
 using KingArt.BattleLib.Factions;
+using KingArt.BattleLib.Messages.Public;
 using KingArt.BattleLib.Production;
 using KingArt.BattleLib.Public.Upgrades;
 using KingArt.BattleLib.Resources;
@@ -65,6 +66,13 @@ namespace AstraMilitarum.Testing
         private static readonly Vector2D Battery2At = new Vector2D(-229.9677f, -117.8f);   // [I free]
         private static readonly Vector2D Battery3At = new Vector2D(-209.9677f, -137.8f);   // [I free]
         private static readonly Vector2D FortAt = new Vector2D(-103.7f, -33.3f);           // m22 ArmAt / m23 KnightAt
+        // the melta volley (R9): a squad in the base gate, where m26's Sharpshooters shoot, and a target 34 m in front of it (melta range
+        // 40). The line is free (map polygons: a stand within 6 m, a target within 8 m). Not closer: the Tarantula at (-240, -90) fires
+        // 65 m through the gate, 54 damage a second, and the volley's count must be the squad's alone (74 m to this spot)
+        private static readonly Vector2D VolleyStand = new Vector2D(-200f, -96f), VolleySpot = new Vector2D(-166f, -96f);
+        /// <summary>The target: the game's own dummy deff dread (Debug set: stationary, its weapons disabled, 5000 health, armour 6 [V data]),
+        /// else the dread without a gun.</summary>
+        private static readonly string[] VolleyTargets = { "unit_ork_deffdread_dummy", "unit_ork_deffdread_melee" };
 
         private static float _t, _nextKill, _nextScan, _nextLog;
         private static int _passed, _failed, _unexpected, _orkHqs = -1;
@@ -91,10 +99,8 @@ namespace AstraMilitarum.Testing
         private static int _enginseer = -1, _hq = -1, _barracks = -1, _tactica = -1, _heroUnit = -1, _sws = -1, _kasrkin = -1, _cmd = -1, _battery1 = -1;
         // row state
         private static float _hp0, _plasmaAt = -1, _killAt = -1, _medicH0, _medicH1, _flakStartedAt = -1;
-        private static int _buffs0, _members0, _batteryKilled = -1, _fortBuilt0 = -1;
+        private static int _members0, _batteryKilled = -1, _fortBuilt0 = -1;
         private static ConstructionPlacementInputMode _placement;
-        private static (int Unit, int Member) _squadBuffs0;
-        private static Dictionary<int, (string Id, float Base, float Value)> _damage0;
         private static bool _fortGate0, _medicHit;
         private static string _plasmaUpgrade;
         private static readonly Dictionary<string, float> ArmourBefore = new Dictionary<string, float>();
@@ -137,8 +143,8 @@ namespace AstraMilitarum.Testing
         }
 
         /// <summary>An inferred check: "PASS (I)" or "UNEXPECTED (I)", counted apart, never FAILED. For readings whose game
-        /// behaviour is not proven yet (buff counts, Iron Will state, the medic heal, structure health); a check moves to
-        /// Expect once a run has shown the reading works.</summary>
+        /// behaviour is not proven yet (the experience rate, the medic heal, structure health); a check moves to Expect once a
+        /// run has shown the reading works.</summary>
         private static void ExpectI(bool ok, string what)
         {
             if (ok) { _passed++; Log.LogInfo("[M24] PASS (I): " + what); }
@@ -348,9 +354,13 @@ namespace AstraMilitarum.Testing
                     After(1f, ExecutionUse),
                     After(1.5f, ExecutionCheck),
                     After(10.5f, ExecutionCooldown)),
+                Row(0f, "R8b Voice of Command (another hero than the Commissar)", Do(VoiceSelect), After(1f, VoiceUse), After(3f, VoiceCheck)),
                 On("R9 Special Weapons Squad spawned", When(() => !IgContent.SwsReady || (_sws = FirstUnit(IgContent.SpecialWeapons)) >= 0),
                     Happened(() => IgContent.SwsReady, "the Special Weapons Squad", () => _sws >= 0, "a Special Weapons Squad spawned"),
-                    After(1f, SwsSpawned)),
+                    After(1f, SwsSpawned),
+                    Do(VolleySpawn),
+                    Retry(0f, VolleyRun, every: 0f, tries: 200),   // ends by its own limits (VolleyWait, MaxVolleys)
+                    Do(VolleyCheck)),
                 On("R10 Tactica Control finished", When(() => Finished(_tactica)),
                     Happened(() => true, "", () => Finished(_tactica), "Tactica Control finished"),
                     After(GateDelay, TacticaGates),
@@ -371,7 +381,12 @@ namespace AstraMilitarum.Testing
                     After(1.5f, () => { ExpectPaid($"Kasrkin: {_plasmaUpgrade}", PriceOf(_plasmaUpgrade, true), PriceOf(_plasmaUpgrade, false)); _plasmaAt = _t; })),
                 r13,
                 AttachRow("R14 attach the hero to the Kasrkin", () => _kasrkin, IgContent.KasrkinReady, "Kasrkin"),
-                AttachRow("R15 attach the hero to the Command Squad", () => _cmd, IgContent.CommandSquadReady, "Command Squad"),
+                // with Summary Execution while he leads. Not in R14: the squad pays most of its price, and R16 counts the Kasrkin
+                AttachRow("R15 attach the hero to the Command Squad", () => _cmd, IgContent.CommandSquadReady, "Command Squad",
+                    After(1f, () => { Select(_heroUnit); Quiet(4f); }),
+                    After(1f, LedExecutionUse),
+                    After(1.5f, LedExecutionCheck),
+                    After(10.5f, LedExecutionOver)),
                 // a time wait, bounded by itself: no When (after t 420 it would read the slots at once, mid-upgrade)
                 On("R16 Kasrkin plasma gun installed", () => _plasmaAt < 0 || _t >= _plasmaAt + 22f,
                     Do(KasrkinPlasma)),
@@ -643,15 +658,18 @@ namespace AstraMilitarum.Testing
             {
                 string id = IgContent.WeaponSource(w);
                 UpgradeSimulationData u = null;
-                int n = -1;
+                string swap = null;
                 if (AbstractSimulationData<UpgradeSimulationData>.TryGetEntry(id, out u) && u?.UpgradeEffects != null)
-                    for (int i = 0; i < u.UpgradeEffects.Length && n < 0; i++)
+                    for (int i = 0; i < u.UpgradeEffects.Length && swap == null; i++)
                     {
                         var rm = u.UpgradeEffects[i]?.TryCast<KingArt.BattleLib.Data.Actions.ReplaceModelInUnitActionConfigSimulationData>();
-                        if (rm != null) n = rm.AffectedModelIdentifiers?.Count ?? 0;
+                        if (rm != null) swap = $"{rm.ReplacementModelIdentifier}, {rm.AffectedModelIdentifiers?.Count ?? 0} replaceable models";
                     }
-                Read(id + " replaceable models", n.ToString(), "0");
+                Read(id + " swaps in", swap ?? "-", IgContent.CarrierSource(w) + ", 0 replaceable models");
             }
+            // only our model clones give each man a weapon: the vanilla squads (campaign, Last Stand) keep their shared one
+            foreach (var w in IgContent.OwnCarriers)
+                Read($"{IgContent.CarrierSource(w)} mount of wpn_imp_guardsman_{w}", IgContent.MountShare(IgContent.CarrierSource(w), "wpn_imp_guardsman_" + w), "shared");
             return sb.ToString();
         }
 
@@ -732,6 +750,7 @@ namespace AstraMilitarum.Testing
             if (IgContent.SwsReady) ids.Add(IgContent.SpecialWeapons);
             if (IgContent.KasrkinReady) ids.Add(IgContent.Kasrkin);
             if (IgContent.CommandSquadReady) ids.Add(IgContent.CommandSquad);
+            if (IgContent.SharpshootersReady) ids.Add(IgContent.Sharpshooters);   // M2.6: card 6 (second row)
             return ids;
         }
 
@@ -764,7 +783,7 @@ namespace AstraMilitarum.Testing
             var cards = Cards(out int padding);
             if (cards.Count == 0) return false;
             var ids = BarracksIds();
-            ExpectCards("Infantry Command panel", cards, ids, padding, Math.Max(0, 5 - ids.Count));
+            ExpectCards("Infantry Command panel", cards, ids, padding, (5 - ids.Count % 5) % 5);   // M2.6: rows of 5
             // which view-model flag reflects the option conditions is not proven [I]
             foreach (var (id, locked) in new[] { (IgContent.SpecialWeapons, false), (IgContent.Kasrkin, true), (IgContent.CommandSquad, true) })
             {
@@ -807,11 +826,15 @@ namespace AstraMilitarum.Testing
         private static void ExecutionUse()
         {
             _hp0 = Health(_heroUnit);
-            _buffs0 = BuffsOn(_heroUnit);
             var a = Ability(_heroUnit, IgContent.AbiExecution);
-            Log.LogInfo($"[M24] Summary Execution before: health {_hp0}, buffs {_buffs0}, state {a?.State}, enabled {a?.Enabled}, valid {a?.Valid}");
-            var at = Pos(_heroUnit) ?? default;
-            Battle.Instance.RequestUseAbility(AbilityType.Buff, IgContent.AbiExecution, _heroUnit, at, new Vector2D(1f, 0f), false, false);
+            Log.LogInfo($"[M24] Summary Execution before: health {_hp0}, state {a?.State}, enabled {a?.Enabled}, valid {a?.Valid}");
+            ReadBefore();
+            UseExecution();
+        }
+
+        private static void UseExecution()
+        {
+            Battle.Instance.RequestUseAbility(AbilityType.Buff, IgContent.AbiExecution, _heroUnit, Pos(_heroUnit) ?? default, new Vector2D(1f, 0f), false, false);
             Log.LogInfo($"[M24] using {IgContent.AbiExecution} on #{_heroUnit}");
         }
 
@@ -823,8 +846,7 @@ namespace AstraMilitarum.Testing
             var a = Ability(_heroUnit, IgContent.AbiExecution);
             Expect(a != null && (a.Value.State == AbilityState.Executing || a.Value.State == AbilityState.Cooldown),
                 $"Summary Execution state {a?.State}, cooldown {a?.Cooldown:F1} (Executing or Cooldown expected)");
-            int b = BuffsOn(_heroUnit);
-            ExpectI(b >= _buffs0 + 1, $"Summary Execution buff on the Commissar: buffs {_buffs0} -> {b}");
+            ExpectStats("Summary Execution, he leads nobody", (_himself, ExecutionDamage, 0f), (_notLed, 0f, 0f));
         }
 
         private static void ExecutionCooldown()
@@ -832,6 +854,44 @@ namespace AstraMilitarum.Testing
             var a = Ability(_heroUnit, IgContent.AbiExecution);
             Expect(a != null && a.Value.State == AbilityState.Cooldown && a.Value.Cooldown > 0f && a.Value.Cooldown <= 45f,
                 $"Summary Execution 12 s after use: state {a?.State}, cooldown {a?.Cooldown:F1} (Cooldown, 0..45 expected)");
+            ExpectStats("Summary Execution over", (_himself, 0f, 0f));
+        }
+
+        // ---- R8b: Voice of Command, when another hero plays ------------------------------------------------------
+
+        // The Commander and the Veteran keep this vanilla ability; the Commissar has Summary Execution in its place. Its buff should give the
+        // Guard within 40 m +100 % damage and -20 % damage taken for 20 s [V 7153 data]. By the code it reaches nobody: a buff for one target
+        // with a tag filter, which no modifier system of these two stats takes [I]. No run has measured it, so the check is inferred.
+        private const string AbiVoice = "abi_imp_commander_battlecry_multistep";
+        private const float VoiceRange = 40f, VoiceDamage = 1f, VoiceTaken = -0.2f;
+        private static readonly List<StatsBefore> _voice = new List<StatsBefore>();
+
+        private static void VoiceSelect()
+        {
+            if (!Needs(_heroUnit >= 0 && HasAbilityAny(_heroUnit, AbiVoice), "Voice of Command (the Commissar has none)")) return;
+            Select(_heroUnit);
+            Quiet(5f);
+        }
+
+        private static void VoiceUse()
+        {
+            var at = Pos(_heroUnit) ?? default;
+            _voice.Clear();
+            foreach (var (id, name) in new[] { (IgContent.Cadians, "Cadians"), (IgContent.ShockTroops, "Shock Troops") })
+                foreach (int u in Units(id)) if (Dist(Pos(u), at) <= VoiceRange - 5f) _voice.Add(new StatsBefore(name, u));
+            if (!Needs(_voice.Count > 0, $"a Guard squad within {VoiceRange:F0} m of the hero")) return;
+            Battle.Instance.RequestUseAbility(AbilityType.MultiStep, AbiVoice, _heroUnit, at, new Vector2D(1f, 0f), false, false);
+            Log.LogInfo($"[M24] using {AbiVoice} on #{_heroUnit}; before: {string.Join("; ", _voice)}");
+        }
+
+        private static void VoiceCheck()
+        {
+            var a = Ability(_heroUnit, AbiVoice);
+            foreach (var u in _voice)
+            {
+                var (_, ok, text) = Changed(u, VoiceDamage, VoiceTaken);
+                ExpectI(ok, $"Voice of Command ({a?.State}, cooldown {a?.Cooldown:F1}): {text}");
+            }
         }
 
         // ---- R9, R12, R13: the squads ---------------------------------------------------------------------------
@@ -844,9 +904,11 @@ namespace AstraMilitarum.Testing
             string melta = IgContent.SwsCloned ? IgContent.MdlSwsMelta : IgContent.MeltaModel;
             Expect(members.Count == 6 && Count(members, IgContent.Trooper) == 2 && Count(members, IgContent.SergeantModel) == 1 && Count(members, melta) == 3,
                 $"Special Weapons Squad #{_sws} members [{string.Join(", ", members)}] (expected 2 lasguns, 1 sergeant, 3 x {melta})");
+            // one melta weapon model per man: its damage is per shot, so one that the squad shares hits once for all three (runs up to m24b)
             var weapons = Weapons(_sws);
+            int meltas = Count(weapons, IgContent.WpnSwsMelta);
             if (IgContent.SwsCloned)
-                Expect(weapons.Contains(IgContent.WpnSwsMelta) && !weapons.Contains("wpn_imp_guardsman_meltagun"), $"Special Weapons Squad #{_sws} weapons [{string.Join(", ", weapons)}]");
+                Expect(meltas == 3 && !weapons.Contains("wpn_imp_guardsman_meltagun"), $"Special Weapons Squad #{_sws} weapons [{string.Join(", ", weapons)}]: {meltas} meltaguns (expected 3, one per carrier)");
             else Log.LogInfo($"[M24] Special Weapons Squad #{_sws} weapons [{string.Join(", ", weapons)}] (vanilla models)");
             bool known = Stats(_sws, out float armour, out float health);
             float hp = SquadHp(6, 45f, 270f);
@@ -858,6 +920,98 @@ namespace AstraMilitarum.Testing
             }
             Expect(Slots(_sws).Count == 0, $"Special Weapons Squad #{_sws}: {Slots(_sws).Count} upgrade slots (expected none)");
             ShotAt(Pos(_sws), 0.3f, "Special Weapons Squad");
+        }
+
+        // ---- R9: a volley of three meltaguns -------------------------------------------------------------------
+
+        // Three carriers must do three times the damage of one: 240 a volley, 80 when they share the weapon. Measured on the target's
+        // health, volley by volley. The three fire in step (no random part in the burst [V data]), so the first one usually tells. A man
+        // who is being shoved in that tick loses his shot (SetPuppetAttackTarget 0078E600 leaves him out [V 7153]), so the best of three
+        // volleys counts; a shared weapon never does more than one hit in any of them. The squad's three lasguns add less than 5 a volley.
+        /// <summary>A volley in ticks, from its first hit on: less than half of the break after it (3 s, 49 ticks).</summary>
+        private const int OneVolley = 24, MaxVolleys = 3;
+        /// <summary>Seconds from the spawn request: both units on the field, the last volley begun.</summary>
+        private const float VolleyFound = 6f, VolleyWait = 12f;
+        private static bool _volleyOpen;
+        private static string _volleyUnit, _volleySkip;
+        private static List<int> _volleySquads, _volleyDreads;
+        private static int _volleySquad, _volleyTarget, _volleyTick, _volleyFrom, _volleys;
+        private static float _volleyAt, _volleyHp, _volleyLoss, _volleyBest, _volleyFirst;
+
+        private static void VolleySpawn()
+        {
+            if (!Needs(IgContent.SwsCloned, "the melta volley (the squad runs on the vanilla models)")) return;
+            _volleyUnit = Array.Find(VolleyTargets, id => { UnitSimulationData u = null; return AbstractSimulationData<UnitSimulationData>.TryGetEntry(id, out u) && u != null; });
+            _volleySquad = _volleyTarget = _volleyTick = _volleyFrom = -1;
+            _volleys = 0;
+            _volleyBest = 0f;
+            _volleySkip = _volleyUnit == null ? $"none of [{string.Join(", ", VolleyTargets)}] is registered" : null;
+            if (_volleySkip != null) return;
+            _volleySquads = Units(IgContent.SpecialWeapons);
+            _volleyDreads = Units(_volleyUnit, Enemy);
+            _volleyAt = _t;
+            _volleyOpen = true;   // KillRaiders leaves the target alone
+            // a second squad, spawned in place: the trained one stands behind a wall of the base, 40 m away. It must face the target: the
+            // meltas shoot 70 degrees to each side (AttackConeAngle 140), and the direction is in radians from (0, -1) (FromRadian 03C5DC10)
+            Battle.Instance.RequestSpawnUnit(IgContent.SpecialWeapons, (BattleSlotId)Slot, -1, VolleyStand, (float)(Math.PI / 2), 0f, EntitySpawnedSource.Debug, 1f);
+            Battle.Instance.RequestSpawnUnit(_volleyUnit, (BattleSlotId)Enemy, -1, VolleySpot, 0f, 0f, EntitySpawnedSource.Debug, 1f);
+            Log.LogInfo($"[M24] volley: spawning {IgContent.SpecialWeapons} at ({VolleyStand.X:F0}, {VolleyStand.Y:F0}) and {_volleyUnit} for slot {Enemy} at ({VolleySpot.X:F0}, {VolleySpot.Y:F0})");
+        }
+
+        private static int Newcomer(List<int> now, List<int> before)
+        {
+            int i = now.FindIndex(u => !before.Contains(u));
+            return i < 0 ? -1 : now[i];
+        }
+
+        /// <summary>One sample of the target's health (every step, 0.2 s); true when the loss can be judged or never will be.</summary>
+        private static bool VolleyRun()
+        {
+            if (_volleySkip != null) return true;
+            if (_volleySquad < 0) _volleySquad = Newcomer(Units(IgContent.SpecialWeapons), _volleySquads);
+            if (_volleyTarget < 0) _volleyTarget = Newcomer(Units(_volleyUnit, Enemy), _volleyDreads);
+            float hp = Hp(_volleyTarget);
+            if (_volleySquad < 0 || hp < 0f)
+            {
+                if (_volleyTick < 0 && _t - _volleyAt <= VolleyFound) return false;   // spawned a few ticks after the request
+                _volleySkip = $"squad #{_volleySquad} and target #{_volleyTarget} on the field (health {hp:F0})";
+                return true;
+            }
+            int tick = Battle.Instance.CurrentTick, gap = _volleyTick < 0 ? 0 : tick - _volleyTick;
+            float drop = _volleyTick < 0 ? 0f : _volleyHp - hp;
+            _volleyTick = tick;
+            _volleyHp = hp;
+            if (gap > OneVolley || (_volleyFrom >= 0 && tick - _volleyFrom > OneVolley)) _volleyFrom = -1;   // over, or a long frame may hide some of it
+            if (gap <= OneVolley && _volleyFrom >= 0) _volleyLoss += drop;
+            else if (gap <= OneVolley && drop >= 60f)   // the first hit of a volley
+            {
+                if (++_volleys == 1) _volleyFirst = _t - _volleyAt;
+                _volleyFrom = tick;
+                _volleyLoss = drop;
+            }
+            if (_volleyFrom >= 0) _volleyBest = Math.Max(_volleyBest, _volleyLoss);
+            if (_volleyBest >= 2.5f * MeltaShot) return true;
+            if (_volleyFrom >= 0 || (_volleys < MaxVolleys && _t - _volleyAt <= VolleyWait)) return false;
+            if (_volleys == 0)
+                _volleySkip = $"a melta hit on the target within {VolleyWait:F0} s: squad #{_volleySquad} and target #{_volleyTarget} {Dist(Pos(_volleySquad), Pos(_volleyTarget) ?? default):F0} m apart, health {hp:F0}";
+            return true;
+        }
+
+        /// <summary>What one meltagun takes off the target a shot: its armour (6) is below the AP (10).</summary>
+        private static float MeltaShot => WeaponSim(IgContent.WpnSwsMelta)?._damage ?? 80f;
+
+        private static void VolleyCheck()
+        {
+            _volleyOpen = false;
+            if (_volleySkip != null) Expect(false, "melta volley, precondition (test setup): " + _volleySkip);
+            else
+            {
+                float times = _volleyBest / MeltaShot;
+                Expect(times >= 2.5f && times <= 3.5f, $"three meltaguns do three times the damage of one: {_volleyBest:F0} off the target in the best of {_volleys} volley(s), {times:F1} x the {MeltaShot:F0} of one " +
+                       $"(shared by the squad: 1.0 x); squad #{_volleySquad} with {Count(Weapons(_volleySquad), IgContent.WpnSwsMelta)} meltaguns, first hit {_volleyFirst:F1} s after the spawn");
+            }
+            // the later rows find the field as before
+            foreach (int u in new[] { _volleyTarget, _volleySquad }) if (UnitOf(u) != null) Battle.Instance.RequestKillEntity(EntityType.Unit, u);
         }
 
         private static void KasrkinSpawned()
@@ -883,7 +1037,8 @@ namespace AstraMilitarum.Testing
                 var want = new List<string>(Array.ConvertAll(IgContent.KasrkinWeapons, IgContent.WeaponUpgrade));
                 want.Sort(StringComparer.Ordinal);
                 var equipment = slots.FindAll(s => s.SlotTag == "equipment");
-                bool ok = slots.Count == 2 && equipment.Count == 2;
+                // M2.6: plus the pre-installed Krak slot when Krak Grenades loaded
+                bool ok = slots.Count == (IgContent.KrakReady ? 3 : 2) && equipment.Count == 2 && (!IgContent.KrakReady || KrakSlot(slots));
                 foreach (var s in equipment)
                 {
                     var opts = new List<string>(OptionNames(s).Split(','));
@@ -892,9 +1047,14 @@ namespace AstraMilitarum.Testing
                 }
                 Expect(ok, $"Kasrkin #{_kasrkin}: {equipment.Count} equipment slots of {slots.Count}, each offering [{string.Join(", ", want)}]");
             }
-            else Expect(slots.Count == 0, $"Kasrkin #{_kasrkin}: {slots.Count} upgrade slots (expected none: no wargear)");
+            else Expect(slots.Count == (IgContent.KrakReady ? 1 : 0) && (!IgContent.KrakReady || KrakSlot(slots)),
+                $"Kasrkin #{_kasrkin}: {slots.Count} upgrade slots (expected {(IgContent.KrakReady ? "the Krak slot only" : "none")}: no wargear)");
             ShotAt(Pos(_kasrkin), 0.3f, "Kasrkin");
         }
+
+        /// <summary>M2.6: one "ability" slot holding Krak Grenades.</summary>
+        private static bool KrakSlot(List<EntityUpgradeSlot> slots) =>
+            slots.FindAll(s => s.SlotTag == "ability" && s.SlottedUpgrade != UpgradeOptionId.Invalid && OptionName(s.SlottedUpgrade) == IgContent.UpgKrak).Count == 1;
 
         private static bool KasrkinBuy()
         {
@@ -922,7 +1082,12 @@ namespace AstraMilitarum.Testing
             bool known = Stats(_cmd, out float armour, out float health);
             float hp = IgContent.CommandSquadCloned ? SquadHp(5, 60f, 300f) : SquadHp(5, 45f, 225f);
             Expect(known && Math.Abs(health - hp) <= 1f && Near(armour, 2f), $"Command Squad #{_cmd}: max health {health}, armour {armour} (expected {hp}, 2)");
-            Expect(Slots(_cmd).Count == 0, $"Command Squad #{_cmd}: {Slots(_cmd).Count} upgrade slots (expected none)");
+            // M2.6: the ready orders and the Auspex skull, pre-installed (none without them)
+            var want = new List<string>();
+            if (IgContent.OrdersReady) foreach (var k in IgContent.OrderKeys) want.Add(IgContent.OrderUpgrade(k));
+            if (IgContent.AuspexReady) want.Add(IgContent.UpgAuspex);
+            var got = Slots(_cmd).ConvertAll(s => OptionName(s.SlottedUpgrade));
+            Expect(SameSet(got, want), $"Command Squad #{_cmd}: slots [{string.Join(", ", got)}] (expected [{string.Join(", ", want)}])");
             if (IgContent.CommandSquadMedic)
             {
                 Expect(HasAbilityAny(_cmd, IgContent.AbiMedic), $"Command Squad #{_cmd} has {IgContent.AbiMedic}");
@@ -1016,77 +1181,136 @@ namespace AstraMilitarum.Testing
 
         // ---- R14, R15: attach the hero ------------------------------------------------------------------------
 
-        private static (int Unit, int Member) _attachBuffs0;
-        private static (string Id, AbilityState State, float Cooldown, bool Enabled, bool Valid)? _ironWill0;
+        /// <summary>The attach worked; without it the reads while he leads, and after it, would say nothing about his buffs.</summary>
+        private static bool _leads;
 
-        private static Seq AttachRow(string name, Func<int> target, bool ready, string what) => Row(0f, name,
-            Do(() =>
+        /// <summary>The hero joins the squad and leaves it again. With the Commissar, Iron Will is measured on the way: on the squad while he
+        /// leads it and after he left, on himself and on a squad he does not lead. whileHeLeads: further steps before he leaves.</summary>
+        private static Seq AttachRow(string name, Func<int> target, bool ready, string what, params StepDef[] whileHeLeads)
+        {
+            var steps = new List<StepDef>
             {
-                if (!Needs(ready && _heroUnit >= 0 && target() >= 0, $"the hero and the {what}")) return;
-                int t = target();
-                _ironWill0 = _commissar ? Ability(_heroUnit, IgContent.AbiCommissarAttach) : null;
-                _attachBuffs0 = Buffs(t);
-                _attachTries = 0;
-                var own = Members(_heroUnit);
-                _heroModel = own.Count == 1 ? own[0] : null;
-                Select(_heroUnit);
-                Quiet(3f);
-                // a player attaches by right-clicking the squad: a move aimed at it fires the hero's attach ability
-                // (AbilityTag Attach, auto-executed on such an order); m24 run 1 sent only RequestUseAbility, which
-                // left the hero unattached
-                MoveHeroTo(t, aimAt: true);
-                Log.LogInfo($"[M24] attaching hero #{_heroUnit} to the {what} #{t} (move aimed at the squad); attach ability {AttachState()}; Iron Will before: {_ironWill0?.State} valid {_ironWill0?.Valid}; buffs before {_attachBuffs0}");
-            }),
-            Retry(3f, () =>
-            {
-                int t = target();
-                if (Attached(t)) return true;
-                if (++_attachTries >= 10) return true;  // the next step reports the failure with the readings
-                float d = Dist(Pos(_heroUnit), Pos(t) ?? default);
-                Select(_heroUnit);
-                if (d <= 9f && _attachTries % 2 == 0)
+                Do(() =>
                 {
-                    // fallback: the explicit ability request, in range
-                    Battle.Instance.RequestUseAbility(AbilityType.MultiStep, "abi_imp_commander_attach_character", t, Pos(t) ?? default, new Vector2D(1f, 0f), false, false);
-                    Log.LogInfo($"[M24] hero #{_heroUnit} {d:F1} from the {what}, not attached; ability request sent (attach ability {AttachState()})");
-                }
-                else
-                {
+                    _leads = false;
+                    if (!Needs(ready && _heroUnit >= 0 && target() >= 0, $"the hero and the {what}")) return;
+                    int t = target();
+                    if (_commissar) ReadBefore(what, t);
+                    _attachTries = 0;
+                    var own = Members(_heroUnit);
+                    _heroModel = own.Count == 1 ? own[0] : null;
+                    Select(_heroUnit);
+                    Quiet(3f);
+                    // a player attaches by right-clicking the squad: a move aimed at it fires the hero's attach ability
+                    // (AbilityTag Attach, auto-executed on such an order); m24 run 1 sent only RequestUseAbility, which
+                    // left the hero unattached
                     MoveHeroTo(t, aimAt: true);
-                    Log.LogInfo($"[M24] hero #{_heroUnit} {d:F1} from the {what}, not attached; move aimed at #{t} again (attach ability {AttachState()})");
-                }
-                return false;
-            }, every: 3f, tries: 10),
-            After(1f, () =>
-            {
-                int t = target();
-                var hero = UnitOf(_heroUnit);
-                Expect(Attached(t), $"hero #{_heroUnit} leads the {what} #{t}: {AttachReading(t)}");
-                if (_commissar)
+                    Log.LogInfo($"[M24] attaching hero #{_heroUnit} to the {what} #{t} (move aimed at the squad); attach ability {AttachState()}");
+                }),
+                Retry(3f, () =>
                 {
-                    var iw = Ability(_heroUnit, IgContent.AbiCommissarAttach);
-                    ExpectI(iw != null && iw.Value.Valid && iw.Value.State == AbilityState.Executing,
-                        $"Iron Will while attached to the {what}: state {iw?.State}, valid {iw?.Valid} (before: {_ironWill0?.State}, {_ironWill0?.Valid})");
-                    var now = Buffs(t);
-                    ExpectI(BuffRose(_attachBuffs0, now), $"Iron Will buffs the {what}: unit {_attachBuffs0.Unit} -> {now.Unit}, member {_attachBuffs0.Member} -> {now.Member}");
-                }
-                ShotAt(Pos(t), 0.3f, $"hero leads the {what}");
-            }),
-            After(3f, () =>   // after the plan screenshot
+                    int t = target();
+                    if (Attached(t)) return true;
+                    if (++_attachTries >= 10) return true;  // the next step reports the failure with the readings
+                    float d = Dist(Pos(_heroUnit), Pos(t) ?? default);
+                    Select(_heroUnit);
+                    if (d <= 9f && _attachTries % 2 == 0)
+                    {
+                        // fallback: the explicit ability request, in range
+                        Battle.Instance.RequestUseAbility(AbilityType.MultiStep, "abi_imp_commander_attach_character", t, Pos(t) ?? default, new Vector2D(1f, 0f), false, false);
+                        Log.LogInfo($"[M24] hero #{_heroUnit} {d:F1} from the {what}, not attached; ability request sent (attach ability {AttachState()})");
+                    }
+                    else
+                    {
+                        MoveHeroTo(t, aimAt: true);
+                        Log.LogInfo($"[M24] hero #{_heroUnit} {d:F1} from the {what}, not attached; move aimed at #{t} again (attach ability {AttachState()})");
+                    }
+                    return false;
+                }, every: 3f, tries: 10),
+                After(1f, () =>
+                {
+                    int t = target();
+                    _leads = Attached(t);
+                    Expect(_leads, $"hero #{_heroUnit} leads the {what} #{t}: {AttachReading(t)}");
+                    if (_commissar && _leads)
+                    {
+                        Log.LogInfo($"[M24] Iron Will while he leads the {what}: {IronWill()}");
+                        ExpectStats($"Iron Will, he leads the {what}", (_led, IronWillDamage, IronWillTaken), (_himself, 0f, 0f), (_notLed, 0f, 0f));
+                    }
+                    ShotAt(Pos(t), 0.3f, $"hero leads the {what}");
+                }),
+            };
+            steps.AddRange(whileHeLeads);
+            steps.Add(After(whileHeLeads.Length > 0 ? 0f : 3f, () =>   // after the plan screenshot
             {
                 Battle.Instance.RequestDetachUnit(_heroUnit);
                 Log.LogInfo($"[M24] detaching hero #{_heroUnit}");
-            }),
-            After(2f, () =>
+            }));
+            steps.Add(After(2f, () =>
             {
                 Expect(!Attached(target()) && Members(_heroUnit).Count == 1, $"hero #{_heroUnit} detached from the {what}: {AttachReading(target())}");
-                if (_commissar)
-                {
-                    var iw = Ability(_heroUnit, IgContent.AbiCommissarAttach);
-                    ExpectI(iw != null && !iw.Value.Valid, $"Iron Will after the detach: state {iw?.State}, valid {iw?.Valid} (not valid expected)");
-                }
-                Log.LogInfo($"[M24] {what} buffs after the detach: {Buffs(target())}");
+                if (!_commissar || !_leads) return;
+                Log.LogInfo($"[M24] Iron Will after he left the {what}: {IronWill()}");
+                ExpectStats($"Iron Will over, he left the {what}", (_led, 0f, 0f));
             }));
+            return Row(0f, name, steps.ToArray());
+        }
+
+        /// <summary>Iron Will as the game keeps it; for the log, to tell an ability that applied nothing from a buff no system took. The state proves
+        /// nothing: an endless passive reads Executing whether he leads or not. IsAttachedUnitBuffed follows the squad
+        /// (BuffAbilitySubSystem.PlanExecutionInternal 7153 00921970). Never throws: he must not stay attached for a log line.</summary>
+        private static string IronWill()
+        {
+            try
+            {
+                AbilityId id = AbilityId.Invalid;
+                AbstractAbilityState s = null;
+                if (!Battle.AbilitySystem.HasAbility(AbilityType.Buff, _heroUnit, IgContent.AbiCommissarAttach, out id, false)
+                    || !Battle.AbilitySystem.TryGetAbility(AbilityType.Buff, id, out s) || s == null) return "not found";
+                return $"{s.State}, a led squad buffed: {s.TryCast<BuffAbilityState>()?.IsAttachedUnitBuffed}";
+            }
+            catch (Exception e) { return "not readable: " + e.Message; }
+        }
+
+        // ---- R15: Summary Execution while he leads ----------------------------------------------------------------
+
+        private static bool _ledExecution;
+        private static float _ledHp0;
+        private static int _ledModels0;
+
+        private static void LedExecutionUse()
+        {
+            _ledExecution = _commissar && _leads;
+            if (!_ledExecution) return;   // another hero, or the attach failed (reported above)
+            var a = Ability(_heroUnit, IgContent.AbiExecution);
+            _ledExecution = a?.State == AbilityState.ReadyToExecute;
+            Expect(_ledExecution, $"Summary Execution ready again while he leads the squad: {a?.State}, cooldown {a?.Cooldown:F1} (used in R8, 45 s cooldown)");
+            if (!_ledExecution) return;
+            _hp0 = Hp(_heroUnit);
+            _ledHp0 = Hp(_cmd);
+            _ledModels0 = MemberCount(_heroUnit);
+            UseExecution();
+        }
+
+        private static void LedExecutionCheck()
+        {
+            if (!_ledExecution) return;
+            ExpectStats("Summary Execution while he leads", (_led, IronWillDamage + ExecutionDamage, IronWillTaken), (_himself, ExecutionDamage, 0f), (_notLed, 0f, 0f));
+            LogLedHealth("1.5 s after");
+        }
+
+        private static void LedExecutionOver()
+        {
+            if (!_ledExecution) return;
+            ExpectStats("Summary Execution over, Iron Will goes on", (_led, IronWillDamage, IronWillTaken), (_himself, 0f, 0f));
+            LogLedHealth("12 s after");
+        }
+
+        /// <summary>For the log: who pays. A hit on a hero who leads a squad is split (DamageModel.DetermineDamageSplit 7153 03288E60): two thirds of
+        /// the 150 go to the squad, more when it is much healthier than he is.</summary>
+        private static void LogLedHealth(string when) =>
+            Log.LogInfo($"[M24] the price of Summary Execution {when}: he {_hp0:F0} -> {Hp(_heroUnit):F0}, the squad {_ledHp0:F0} -> {Hp(_cmd):F0}, " +
+                        $"{_ledModels0} -> {MemberCount(_heroUnit)} models");
 
         private static int _attachTries;
         private static string _heroModel;
@@ -1132,7 +1356,7 @@ namespace AstraMilitarum.Testing
             var installed = EquipmentInstalled(_kasrkin);
             Expect(installed.SetEquals(new[] { _plasmaUpgrade }), $"Kasrkin #{_kasrkin} equipment [{string.Join(", ", installed)}] (expected {_plasmaUpgrade})");
             var members = Members(_kasrkin);
-            string special = "imp_guardsman_" + _plasmaUpgrade.Replace("upg_imp_guardsman_", "").Replace("_skm", "");
+            string special = IgContent.Carrier(_plasmaUpgrade.Replace("upg_imp_guardsman_", "").Replace("_skm", ""));
             string trooper = IgContent.KasrkinCloned ? IgContent.MdlKasrkin : IgContent.Trooper;
             string sgt = IgContent.KasrkinCloned ? IgContent.MdlKasrkinSgt : IgContent.SergeantModel;
             Expect(Count(members, special) == 1 && Count(members, sgt) == 1 && Count(members, trooper) == 8,
@@ -1221,8 +1445,9 @@ namespace AstraMilitarum.Testing
             if (_placement == null) return;
             if (_placement.IsOverMiniMap() || _placement.PickingSystem?.OverUI != false)
             {
-                Log.LogInfo("[M24] not judged: the placement click at the limit (the cursor is over the HUD)");
+                Log.LogInfo("[M24] not judged: the placement click at the limit and the end of the placement mode (the cursor is over the HUD, cancelled without a click)");
                 _placement.CancelBuildingPlacement(false, false);
+                _placement = null;   // PlacementEnded judges what a click did, not this cleanup
                 return;
             }
             int before = IgHud.PlacementLimit.Cancelled;
@@ -1301,13 +1526,18 @@ namespace AstraMilitarum.Testing
             ShotAt(FortAt, float.NaN, "Field Fortification");
         }
 
+        /// <summary>The Kasrkin before the order: +30 % damage and +20 % experience for the units that stand in the area when it is given.</summary>
+        private static StatsBefore _ordered;
+        private static float _xpRate0;
+
         private static void IronSend()
         {
             if (!Needs(_commissar && Cost.ContainsKey(IgContent.StratIronDiscipline) && _kasrkin >= 0, "the Lord Commissar's Iron Discipline (and the Kasrkin)")) return;
             Snapshot();
             Quiet(2.5f);
-            _squadBuffs0 = Buffs(_kasrkin);
-            _damage0 = DamageStats(_kasrkin);
+            _ordered = new StatsBefore("Kasrkin", _kasrkin);
+            _xpRate0 = XpRate(_kasrkin);
+            Log.LogInfo($"[M24] before Iron Discipline: {_ordered}, experience x{_xpRate0:F2}");
             Trigger(IgContent.StratIronDiscipline, Pos(_kasrkin) ?? FortAt, new Vector2D(1f, 0f));
         }
 
@@ -1315,30 +1545,10 @@ namespace AstraMilitarum.Testing
         {
             var s = Strat(IgContent.StratIronDiscipline);
             ExpectCp("Iron Discipline", Cost[IgContent.StratIronDiscipline], s != null && s.State != StratagemState.ReadyToExecute, $"state {s?.State}");
-            var now = Buffs(_kasrkin);
-            ExpectI(BuffRose(_squadBuffs0, now), $"Iron Discipline buffs the Kasrkin: unit {_squadBuffs0.Unit} -> {now.Unit}, member {_squadBuffs0.Member} -> {now.Member}");
-            IronDamage();
+            ExpectStats("Iron Discipline", (_ordered, 0.3f, 0f));
+            float xp = XpRate(_kasrkin);
+            ExpectI(_xpRate0 >= 0f && Near(xp - _xpRate0, 0.2f), $"Iron Discipline: {_ordered.Name} earn experience x{_xpRate0:F2} -> x{xp:F2} (expected {Share(0.2f)})");
             ShotAt(Pos(_kasrkin), float.NaN, "Iron Discipline");
-        }
-
-        /// <summary>The order's +30 % on every weapon of the squad. Relative modifiers add up (FinalizeValueWithVolatileModifierBurst
-        /// 7153 01578BD0) and every vanilla damage buff is relative (7153 data), so each weapon gains 30 % of its base damage whatever
-        /// other buffs run. Readable stats before the order prove the reading; without them the check is only inferred.</summary>
-        private static void IronDamage()
-        {
-            var now = DamageStats(_kasrkin);
-            var rises = new List<string>();
-            int raised = 0;
-            foreach (var (model, before) in _damage0)
-            {
-                if (before.Base <= 0f || !now.TryGetValue(model, out var after)) continue;
-                float rise = (after.Value - before.Value) / before.Base;
-                if (Math.Abs(rise - 0.3f) <= 0.01f) raised++;
-                rises.Add($"{before.Id} {rise * 100f:+0;-0;0}%");
-            }
-            string what = $"Iron Discipline: {raised} of {rises.Count} Kasrkin weapons gained 30% of their base damage [{string.Join(", ", rises)}]";
-            if (rises.Count > 0) Expect(raised == rises.Count, what);
-            else ExpectI(false, what + "; no readable damage stats");
         }
 
         // ---- R22: isolation, R23: end --------------------------------------------------------------------------
@@ -1545,19 +1755,86 @@ namespace AstraMilitarum.Testing
             return false;
         }
 
-        /// <summary>Only Count is read: the struct items are never touched.</summary>
-        private static int BuffsOn(int entity)
+        // For a buff on one unit the affecting-buffs list of the BuffSystem (PopulateAffectingBuffs) is no evidence: the single-entity systems
+        // enter only buffs with a BuffUi component there (7153 0295D610, 0295D080), one of the 301 in the data. Area buffs do show in it
+        // (m26). So these buffs are measured on the stats they change.
+
+        /// <summary>What the texts promise (IgText), as shares of the base value: Iron Will for the squad he leads, Summary Execution for him
+        /// and that squad. Relative modifiers add up (FinalizeValueWithVolatileModifierBurst 7153 01578BD0) and every vanilla damage buff
+        /// is relative (7153 data), so each buff adds its own share whatever else runs.</summary>
+        private const float IronWillDamage = 0.2f, IronWillTaken = -0.1f, ExecutionDamage = 0.4f;
+
+        /// <summary>What a buff can change on a unit, read before it: the damage of each weapon and the damage the unit takes.</summary>
+        private sealed class StatsBefore
         {
-            if (entity < 0) return -1;
-            var l = new Il2CppSystem.Collections.Generic.List<KingArt.BattleLib.Buffs.BuffAffectedInfo>();
-            Battle.BuffSystem.PopulateAffectingBuffs(entity, l);
-            return l.Count;
+            internal readonly string Name;
+            internal readonly int Unit;
+            internal readonly Dictionary<int, (string Id, float Base, float Value)> Damage;
+            internal readonly float Taken;
+
+            internal StatsBefore(string name, int unit)
+            {
+                Name = $"{name} #{unit}";
+                Unit = unit;
+                Damage = DamageStats(unit);
+                Taken = Incoming(unit);
+            }
+
+            public override string ToString()
+            {
+                var ids = new List<string>();
+                foreach (var w in Damage.Values) ids.Add(w.Id);
+                return $"{Name} takes x{Taken:F2}, weapons [{string.Join(", ", ids)}]";
+            }
         }
 
-        /// <summary>Buff counts on the squad entity and on its first member: m23 read 0 -> 0 on a member under For the Emperor!,
-        /// so which entity carries a squad buff is not known. Both are logged; checks on them are ExpectI.</summary>
-        private static (int Unit, int Member) Buffs(int unit) => (BuffsOn(unit), BuffsOn(FirstMember(unit)));
-        private static bool BuffRose((int Unit, int Member) before, (int Unit, int Member) now) => now.Unit > before.Unit || now.Member > before.Member;
+        /// <summary>The Commissar, the squad he is about to lead, and the control: a squad he does not lead, which none of his buffs may reach.</summary>
+        private static StatsBefore _himself, _led, _notLed;
+
+        private static void ReadBefore(string squad = null, int unit = -1)
+        {
+            _himself = new StatsBefore("Lord Commissar", _heroUnit);
+            _notLed = new StatsBefore("Cadians (not led)", FirstUnit(IgContent.Cadians));
+            _led = squad == null ? null : new StatsBefore(squad, unit);
+            Log.LogInfo($"[M24] stats before: {(_led == null ? "" : _led + "; ")}{_himself}; {_notLed}");
+        }
+
+        /// <summary>A hard check per unit (both readings are proven: m24 R21, m26 R1b): since the reads before the buff, every weapon has gained this
+        /// share of its base damage, and the damage the unit takes has changed by that share. A unit that cannot be read proves nothing:
+        /// UNEXPECTED (I) then, never a PASS.</summary>
+        private static void ExpectStats(string what, params (StatsBefore Unit, float Damage, float Taken)[] units)
+        {
+            foreach (var (unit, damage, taken) in units)
+            {
+                var (read, ok, text) = Changed(unit, damage, taken);
+                if (read) Expect(ok, $"{what}: {text}");
+                else ExpectI(false, $"{what}: {text}; not readable");
+            }
+        }
+
+        /// <summary>The unit against its reads before the buff. Read: at least one weapon and the damage taken could be compared.</summary>
+        private static (bool Read, bool Ok, string Text) Changed(StatsBefore before, float damage, float taken)
+        {
+            var now = DamageStats(before.Unit);
+            float takes = Incoming(before.Unit);
+            int weapons = 0;
+            var off = new List<string>();
+            foreach (var (model, was) in before.Damage)
+            {
+                // a weapon model in only one of the two reads cannot be compared: a purchase swaps some, a casualty may take his along
+                if (was.Base <= 0f || !now.TryGetValue(model, out var w)) continue;
+                weapons++;
+                float rise = (w.Value - was.Value) / was.Base;
+                if (Math.Abs(rise - damage) > 0.01f) off.Add($"{was.Id} {Share(rise)}");
+            }
+            bool read = weapons > 0 && before.Taken >= 0f && takes >= 0f;
+            int left = before.Damage.Count - weapons;
+            return (read, read && off.Count == 0 && Near(takes - before.Taken, taken),
+                $"{before.Name}: {weapons - off.Count} of {weapons} weapons at {Share(damage)} damage{(off.Count > 0 ? $" (off: {string.Join(", ", off)})" : "")}" +
+                $"{(left > 0 ? $" ({left} more not comparable)" : "")}, damage taken x{before.Taken:F2} -> x{takes:F2} (expected {Share(taken)})");
+        }
+
+        private static string Share(float f) => $"{f * 100f:+0;-0;+0}%";
 
         /// <summary>Main and member weapons, WeaponModel.MaxRange (0x325F530).</summary>
         private static float MaxRange(int entity) =>
@@ -1587,10 +1864,13 @@ namespace AstraMilitarum.Testing
             return combat.GetCurrentHealth(m, UnitAttachmentTargeting.Both);
         }
 
-        private static int FirstMember(int unit)
+        /// <summary>A unit's health from its damage model, -1 when gone; for the readings of every step (m26's): Health() clears and fills a
+        /// scratch list of the CombatSystem that the simulation thread uses too.</summary>
+        private static float Hp(int unit)
         {
-            var u = UnitOf(unit);
-            return u != null && u.MemberCount > 0 ? u.GetMemberEntityId(0) : unit;
+            if (unit < 0 || UnitOf(unit) == null) return -1f;
+            DamageModelId m = DamageModelId.Invalid;
+            return Battle.CombatSystem.TryGetDamageModelId(unit, out m) ? Battle.CombatSystem.GetDamageModel(m)?.CurrentHealth ?? -1f : -1f;
         }
 
         private static List<string> Members(int unit)
@@ -1622,6 +1902,7 @@ namespace AstraMilitarum.Testing
         private static Dictionary<int, (string Id, float Base, float Value)> DamageStats(int unit)
         {
             var r = new Dictionary<int, (string, float, float)>();
+            if (unit < 0) return r;
             try
             {
                 var l = new Il2CppSystem.Collections.Generic.List<WeaponModel>();
@@ -1636,6 +1917,29 @@ namespace AstraMilitarum.Testing
             }
             catch (Exception e) { Log.LogWarning($"[M24] damage stats of #{unit}: {e.Message}"); }
             return r;
+        }
+
+        /// <summary>What the damage a unit takes is multiplied with (m26's reader): its own damage model's IncomingDamageMultiplier, on 1.0. A led
+        /// squad keeps its model, the attach only links it to the hero's (AttachUnit 7153 0329CE80). -1 if unreadable; never throws.</summary>
+        private static float Incoming(int unit)
+        {
+            try
+            {
+                DamageModelId m = DamageModelId.Invalid;
+                if (unit < 0 || !Battle.CombatSystem.TryGetDamageModelId(unit, out m)) return -1f;
+                float x = 1f;
+                Battle.CombatSystem.GetDamageModel(m).ApplyIncomingDamageMultiplier(ref x);
+                return x;
+            }
+            catch (Exception e) { Log.LogWarning($"[M24] damage taken by #{unit}: {e.Message}"); return -1f; }
+        }
+
+        /// <summary>What the experience a unit earns is multiplied with (VeterancySystem.Update 7153 03499B40); every unit with veterancy has it
+        /// (CreateVeterancy 03499060). -1 if unreadable; never throws.</summary>
+        private static float XpRate(int unit)
+        {
+            try { return unit >= 0 && Battle.Stats.TryGet<KingArt.BattleLib.Veterancy.XpAccumulationMultiplier>(unit, out var c) ? c.Value : -1f; }
+            catch (Exception e) { Log.LogWarning($"[M24] experience rate of #{unit}: {e.Message}"); return -1f; }
         }
 
         private static string OptionName(UpgradeOptionId o) => Battle.UpgradeSystem.GetUpgradeOption((BattleSlotId)Slot, o)?.Identifier ?? "?";
@@ -2013,6 +2317,7 @@ namespace AstraMilitarum.Testing
             {
                 var p = Pos(u);
                 if (!p.HasValue || !bases.Exists(b => Dist(p, b) <= RaidRadius)) continue;
+                if (_volleyOpen && UnitOf(u)?.Identifier == _volleyUnit) continue;   // the target of the melta volley
                 kill.Add(u);
                 names.Append($" #{u}");
             }

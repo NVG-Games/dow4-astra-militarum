@@ -65,6 +65,7 @@ namespace AstraMilitarum.Guard
             internal ConstructionOptionData ConTactica, ConMech, ConArm;
             internal UnitBuildOptionData SentinelOption, DornOption;
             internal SwapContent Swap;  // M2.3 Scout Sentinel weapon swap; null: none
+            internal CastigatorContent Castigator;  // M2.6 Dorn Loadout; null: none
         }
 
         // ---- build ------------------------------------------------------------------------------------------
@@ -82,7 +83,8 @@ namespace AstraMilitarum.Guard
             t.Flak = BuildFlakArmour();
             t.ResArmoured = GuardResearch("res_com_debug_heroplacement", ResArmoured, "Armoured Regiment Mobilisation", 60,
                 Costs((ResourceType.Requisition, 250f), (ResourceType.Power, 75f)));  // [P]; paid by StartResearchAction
-            t.ResArmoured.Icon = "UpgradeIconsAtlas$$Icon_res_spm_tank_invulsave_1";  // the donor's placeholder icon is not in the atlas
+            // the donor's placeholder icon is not in the atlas; M2.6: Ablative Plating takes the invulnerable-save icon
+            t.ResArmoured.Icon = "UpgradeIconsAtlas$$Icon_res_adm_tank_damage";
             Check((t.ResArmoured.ResearchEffects?._list?.Count ?? 0) == 0, "res_com_debug_heroplacement has effects");
 
             // vehicles: skirmish clones, so the c00m01 prologue keeps the vanilla units. The Sentinel's multi-laser stays vanilla:
@@ -100,6 +102,12 @@ namespace AstraMilitarum.Guard
                 }
             }
             t.Dorn = VehicleUnit("unit_imp_rogaldorntank_oppressor_default", RogalDorn, null, 53f, 22, TypeRef<Tag.Set_HeavyVehicles>());
+            if (CastigatorOn)
+            {
+                // M2.6, own isolation as the Swap: a failure leaves the Dorn as in M2.2 (its one write into t.Dorn is undone)
+                try { t.Castigator = PrepareCastigator(t); }
+                catch (Exception e) { Plugin.Logger.LogError("Rogal Dorn Castigator (M2.6) could not be prepared; the Dorn stays as in M2.2: " + e); t.Castigator = null; }
+            }
 
             // buildings. Gates read only the target's identifier, so they may point at objects not registered yet.
             t.Tactica = BuildTacticaControl(t.ResArmoured);
@@ -205,6 +213,8 @@ namespace AstraMilitarum.Guard
             }
             // the swap's own objects first; on failure the (unregistered) Sentinel drops its slot and stays as in M2.2
             if (t.Swap != null && !RegisterSwap(t.Swap)) DropSwap(t);
+            // M2.6: the Castigator's objects before the Dorn that names them; on failure the (unregistered) Dorn drops its slot
+            if (t.Castigator != null && !RegisterCastigator(t.Castigator)) DropCastigator(t);
             Register(t.Sentinel);
             Register(t.Dorn);
             CheckTierLeaves(t);
@@ -226,16 +236,19 @@ namespace AstraMilitarum.Guard
                 SentinelSwapReady = true;
             }
             SentinelCloned = t.SentinelVehicle != null;
+            PublishCastigator(t);   // M2.6
             _tiers = t;
             TiersReady = true;
         }
 
         // ---- research -----------------------------------------------------------------------------------------
 
+        /// <summary>M2.6: beforeWrite runs on the fresh copy before the first write (its ownership check, D16).</summary>
         private static ResearchData GuardResearch(string src, string id, string displayName, int seconds,
-            Il2CppStructArray<ResourceCost> cost = null)
+            Il2CppStructArray<ResourceCost> cost = null, Action<ResearchData> beforeWrite = null)
         {
             var r = Copy<ResearchData>(src, id);
+            beforeWrite?.Invoke(r);
             r.SimulationData.Faction = F.ImperialGuard;    // not read by option registration; for consistency
             r.SimulationData._duration = seconds;          // no skirmish duration override on the sources
             r.SimulationData.DependsOnResearch = "";

@@ -154,12 +154,12 @@ namespace AstraMilitarum.Guard
 
         /// <summary>The prepared Guard infantry clones (the Dome's garrison points): squads, heroes and the Commissar that exist
         /// at Prepare time.</summary>
-        private static List<UnitData> GuardInfantry(WargearContent w, SquadContent sws, SquadContent kas, SquadContent cmd, CommissarContent c,
-                                                    UnitData commander, UnitData veteran)
+        private static List<UnitData> GuardInfantry(WargearContent w, SquadContent sws, SquadContent kas, SquadContent cmd, SquadContent snipers,
+                                                    CommissarContent c, UnitData commander, UnitData veteran)
         {
             var l = new List<UnitData> { commander, veteran };
             if (w != null) { l.Add(w.Cadians); l.Add(w.Shock); }
-            foreach (var p in new[] { sws, kas, cmd }) if (p != null) l.Add(p.Unit);
+            foreach (var p in new[] { sws, kas, cmd, snipers }) if (p != null) l.Add(p.Unit);   // M2.6: the Sharpshooters
             if (c != null) l.Add(c.Unit);
             return l;
         }
@@ -169,7 +169,7 @@ namespace AstraMilitarum.Guard
         {
             [CadiansSkm] = CadiansSource, [CommandSquad] = CadiansSource, [ShockSkm] = ShockSource, [Kasrkin] = ShockSource,
             [SpecialWeapons] = MeltaSquadSource, [Commander] = "unit_imp_commander_default", [Commissar] = "unit_imp_commander_default",
-            [Veteran] = "unit_imp_veteran_default",
+            [Veteran] = "unit_imp_veteran_default", [Sharpshooters] = CadiansSource,   // M2.6
         };
 
         /// <summary>The datasmith's ShieldSmall garrison configuration (read only, never edited).</summary>

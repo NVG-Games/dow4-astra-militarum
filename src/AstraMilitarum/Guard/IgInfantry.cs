@@ -77,6 +77,11 @@ namespace AstraMilitarum.Guard
             internal bool Cloned;
             internal bool NoSlots;                                          // Kasrkin without equipment slots
             internal Action<SquadContent> SimCheck;                         // part-specific post-Register check (throws)
+            // M2.6: the Sharpshooters' weapons live on their model clone (no vanilla-model fallback); extra abilities and their
+            // pre-installed upgrades register after the medic, before the unit
+            internal bool NoModelFallback;
+            internal readonly List<AbstractAbilityData> Extra = new List<AbstractAbilityData>();
+            internal readonly List<UpgradeData> ExtraUpgrades = new List<UpgradeData>();
 
             internal void AddModel(ModelData m, int hp)
             {
@@ -117,13 +122,53 @@ namespace AstraMilitarum.Guard
             return m;
         }
 
+        /// <summary>
+        /// A weapon model for each man who carries one of these weapons, instead of one for the squad. Most Guardsman mounts are
+        /// shared (CanBeSharedWithOtherMembers: RegisterWeapon 0325FED0 links every further carrier of the same model to the first
+        /// one's weapon). That suits a weapon with damage per minute: its carriers multiply it (HandleDPSWeapon 0352B0D0). One with
+        /// damage per shot hits once per weapon model (HandleSignatureWeapon 0352ADB0), and a flame weapon makes one cone per weapon
+        /// model (AreaOfEffect.Attack 0351E830), whoever carries it [V 7153; m26 run 3: three marksmen, three hits]. Each weapon must
+        /// sit on one mount of the model, a clone of src; it is written only after every mount has proved to be its own (D16).
+        /// </summary>
+        private static void OwnMounts(ModelData model, string src, params string[] weapons)
+        {
+            var mounts = MountsOf(model).FindAll(m => Array.IndexOf(weapons, m.WeaponSharedData?._identifier) >= 0);
+            Check(mounts.Count == weapons.Length, $"{model.Identifier}: {mounts.Count} mounts of [{string.Join(", ", weapons)}], expected {weapons.Length}");
+            foreach (var v in MountsOf(Get<ModelData>(src)))
+                foreach (var m in mounts) CheckOwn(model.Identifier, (m, v, "weapon mount"), (m.SimulationData, v.SimulationData, "weapon mount simulation data"));
+            foreach (var m in mounts) m.CanBeSharedWithOtherMembers = false;   // ReadFromSharedData (01189F10) copies it to the sim at Register
+        }
+
+        /// <summary>After Register: every mount that is not shared (OwnMounts) is not shared in the simulation either (throws).</summary>
+        private static void CheckOwnMountsSim(ModelData model)
+        {
+            foreach (var m in MountsOf(model))
+            {
+                if (m.CanBeSharedWithOtherMembers) continue;
+                var s = m.SimulationData;
+                Check(s != null && !s.CanBeSharedWithOtherMembers && s.WeaponSharedIdentifier == m.WeaponSharedData?._identifier,
+                    $"{model.Identifier}: sim mount {s?.WeaponSharedIdentifier}, shared by the squad {s?.CanBeSharedWithOtherMembers} (expected {m.WeaponSharedData?._identifier}, one per man)");
+            }
+        }
+
+        /// <summary>For the tests, from the simulation: "own" when each carrier of this model has his own weapon model, "shared" when
+        /// the carriers in a squad share one, "-" without such a mount.</summary>
+        internal static string MountShare(string model, string weapon)
+        {
+            var m = TryGet<ModelData>(model);
+            if (m != null)
+                foreach (var x in MountsOf(m))
+                    if (x.SimulationData?.WeaponSharedIdentifier == weapon) return x.SimulationData.CanBeSharedWithOtherMembers ? "shared" : "own";
+            return "-";
+        }
+
         /// <summary>A part's model-clone step: a failure (a weapon layout ModelClone does not know, a missing donor) leaves the
         /// unit on the vanilla models, as a clone that fails at Register does. Each step builds its clones before it writes to
         /// the part or the unit, so there is nothing to undo.</summary>
-        private static void TryModels(string part, Action clone)
+        private static void TryModels(string part, Action clone, string milestone = "M2.4")
         {
             try { clone(); }
-            catch (Exception e) { Plugin.Logger.LogError($"Imperial Guard {part} (M2.4): model clones could not be prepared; using the vanilla models: " + e); }
+            catch (Exception e) { Plugin.Logger.LogError($"Imperial Guard {part} ({milestone}): model clones could not be prepared; using the vanilla models: " + e); }
         }
 
         /// <summary>The Forward Command's Cadian option (no conditions, no skirmish overrides, AlwaysHide 0) for one of our
@@ -197,6 +242,9 @@ namespace AstraMilitarum.Guard
             {
                 var melta = WeaponClone("wpn_imp_guardsman_meltagun", WpnSwsMelta, 80f, 10);   // [P] ROSTER "AP 5 -> ~10"; MaxRange 40 kept
                 var model = ModelClone(MeltaModel, MdlSwsMelta, 45, new Dictionary<string, WeaponSharedData> { ["wpn_imp_guardsman_meltagun"] = melta });
+                // three men, three hits: the recipe counted 3 x 80 per 3 s, but the vanilla melta's mount is shared and gave one (m24 runs).
+                // 80 a man stays [P]: against armour 8 and 9 that is 0.9 and 1.0 x three Eradicators, on 270 health. 60 would be 0.7 x (M4)
+                OwnMounts(model, MeltaModel, WpnSwsMelta);
                 p.Weapons.Add(melta);
                 p.AddModel(model, 45);
                 p.Fallback.Add((ms[2], ms[2].Model));
@@ -417,7 +465,7 @@ namespace AstraMilitarum.Guard
 
         private static string SourceModel(string clone) =>
             clone == MdlSwsMelta ? MeltaModel : clone == MdlKasrkin ? Trooper : clone == MdlKasrkinSgt || clone == MdlCmdSgt ? SergeantModel
-            : clone == MdlCmdPlasma ? PlasmaModel : throw new InvalidOperationException("no source model for " + clone);
+            : clone == MdlCmdPlasma ? PlasmaModel : clone == MdlSharpshooter ? Trooper : throw new InvalidOperationException("no source model for " + clone);
 
         /// <summary>The shared ids of a model's WeaponData, in order.</summary>
         private static List<string> ModelWeapons(ModelData m)
@@ -444,6 +492,7 @@ namespace AstraMilitarum.Guard
                 Check(weapons.Count == vanilla.Count && weapons.Contains(WpnSwsMelta) && !weapons.Contains("wpn_imp_guardsman_meltagun")
                       && weapons.FindAll(x => x != WpnSwsMelta).Count == vanilla.FindAll(x => x != "wpn_imp_guardsman_meltagun").Count,
                     $"{MdlSwsMelta}: weapons [{string.Join(", ", weapons)}]");
+                Check(MountsOf(p.Models[0], w).TrueForAll(m => !m.CanBeSharedWithOtherMembers), $"{MdlSwsMelta}: the melta mount is shared by the squad");
             }
             Check(Find<UpgradeSlotsData>(u.UnitySystemData) == null, SpecialWeapons + " keeps upgrade slots");
             Check(HasTag<Tag.Type_Infantry>(u.GameplayTags) && HasTag<Tag.Role_AntiVehicle>(u.GameplayTags), SpecialWeapons + ": Type_Infantry or Role_AntiVehicle missing");
@@ -533,11 +582,12 @@ namespace AstraMilitarum.Guard
             var cadians = Get<UnitData>(CadiansSource);
             sb.Append("\ncadians:").Append(ModelsOf(cadians)).Append('/');
             foreach (var s in HeroSlots(cadians)) sb.Append(s?.SlotTag).Append(',');
-            foreach (var id in new[] { Trooper, SergeantModel, MeltaModel, PlasmaModel })
+            foreach (var id in new[] { Trooper, SergeantModel, MeltaModel, PlasmaModel, CarrierSource("flamer") })
             {
                 var m = TryGet<ModelData>(id);
                 if (m == null) { sb.Append('\n').Append(id).Append(":-"); continue; }
-                sb.Append('\n').Append(id).Append(':').Append(m.SimulationData._maxHealth).Append('/').Append(string.Join(",", ModelWeapons(m)));
+                sb.Append('\n').Append(id).Append(':').Append(m.SimulationData._maxHealth).Append('/');
+                foreach (var x in MountsOf(m)) sb.Append(x.WeaponSharedData?._identifier).Append(x.CanBeSharedWithOtherMembers ? " shared," : " own,");
             }
             foreach (var id in new[] { "wpn_imp_guardsman_lasgun", "wpn_imp_guardsman_lasgun_moving", "wpn_imp_guardsman_meltagun" })
             {
@@ -571,9 +621,10 @@ namespace AstraMilitarum.Guard
                 foreach (var w in p.Weapons) Register(w);   // battle code resolves weapon ids through op_Explicit [I]
                 if (p.Models.Count > 0)
                 {
-                    try { foreach (var m in p.Models) Register(m); }
+                    try { foreach (var m in p.Models) { Register(m); CheckOwnMountsSim(m); } }
                     catch (Exception e)
                     {
+                        if (p.NoModelFallback) throw;   // M2.6: the Sharpshooters' weapons are on the model clone
                         Plugin.Logger.LogError($"Imperial Guard {p.Part}: model clone failed; using the vanilla models: " + e);
                         foreach (var (entry, vanillaModel) in p.Fallback) entry.Model = vanillaModel;
                         if (p.FallbackArmour >= 0) p.Unit.SimulationData._armor = p.Armour = p.FallbackArmour;
@@ -581,6 +632,8 @@ namespace AstraMilitarum.Guard
                     }
                 }
                 if (p.Medic != null) Register(p.Medic);
+                foreach (var a in p.Extra) Register(a);          // M2.6: weapons -> models -> medic -> abilities -> upgrades -> unit
+                foreach (var x in p.ExtraUpgrades) Register(x);
                 Register(p.Unit);   // UnitData.ModifySimulationData 0117D680 copies the model ids, no lookup
                 CheckSquadSim(p);
                 p.SimCheck?.Invoke(p);
@@ -607,6 +660,9 @@ namespace AstraMilitarum.Guard
             if (p.Id == SpecialWeapons) { SwsCloned = p.Cloned; SwsReady = true; }
             else if (p.Id == Kasrkin) { KasrkinCloned = p.Cloned; KasrkinSlots = !p.NoSlots; KasrkinReady = true; }
             else if (p.Id == CommandSquad) { CommandSquadCloned = p.Cloned; CommandSquadReady = true; }
+            else if (p.Id == Sharpshooters) SharpshootersReady = true;
+            // M2.6: a pre-installed upgrade needs its whitelist entry (0335FCF0)
+            foreach (var x in p.ExtraUpgrades) if (!Upgrades.Contains(x.Identifier)) Upgrades.Add(x.Identifier);
         }
 
         // ---- post-Register checks (throw: the part is dropped) -------------------------------------------------
@@ -650,7 +706,14 @@ namespace AstraMilitarum.Guard
         private static void CheckKasrkinSim(SquadContent p)
         {
             var holder = Find<UpgradeSlotsData>(p.Unit.UnitySystemData);
-            if (p.NoSlots) { Check(holder == null, p.Id + " has upgrade slots"); return; }
+            if (p.NoSlots)
+            {
+                // M2.6 (K18): without equipment slots only the Krak holder [ability: Krak] may be there
+                if (KrakLinked) Check(SimSlots(p.Unit) == $"ability: {UpgKrak}" && (holder?.SimulationData?.UpgradeSlots?[0]?.AvailableUpgradeOptions?.Count ?? 0) == 0,
+                    $"{p.Id} sim slots: {SimSlots(p.Unit)} (expected ability: {UpgKrak})");
+                else Check(holder == null, p.Id + " has upgrade slots");
+                return;
+            }
             var slots = holder?.SimulationData?.UpgradeSlots;   // an array
             Check(slots != null, p.Id + " has no simulation upgrade slots");
             var want = new List<string>(Array.ConvertAll(KasrkinWeapons, WeaponUpgrade));
@@ -659,13 +722,20 @@ namespace AstraMilitarum.Guard
             for (int i = 0; i < slots.Length; i++)
             {
                 tags.Add(slots[i]?.SlotTag);
+                if (slots[i]?.SlotTag == "ability")
+                {
+                    // M2.6 (K18): the pre-installed Krak slot, no options
+                    Check(KrakLinked && slots[i].PreInstalledUpgradeIdentifier == UpgKrak && (slots[i].AvailableUpgradeOptions?.Count ?? 0) == 0,
+                        $"{p.Id}: sim slot {i} ability {slots[i].PreInstalledUpgradeIdentifier}");
+                    continue;
+                }
                 var opts = new List<string>();
                 var l = slots[i]?.AvailableUpgradeOptions;
                 for (int k = 0; l != null && k < l.Count; k++) opts.Add(l[k]?.UpgradeDataIdentifier);
                 opts.Sort(StringComparer.Ordinal);
                 Check(string.Join(",", opts) == string.Join(",", want), $"{p.Id}: sim slot {i} offers [{string.Join(", ", opts)}]");
             }
-            Check(string.Join(",", tags) == "equipment,equipment", $"{p.Id}: sim slots [{string.Join(", ", tags)}]");
+            Check(string.Join(",", tags) == (KrakLinked ? "equipment,equipment,ability" : "equipment,equipment"), $"{p.Id}: sim slots [{string.Join(", ", tags)}]");
         }
 
         private static void CheckCommandSquadSim(SquadContent p)
@@ -703,7 +773,7 @@ namespace AstraMilitarum.Guard
             }
             // the barracks panel order: Cadians, Shock Troops, then the ready M2.4 squads (hotkeys F G H J K)
             var expected = new List<string> { Cadians, ShockTroops };
-            foreach (var (id, ready) in new[] { (SpecialWeapons, SwsReady), (Kasrkin, KasrkinReady), (CommandSquad, CommandSquadReady) })
+            foreach (var (id, ready) in new[] { (SpecialWeapons, SwsReady), (Kasrkin, KasrkinReady), (CommandSquad, CommandSquadReady), (Sharpshooters, SharpshootersReady) })
                 if (ready) expected.Add(id);
             var listed = new List<string>();
             foreach (var item in Items(Get<StructureData>(Barracks).UnitySystemData))

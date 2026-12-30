@@ -57,7 +57,7 @@ namespace AstraMilitarum.Guard
             if (!Skirmish.IgMatchRunning) return;  // vanilla matches: no reads at all
             try
             {
-                if (TestDriver.Plan == "m23" || TestDriver.Plan == "m24" || TestDriver.Plan == "m25") ContextMenu = __instance;  // test plans only: no HUD kept alive otherwise
+                if (TestDriver.Plan == "m23" || TestDriver.Plan == "m24" || TestDriver.Plan == "m25" || TestDriver.Plan == "m26") ContextMenu = __instance;  // test plans only: no HUD kept alive otherwise
                 if (!LocalIsGuard(__instance.BattleParticipantService)) return;
                 var grid = __instance.UnitActionGridModule;  // vanilla returns early without it
                 if (grid == null || __instance._isReserveProductionModuleVisible) return;

@@ -234,11 +234,17 @@ namespace AstraMilitarum.Testing
             Row(20f, "screenshot: the stratagem bar", Do(() => ShotAt(OwnHqAt(), float.NaN, "stratagem bar (6 buttons and the CP counter expected)"))),
             Row(22f, "screenshot: Cadians", Do(() => ShotAt(Pos(_cadians), 0.3f, "Cadians: flamer + plasma (in progress)"))),
             Row(40f, "wargear 1", Do(Wargear1)),
-            Row(42f, "Cadians: flamer -> melta gun", Retry(0f, () => SquadReplace("flamer", "meltagun")),
+            Row(42f, "Cadians: flamer -> melta gun", Retry(0f, () => SquadReplace(true, "flamer", "meltagun")),
                 After(1.5f, () => LogPaid("Cadians: flamer -> melta gun"))),
             Row(44f, "Scout Sentinel: missile launcher -> plasma cannon", Retry(0f, SentinelReplace),
                 After(1.5f, () => LogPaid("Scout Sentinel: missile launcher -> plasma cannon"))),
+            // two of one special weapon on a squad (wargear 3): two flamers here, two melta guns after wargear 2
+            Row(46f, "Shock Troops: flamer", Retry(0f, () => SquadBuy(false, "flamer")), After(1.5f, () => ExpectPaid("Shock Troops: flamer", 35f, 0f))),
+            Row(48f, "Shock Troops: grenade launcher -> a second flamer", Retry(0f, () => SquadReplace(false, "grenadelauncher", "flamer")),
+                After(1.5f, () => LogPaid("Shock Troops: grenade launcher -> a second flamer"))),
             Row(65f, "wargear 2", Do(Wargear2)),
+            Row(66f, "Cadians: plasma gun -> a second melta gun", Retry(0f, () => SquadReplace(true, "plasmagun", "meltagun")),
+                After(1.5f, () => LogPaid("Cadians: plasma gun -> a second melta gun"))),
             Row(68f, "command points", Do(CpGrant), After(1.5f, CpGrantCheck)),
             Row(70f, "Artillery Barrage", Do(ArtillerySend), After(1.5f, ArtilleryCheck)),
             Row(72f, "Artillery Barrage again", Do(ArtilleryAgain), After(1.5f, ArtilleryAgainCheck)),
@@ -246,6 +252,7 @@ namespace AstraMilitarum.Testing
             Row(77f, "the hero's stratagem", Do(HeroStratSend), Retry(1.5f, HeroStratCheck), After(1.5f, HeroStratCheck2)),
             Row(81f, "Grav-chute Drop", Do(DropSend), After(4f, DropCheck)),
             Row(87f, "Field Fortification", Do(FortSend), After(3f, FortCheck)),
+            Row(91f, "wargear 3: two of one special weapon", Retry(0f, Wargear3)),
             Row(92f, "the other hero's stratagem, forced", Do(AbsentSend), After(2f, AbsentCheck)),
             Row(96f, "Imperial Knight without the research", Do(KnightRefusedSend), After(2f, KnightRefusedCheck)),
             Row(100f, "Imperial Knight, forced", Do(KnightForcedSend), After(2f, KnightForcedCheck)),
@@ -367,6 +374,20 @@ namespace AstraMilitarum.Testing
             bool ov = AbstractSimulationData<StratagemSimulationData>.TryGetEntry("strat_spm_util_globalreveal", out rev) && rev?._skirmishOverrides != null
                       && rev._skirmishOverrides.TryGetIntOverride("OVERRIDE_KEY_CommandPointsCost", out v0);
             Expect(ov, $"vanilla strat_spm_util_globalreveal keeps its CP override ({v0})");
+            // (o) every special weapon counts once per man. "shared" = the squad has one for all its carriers: a model clone fell back to
+            // the vanilla model (see 'wargear (M2.3)' in the log)
+            if (IgContent.WargearReady)
+            {
+                bool own = true;
+                var carriers = new List<string>();
+                foreach (var (weapon, _, _, _) in IgContent.GuardsmanWeapons)
+                {
+                    string share = IgContent.MountShare(IgContent.Carrier(weapon), WeaponId(weapon));
+                    own &= share == "own";
+                    carriers.Add($"{IgContent.Carrier(weapon)} {share}");
+                }
+                Expect(own, $"each man with a special weapon has a weapon model of his own: [{string.Join(", ", carriers)}]");
+            }
         }
 
         /// <summary>Setup (c)-(e), (h), (n): the slot's stratagems, the HUD bar, the armed collection.</summary>
@@ -435,11 +456,13 @@ namespace AstraMilitarum.Testing
             return Buy(unit, IgContent.WeaponUpgrade(weapon));
         }
 
-        private static bool SquadReplace(string from, string to)
+        private static bool SquadReplace(bool cadians, string from, string to)
         {
             if (!Needs(IgContent.WargearReady, "the squad wargear")) return true;
-            return Buy(_cadians, IgContent.WeaponUpgrade(to), IgContent.WeaponUpgrade(from));
+            return Buy(cadians ? _cadians : _shock, IgContent.WeaponUpgrade(to), IgContent.WeaponUpgrade(from));
         }
+
+        private static string WeaponId(string weapon) => "wpn_imp_guardsman_" + weapon;
 
         private static void SentinelSlot()
         {
@@ -491,17 +514,17 @@ namespace AstraMilitarum.Testing
                 Expect(installed.Contains("upg_imp_placeholder_moremodels1") && installed.Contains("upg_imp_placeholder_moremodels2"),
                     $"Cadians #{_cadians} keep their extra-model pre-installs: [{string.Join(", ", installed)}]");
                 var members = Members(_cadians);
-                int fl = Count(members, "imp_guardsman_flamer"), pl = Count(members, "imp_guardsman_plasmagun"), sgt = Count(members, "imp_guardsmansgt_lasgun");
+                int fl = Count(members, IgContent.Carrier("flamer")), pl = Count(members, IgContent.Carrier("plasmagun")), sgt = Count(members, IgContent.SergeantModel);
                 Expect(fl == 1 && pl == 1 && sgt == 1,
                     $"Cadians #{_cadians} models: {fl} flamer, {pl} plasma gun, {sgt} sergeant of {members.Count} [{string.Join(", ", members)}]");
                 var weapons = Weapons(_cadians);
-                Expect(Any(weapons, "flamer") && Any(weapons, "plasma"), $"Cadians #{_cadians} weapons [{string.Join(", ", weapons)}]");
+                Expect(Count(weapons, WeaponId("flamer")) == 1 && Count(weapons, WeaponId("plasmagun")) == 1, $"Cadians #{_cadians} weapons [{string.Join(", ", weapons)}] (one flamer, one plasma gun)");
             }
             if (IgContent.WargearReady && _shock >= 0)
             {
                 ExpectSet($"Shock Troops #{_shock} equipment", EquipmentInstalled(_shock), IgContent.WeaponUpgrade("grenadelauncher"));
                 var members = Members(_shock);
-                int gl = Count(members, "imp_guardsman_grenadelauncher"), sgt = Count(members, "imp_guardsmansgt_lasgun");
+                int gl = Count(members, IgContent.Carrier("grenadelauncher")), sgt = Count(members, IgContent.SergeantModel);
                 Expect(gl == 1 && sgt == 1, $"Shock Troops #{_shock} models: {gl} grenade launcher, {sgt} sergeant of {members.Count} [{string.Join(", ", members)}]");
                 Expect(HasAbilityAny(_shock, "abi_imp_guardsman_grenadelauncher_special_attack"), $"Shock Troops #{_shock} have the grenade launcher ability");
             }
@@ -528,10 +551,14 @@ namespace AstraMilitarum.Testing
             {
                 ExpectSet($"Cadians #{_cadians} equipment after the swap", EquipmentInstalled(_cadians), IgContent.WeaponUpgrade("meltagun"), IgContent.WeaponUpgrade("plasmagun"));
                 var members = Members(_cadians);
-                int fl = Count(members, "imp_guardsman_flamer"), me = Count(members, "imp_guardsman_meltagun"),
-                    pl = Count(members, "imp_guardsman_plasmagun"), sgt = Count(members, "imp_guardsmansgt_lasgun");
+                int fl = Count(members, IgContent.Carrier("flamer")), me = Count(members, IgContent.Carrier("meltagun")),
+                    pl = Count(members, IgContent.Carrier("plasmagun")), sgt = Count(members, IgContent.SergeantModel);
                 Expect(fl == 0 && me == 1 && pl == 1 && sgt == 1,
                     $"Cadians #{_cadians} models after the swap: {fl} flamer, {me} melta gun, {pl} plasma gun, {sgt} sergeant of {members.Count} [{string.Join(", ", members)}]");
+                // the flamer leaves with the man who carried it
+                var weapons = Weapons(_cadians);
+                Expect(Count(weapons, WeaponId("flamer")) == 0 && Count(weapons, WeaponId("meltagun")) == 1 && Count(weapons, WeaponId("plasmagun")) == 1,
+                    $"Cadians #{_cadians} weapons after the swap [{string.Join(", ", weapons)}] (one melta gun, one plasma gun, no flamer)");
                 ShotAt(Pos(_cadians), 0.3f, "Cadians: melta + plasma");
             }
             if (IgContent.SentinelSwapReady)
@@ -545,6 +572,35 @@ namespace AstraMilitarum.Testing
                     Expect(Any(weapons, "plasma"), $"plasma Sentinel #{plasma[0]} weapons [{string.Join(", ", weapons)}]");
                 }
             }
+        }
+
+        private static int _wargear3Waits;
+
+        /// <summary>Waits for the second one of each (the melta gun was ordered last, 18 s), 8 s at most: then the checks say what is missing.</summary>
+        private static bool Wargear3()
+        {
+            if (!Needs(IgContent.WargearReady, "the squad wargear")) return true;
+            if ((Fitted(_cadians, "meltagun") < 2 || Fitted(_shock, "flamer") < 2) && _wargear3Waits++ < 8) return false;
+            TwoOfAKind("Cadians", _cadians, "meltagun");
+            TwoOfAKind("Shock Troops", _shock, "flamer");
+            ShotAt(Pos(_cadians), 0.3f, "Cadians: two melta guns");
+            return true;
+        }
+
+        /// <summary>The equipment slots that hold this special weapon, installed (EquipmentInstalled is a set: two of a kind read as one).</summary>
+        private static int Fitted(int unit, string weapon) =>
+            Slots(unit).FindAll(s => s.SlotTag == "equipment" && s.SlotState == UpgradeSlotState.Installed && s.SlottedUpgrade != UpgradeOptionId.Invalid
+                                     && OptionName(s.SlottedUpgrade) == IgContent.WeaponUpgrade(weapon)).Count;
+
+        /// <summary>Two men, two weapon models. The vanilla flamer and melta gun share one: a melta gun then hits, and a flamer burns, once for
+        /// both men, and the second purchase adds nothing.</summary>
+        private static void TwoOfAKind(string who, int unit, string weapon)
+        {
+            var members = Members(unit);
+            var weapons = Weapons(unit);
+            int fitted = Fitted(unit, weapon), men = Count(members, IgContent.Carrier(weapon)), guns = Count(weapons, WeaponId(weapon)), sgt = Count(members, IgContent.SergeantModel);
+            Expect(fitted == 2 && men == 2 && guns == 2 && sgt == 1,
+                $"{who} #{unit} with two {weapon} upgrades: {fitted} fitted, {men} x {IgContent.Carrier(weapon)}, {guns} x {WeaponId(weapon)}, {sgt} sergeant of {members.Count} (expected 2, 2, 2, 1) [{string.Join(", ", weapons)}]");
         }
 
         // ---- rows: stratagems -----------------------------------------------------------------------------------
