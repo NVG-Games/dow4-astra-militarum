@@ -47,18 +47,26 @@ namespace AstraMilitarum.Guard
 
         // ---- helpers -----------------------------------------------------------------------------------------
 
-        /// <summary>Menu skirmish maps (single player + multiplayer bits), not campaign or Last Stand, not Dropzone/Protect.</summary>
+        private const int MissionDropzone = 2, MissionProtect = 4;  // "Maelstrom", "Defence"
+
+        /// <summary>The skirmish maps the Guard can play: not campaign or Last Stand. M2.7: Maelstrom maps once the Guard's drop config
+        /// registered, and two Defence maps, each kind with its own switch. Depends on the scenario and on flags that are final when Inject
+        /// ends, never on the slot or who plays it: the dropdown and the pick each read the list, and an entry must have the same index in
+        /// both.</summary>
         internal static bool Eligible(ScenarioConfig sc)
         {
             if (sc == null) return false;
             int type = (int)sc.ScenarioType;
-            if ((type & (ScenarioSkirmish | ScenarioMultiplayer)) != (ScenarioSkirmish | ScenarioMultiplayer)) return false;
             if ((type & (ScenarioCampaign | ScenarioLastStand)) != 0) return false;
-            // only maps players can pick: not hidden (No) and not Development test maps. Every slot of the 27 such maps
+            // only maps players can pick: not hidden (No) and not Development test maps. Every player slot of these maps
             // has a Space Marine HQ start and placement in its base template, which the Guard HQ is placed on.
             if (sc.ShowInMenu == ScenarioShowMenu.No || sc.ShowInMenu == ScenarioShowMenu.Development) return false;
             int mission = (int)sc.MissionType;
-            return mission != 2 && mission != 4;  // Dropzone, Protect: need IG configs that do not exist yet
+            // Defence maps are single player only (type 9); every other menu map has the multiplayer bit, too
+            if (mission == MissionProtect)
+                return (type & ScenarioSkirmish) != 0 && IgContent.DefenceMapsOn && IgContent.DefenceMaps.Contains(sc.Identifier ?? "");
+            if ((type & (ScenarioSkirmish | ScenarioMultiplayer)) != (ScenarioSkirmish | ScenarioMultiplayer)) return false;
+            return mission != MissionDropzone || (IgContent.MaelstromOn && IgContent.DropzoneReady);
         }
 
         private static bool PlayerSlot(BattleSlotConfig c) =>
@@ -79,6 +87,18 @@ namespace AstraMilitarum.Guard
             for (int i = 0; i < slots.Count; i++)
                 if (slots[i]?.DefaultConfig != null && slots[i].DefaultConfig.Pointer == c.Pointer) return true;
             return false;
+        }
+
+        /// <summary>The one place that decides whether a computer player may take the Guard: not yet (M3).</summary>
+        private static bool AiRefused(GameSetupSlot s) => s.IsOccupiedByAI;
+
+        /// <summary>Why a slot that chose the Guard cannot start on this map; null: it can.</summary>
+        private static Notice.Text Refusal(GameSetupSlot s, ScenarioConfig sc)
+        {
+            if (AiRefused(s)) return Notice.NoGuardAi;
+            // before Eligible, which turns such a map down for the same reason but could not name it. Not with the switch off: nothing failed then
+            if (sc != null && sc.SelectedGameMode == GameMode.Dropzone && IgContent.MaelstromOn && !IgContent.DropzoneReady) return Notice.NoGuardMaelstrom;
+            return Eligible(sc) ? null : Notice.NoGuardOnThisMap;
         }
 
         // ---- lobby -------------------------------------------------------------------------------------------
@@ -125,7 +145,7 @@ namespace AstraMilitarum.Guard
             try
             {
                 if (__0 != F.ImperialGuard || CurrentSkirmishSetup() == null) return true;
-                if (__instance.IsOccupiedByAI)
+                if (AiRefused(__instance))
                 {
                     Plugin.Logger.LogInfo("The Imperial Guard can only be played by a human for now");
                     Notice.Show(Notice.NoGuardAi);
@@ -146,8 +166,8 @@ namespace AstraMilitarum.Guard
         private static Notice.Text _gateShown;
 
         /// <summary>
-        /// Start gate: an AI cannot play the Guard yet, Dropzone ("Maelstrom") has no Guard drop configuration, and only
-        /// eligible skirmish maps are prepared. The footer's start (MenuFooterViewModel.FullSizeStart 00A89C90) runs only
+        /// Start gate: an AI cannot play the Guard yet, Dropzone ("Maelstrom") needs the Guard drop configuration, and only
+        /// eligible skirmish maps are prepared (Refusal). The footer's start (MenuFooterViewModel.FullSizeStart 00A89C90) runs only
         /// when this returns true. The reason is display text: the game localizes its own before returning it, and the
         /// session bar shows it as given (SessionStateModuleViewModel.RefreshSessionState 00AB9A10), so it is written in
         /// the game's language. The player also gets a popup once, when the refusal begins.
@@ -167,9 +187,7 @@ namespace AstraMilitarum.Guard
                     {
                         var s = slots[i];
                         if (s?.BattleSetup == null || s.BattleSetup.ChosenFaction != F.ImperialGuard) continue;
-                        if (s.IsOccupiedByAI) refusal = Notice.NoGuardAi;
-                        else if (!Eligible(setup.Scenario)) refusal = Notice.NoGuardOnThisMap;
-                        else if (setup.Scenario.SelectedGameMode == GameMode.Dropzone) refusal = Notice.NoGuardMaelstrom;
+                        refusal = Refusal(s, setup.Scenario);
                     }
                 }
                 if (refusal != null)
@@ -394,22 +412,28 @@ namespace AstraMilitarum.Guard
         /// replays (StartReplay) do not come here. M2.3: the Guard stratagem collection is armed only for a Guard
         /// skirmish whose slot was edited, and disarmed at every other start (see IgContent.ArmStratagems for the replay gap).
         /// M2.5: the Guard reserve (rsv_imp_main, handed out by faction at tick 0) the same way: IgContent.ArmReserve.
+        /// M2.7: the Guard's paint scheme the same way: IgContent.GuardScheme.
         /// </summary>
         [HarmonyPatch(typeof(KingArt.GameLib.Game), nameof(KingArt.GameLib.Game.StartLocal))]
         [HarmonyPrefix]
-        private static void StartLocalPrefix(ScenarioConfig __0, BattleSetup __3)
+        private static void StartLocalPrefix(ScenarioConfig __0, BattlePlanConfig __2, BattleSetup __3) => ArmMatch(__0, __2, __3, "StartLocal");
+
+        /// <summary>The body of the start prefix, on its own so that Game.StartReplay, which has the same first four arguments, can call
+        /// it too (M3). how names the caller for the log.</summary>
+        private static void ArmMatch(ScenarioConfig scenario, BattlePlanConfig plan, BattleSetup setup, string how)
         {
             try
             {
                 IgMatchRunning = false;
                 IgContent.Shared.Apply(false);
                 IgContent.ArmStratagems(false);  // before any return: campaign, Crusade and other starts get no Guard stratagem
-                IgContent.ArmReserve(false, __0?.Identifier ?? "?");   // the same for the reserve; logged per start (never throws)
+                IgContent.ArmReserve(false, scenario?.Identifier ?? "?");   // the same for the reserve; logged per start (never throws)
+                IgContent.GuardScheme.Apply(false, how);   // M2.7: the same for the paint scheme (never throws)
                 IgHud.ContextMenu = null;        // test reference: never read the previous battle's HUD
-                if (!IgContent.Injected || __0 == null || __3 == null) return;
-                int type = (int)__0.ScenarioType;
+                if (!IgContent.Injected || scenario == null || setup == null) return;
+                int type = (int)scenario.ScenarioType;
                 if ((type & ScenarioSkirmish) == 0 || (type & (ScenarioCampaign | ScenarioLastStand)) != 0) return;
-                var slots = __3.Slots;
+                var slots = setup.Slots;
                 string heroes = "";
                 for (int i = 0; i < slots.Count; i++)
                 {
@@ -422,15 +446,19 @@ namespace AstraMilitarum.Guard
                 if (!IgMatchRunning) return;
                 // the mod's names, in the language of this match; first, so a failing whitelist edit cannot skip it
                 IgText.Apply();  // never throws
-                int edited = EnableGuardUnits(__0, __3, out bool listed);
-                IgContent.ArmReserve(edited > 0, __0.Identifier);   // M2.5: the landing pad's reserve, for an edited Guard slot only
+                IgContent.CheckUiTextsOnce();   // M2.7: the texts of our objects, once per session (never throws)
+                // M2.7: before the whitelist edits, which can fail as a whole: neither depends on them (both never throw)
+                IgContent.GuardScheme.Apply(true, how);
+                IgContent.WireDropzone(scenario, plan);
+                int edited = EnableGuardUnits(scenario, setup, out bool listed);
+                IgContent.ArmReserve(edited > 0, scenario.Identifier);   // M2.5: the landing pad's reserve, for an edited Guard slot only
                 // only when a Guard slot's whitelists were edited, its stratagem list included (else the members would
                 // register Hidden, with the game's "No Whitelist entry found" warnings)
                 IgContent.ArmStratagems(edited > 0 && listed);
                 IgContent.Shared.Apply(true);
-                Plugin.Logger.LogInfo($"Imperial Guard skirmish starting: {__0.Identifier}, Guard units enabled for {edited} slot(s);{heroes}");
+                Plugin.Logger.LogInfo($"Imperial Guard skirmish starting: {scenario.Identifier}, Guard units enabled for {edited} slot(s);{heroes}");
             }
-            catch (Exception e) { Plugin.Logger.LogError("Game.StartLocal: " + e); }
+            catch (Exception e) { Plugin.Logger.LogError($"Game.{how}: " + e); }
         }
 
         [HarmonyPatch(typeof(KingArt.Application.ServiceGame), nameof(KingArt.Application.ServiceGame.StartClient))]
@@ -442,6 +470,7 @@ namespace AstraMilitarum.Guard
             IgContent.Shared.Apply(false);
             IgContent.ArmStratagems(false);  // never throws
             IgContent.ArmReserve(false);     // never throws
+            IgContent.GuardScheme.Apply(false, "StartClient");   // M2.7, never throws
             IgHud.ContextMenu = null;
         }
 

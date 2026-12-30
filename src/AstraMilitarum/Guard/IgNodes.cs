@@ -100,10 +100,12 @@ namespace AstraMilitarum.Guard
             for (int i = 0; i < 3; i++)
             {
                 posts[i] = GuardStructure($"bdg_spm_listeningpost_s{i + 1}", ListeningPosts[i], null, keepSpawnTags: true);
-                // M2.5: Vox Relay I-III (the source reads "Auspex Shrine"); the description stays
+                // M2.5: Vox Relay I-III (the source reads "Auspex Shrine"). M2.7: II and III get a description of their own, too: the
+                // source's names Space Marine guns there
                 var pui = OwnUi(posts[i], $"bdg_spm_listeningpost_s{i + 1}");
-                if (pui != null) OwnNameOnly(pui, ListeningPosts[i]);
-                else Plugin.Logger.LogError(ListeningPosts[i] + ": UIEntityData shared or missing; keeps the vanilla name");
+                if (pui == null) Plugin.Logger.LogError(ListeningPosts[i] + ": UIEntityData shared or missing; keeps the vanilla texts");
+                else if (i == 0) OwnNameOnly(pui, ListeningPosts[i]);
+                else OwnText(pui, ListeningPosts[i]);
             }
             var upPost = GuardUpgrade("upg_spm_listeningpost", ListeningPostUpgrade, ownName: true);
             var up1 = GuardUpgrade("upg_spm_listeningpost_upgrade1", "upg_imp_listeningpost_upgrade1", ownName: true);

@@ -72,6 +72,8 @@ namespace AstraMilitarum.Guard
             _vanillaUi = VanillaUiPrint();   // never throws; compared in SelfTestNames (D16)
             var commander = Hero("unit_imp_commander_default", Commander);
             var veteran = Hero("unit_imp_veteran_default", Veteran);
+            OwnHeroDescription(commander, "unit_imp_commander_default", Commander);   // M2.7; never throws
+            OwnHeroDescription(veteran, "unit_imp_veteran_default", Veteran);
             // infantry and Commander wargear (M2.3): squad clones with their own weapon upgrades, the Commander's equipment
             // slot. Registered first, in its own isolation; a failure leaves the vanilla squads and no Commander wargear.
             WargearContent wargear = null;
@@ -131,6 +133,11 @@ namespace AstraMilitarum.Guard
             var orders = cmd != null ? TryPart("Regimental orders", PrepareOrders, "M2.6") : null;
             var auspex = cmd != null ? TryPart("Auspex Servo-skull", PrepareAuspex, "M2.6") : null;
             var krak = kasrkin != null ? TryPart("Krak Grenades", PrepareKrak, "M2.6") : null;
+            // M2.7: the Guard's Maelstrom drops; no other part refers to them. Registered even with the Maelstrom switch off, so that saves
+            // with Guard drops still load: a drop looks its config up by id when it is announced and when it is taken (DropzoneDrop.AnnounceDrop
+            // 03198D50, ResourceDropzoneDrop.OnCollected 0319F780), and an unknown id throws in the simulation. The switch only closes the maps
+            // in the lobby (Skirmish.Eligible)
+            var dropzone = TryPart("Maelstrom drop config", PrepareDropzone, "M2.7");
 
             var tarantula = BuildTarantula();
             var barracks = BuildBarracks(tiers?.Flak, tiers?.Drill, wargear);
@@ -299,6 +306,7 @@ namespace AstraMilitarum.Guard
             ReadBackPanel(enginseer);   // EnginseerPanel; never throws
             // registers, checks and disarms in its own try
             if (strats != null) AddStratagems(strats, tiersIn: tiers != null, commissarIn: commissar != null);
+            if (dropzone != null && RegisterDropzone(dropzone)) DropzoneReady = true;   // M2.7
             Plugin.Logger.LogInfo($"Imperial Guard content added: {Hq} (builds {Enginseer}, {Cadians}, {Commander}, {Veteran}); " +
                                   $"{Enginseer} builds {Barracks} ({Cadians}, {ShockTroops}) and {Tarantula}" +
                                   (tiers == null ? "" : $"; tiers: {TacticaControl} ({ResArmoured}), {MechCommand} ({Sentinel}, " +
@@ -306,14 +314,15 @@ namespace AstraMilitarum.Guard
                                    $"barracks research {(BarracksHostsResearch ? $"{ResFlak}, {ResDrill}" : "none")}") +
                                   $"; squads {Cadians}, {ShockTroops} (wargear {(WargearReady ? $"in, a weapon for each carrier [{string.Join(", ", _carrierClones)}]" : "none")}, Commander equipment {(CommanderWargearReady ? "in" : "none")})" +
                                   (tiers == null ? "" : SentinelSwapReady ? ", Sentinel weapon swap (missile, plasma cannon)" : ", no Sentinel weapon swap") +
-                                  $"; stratagems: {Stratagems.Count} [{string.Join(", ", Stratagems)}]" + SafeM24Summary() + SafeM25Summary() + SafeM26Summary());
+                                  $"; stratagems: {Stratagems.Count} [{string.Join(", ", Stratagems)}]" + SafeM24Summary() + SafeM25Summary() + SafeM26Summary() + SafeM27Summary());
             // everything is registered by now: a throwing check must not take the faction away
             try { SelfTest(); }
             catch (Exception e) { Plugin.Logger.LogError("Imperial Guard content self-test failed: " + e); }
             if (nodes != null) AddNodes(nodes);   // ends with the capture-point name check
+            SelfTestM27();   // after the last Register; never throws
         }
 
-        /// <summary>Prepares one M2.4 or M2.5 part; null (logged) if it throws, so the rest of the faction goes on without it.</summary>
+        /// <summary>Prepares one part (M2.4 on); null (logged) if it throws, so the rest of the faction goes on without it.</summary>
         private static T TryPart<T>(string part, Func<T> prepare, string milestone = "M2.4") where T : class
         {
             try { return prepare(); }
@@ -401,6 +410,7 @@ namespace AstraMilitarum.Guard
             T check = null;
             if (!AbstractScriptableData<T>.TryGetData(id, out check) || check == null || check.Pointer != data.Pointer)
                 throw new InvalidOperationException($"{typeof(T).Name} '{id}' did not register");
+            OwnObjects.Add((typeof(T).Name, id));   // M2.7: what the icon and text checks walk (IgM27)
         }
 
         /// <summary>A GUID derived from a name: unique per name and the same in every session. Used for the action, slot and
@@ -492,6 +502,24 @@ namespace AstraMilitarum.Guard
             return hero;
         }
 
+        /// <summary>M2.7: the hero's own description (the source's says "Good versus Orks", which went with the slot above); name, role and
+        /// profile stay the source's. Never throws: the heroes must come out either way.</summary>
+        private static void OwnHeroDescription(UnitData hero, string sourceId, string id)
+        {
+            try
+            {
+                var ui = Find<UIEntityData>(hero.UnitySystemData);
+                if (ui == null || SameObject(ui, Find<UIEntityData>(Get<UnitData>(sourceId).UnitySystemData)))
+                {
+                    Plugin.Logger.LogError(id + ": UIEntityData shared or missing; keeps the vanilla description");
+                    return;
+                }
+                ui.LocaKeyDescriptionOverride = id;
+                ui._cachedLocaKeyDescription = null;
+            }
+            catch (Exception e) { Plugin.Logger.LogError($"{id}: no description of its own: " + e); }
+        }
+
         /// <summary>
         /// Points a clone's UI texts at its source's. The name, description and role overrides hold an id STEM: the
         /// getters append "_name", "_description" and "_role" themselves (verified at 00EC19C0, 00EC1AC0, 00EC1BE0;
@@ -534,6 +562,7 @@ namespace AstraMilitarum.Guard
         private static StructureData HeadQuarters(UnitData commander, UnitData veteran, UnitData enginseer, WargearContent w, CommissarContent c)
         {
             var hq = Copy<StructureData>("bdg_imp_production1_s1", Hq);
+            GuardStructureIds.Add(Hq);   // M2.7: it has no painter archetype, so nothing to change; the painter self-test checks that
             var source = Get<StructureData>("bdg_imp_production1_s1");
 
             // spawn tags of a starting HQ (same set as every vanilla HQ)

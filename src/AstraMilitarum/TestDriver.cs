@@ -52,14 +52,40 @@ namespace AstraMilitarum
         [System.Runtime.InteropServices.DllImport("kernel32.dll")] private static extern uint GetCurrentThreadId();
         private static string _lastStatus;
         private static IntPtr _battle;  // the test's own battle; the plan stops when another one (or none) is running
+        private static Phase _phaseSeen;
+        private static float _phaseSince;
+        /// <summary>A phase before the battle takes longer than this only when something hangs (seconds; a map loads in up to 140 s).</summary>
+        private const float PhaseLimit = 600f;
+        private static bool _afterMatch;  // the menu the driver waits for is the one behind a match (NextMatch)
         private static Action _uiAction;
         private static string _uiActionName;
         private static float _uiQueuedAt;
 
         /// <summary>Plans that run the m1 lobby flow and battle checks ("m21" adds the M2.1 construction test, "m22" the
         /// M2.2 tier test, "m23" the M2.3 stratagem and wargear test, "m24" the M2.4 roster test, "m25" the M2.5 defences test,
-        /// "m26" the M2.6 regiment test).</summary>
-        private static bool M1 => Plan == "m1" || Plan == "m21" || Plan == "m22" || Plan == "m23" || Plan == "m24" || Plan == "m25" || Plan == "m26";
+        /// "m26" the M2.6 regiment test, "m27" the M2.7 colours, texts and match type test, on any map the Guard can play).</summary>
+        private static bool M1 => Plan == "m1" || Plan == "m21" || Plan == "m22" || Plan == "m23" || Plan == "m24" || Plan == "m25" || Plan == "m26" || Plan == "m27";
+
+        /// <summary>Plan m27v: reads only, in both modes, no Guard slot. A skirmish map starts from the lobby as it opens (slot 1 is the
+        /// player's, with the Space Marines): a direct start would leave every slot to a computer player. A campaign mission starts
+        /// directly. Plan m27 becomes this one for the match after its Guard match (NextMatch).</summary>
+        private static bool Observer27 => Plan == "m27v";
+        private static bool CampaignMission => System.Text.RegularExpressions.Regex.IsMatch(Scenario ?? "", "_c[0-9]{2}m[0-9]{2}_");
+
+        /// <summary>The plan is through with its checks and its summary; true for plans without any (m1, m21, none).</summary>
+        private static bool PlanDone()
+        {
+            switch (Plan)
+            {
+                case "m22": return Testing.M22Test.Done;
+                case "m23": return Testing.M23Test.Done;
+                case "m24": return Testing.M24Test.Done;
+                case "m25": return Testing.M25Test.Done;
+                case "m26": return Testing.M26Test.Done;
+                case "m27": case "m27v": return Testing.M27Test.Done;
+                default: return true;
+            }
+        }
 
         /// <summary>The hero to pick, decided at pick time (the content is injected by then, at plugin load it is not): the
         /// [Test] Hero setting (the Commissar only when he loaded), else for plan m24 the Commissar when he loaded, else ""
@@ -68,8 +94,8 @@ namespace AstraMilitarum
             Hero != "" && (Hero != Guard.IgContent.Commissar || Guard.IgContent.CommissarReady) ? Hero
             : Plan == "m24" && Guard.IgContent.CommissarReady ? Guard.IgContent.Commissar : "";
 
-        /// <summary>Screenshots a plan asks for (m23 to m25): the camera goes to sim (X, Y) with the zoom (nan = keep), the shot
-        /// follows 1.5 s later, one at a time.</summary>
+        /// <summary>Screenshots a plan asks for (from m23 on): the camera goes to sim (X, Y) (nan = it stays) with the zoom (nan = keep), the
+        /// shot follows 1.5 s later, one at a time.</summary>
         private static readonly Queue<(float X, float Y, float Zoom, string What)> PlanShots = new Queue<(float, float, float, string)>();
         private static float _planShotAt = -1, _aimedAt = -1;  // _aimedAt: when the configured schedule last moved the camera
         private static int _planShot;
@@ -109,6 +135,8 @@ namespace AstraMilitarum
             // UnityEngine.EventSystems.EventSystem::Update: 1 alias in builds 6984 (058CC2B0) and 7037 (058CCB10)
             harmony.Patch(AccessTools.Method(typeof(UnityEngine.EventSystems.EventSystem), nameof(UnityEngine.EventSystems.EventSystem.Update)),
                 postfix: new HarmonyMethod(typeof(TestDriver), nameof(UiTick)));
+            Testing.M27Test.Log = Plugin.Logger;
+            if (Observer27) Testing.SetupScreen.InstallCapture(harmony);   // for the Start button; no other hook
             if (M1)
             {
                 Testing.StartTrace.Log = Plugin.Logger;
@@ -155,6 +183,12 @@ namespace AstraMilitarum
                 }
                 if (_phase == Phase.Done || now < _nextPoll) return;
                 _nextPoll = now + 0.2f;
+                if (_phase != _phaseSeen) { _phaseSeen = _phase; _phaseSince = now; }
+                if ((M1 || Observer27) && _phase < Phase.InBattle && now - _phaseSince > PhaseLimit)
+                {
+                    GiveUp($"nothing moves for {PhaseLimit:F0} s in phase {_phase}");
+                    return;
+                }
                 if (WaitShotEvery > 0 && _phase != Phase.InBattle && now >= _nextWaitShot && _waitShots < 20)
                 {
                     _nextWaitShot = now + WaitShotEvery;
@@ -165,9 +199,22 @@ namespace AstraMilitarum
             catch (Exception e)
             {
                 Plugin.Logger.LogError($"Test driver ({_phase}) stopped: {e}");
-                _phase = Phase.Done;
-                AbortPlan("the test driver runs until the plan ends: " + e.Message);
+                GiveUp(e.Message);
             }
+        }
+
+        /// <summary>The driver cannot go on: a FAILED line (the run script looks for its "plan stopped"), the plan's own FAILED line and
+        /// summary, and the game closed as after a finished run. Else the game would sit there until the run script's time is up, and the log
+        /// would end without a result. The game stays open while a battle runs that is not the test's.</summary>
+        private static void GiveUp(string why)
+        {
+            _phase = Phase.Done;
+            Plugin.Logger.LogError($"Test driver: FAILED: {why}; plan stopped");
+            AbortPlan("the test driver runs until the plan ends: " + why);
+            var battle = KingArt.BattleLib.Battle.Instance;
+            if (!(M1 || Observer27) || !QuitAfterShots || (battle != null && battle.Pointer != _battle)) return;
+            Plugin.Logger.LogInfo("Test driver: quitting after the stop");
+            Application.Quit();
         }
 
         /// <summary>Queues an action that stands in for a click; it runs in the next EventSystem.Update. A throwing action
@@ -194,7 +241,7 @@ namespace AstraMilitarum
             catch (Exception e)
             {
                 Plugin.Logger.LogError($"Test driver: {name} failed: {e}");
-                _phase = Phase.Done;
+                GiveUp($"{name}: {e.Message}");
             }
         }
 
@@ -215,6 +262,7 @@ namespace AstraMilitarum
             if (Plan == "m24") Testing.M24Test.Abort(why);
             if (Plan == "m25") Testing.M25Test.Abort(why);
             if (Plan == "m26") Testing.M26Test.Abort(why);
+            if (Plan == "m27" || Observer27) Testing.M27Test.Abort(why);
         }
 
         private static void Step(float now)
@@ -231,9 +279,12 @@ namespace AstraMilitarum
                     string state = ui?.CurrentStateId;
                     Status($"UI state '{state ?? "(no IUiStateMachine)"}', in transition {ui?.InTransition}");
                     if (state != "IIS" && state != "MainMenu") { _menuSince = -1; return; }
+                    // behind a match: the loading manager forgets the old scenario last of all (BackToMainMenu 00F5F710 -> ResetConfigs 00F5ED40),
+                    // and a start before that would lose its own
+                    if (_afterMatch && (KingArt.BattleLib.Battle.Instance != null || !string.IsNullOrEmpty(lm.CurrentScenarioIdentifier))) { _menuSince = -1; return; }
                     if (_menuSince < 0) _menuSince = now;
                     if (now - _menuSince < StartDelay || ui.InTransition) return;
-                    if (M1)
+                    if (M1 || (Observer27 && !CampaignMission))
                     {
                         if (state == "IIS")
                         {
@@ -242,7 +293,7 @@ namespace AstraMilitarum
                         }
                         Plugin.Logger.LogInfo("Test driver: opening the skirmish setup of " + Scenario);
                         _phase = Phase.WaitSetup;
-                        if (!Testing.SetupScreen.Open(Scenario, Plugin.Logger)) _phase = Phase.Done;
+                        if (!Testing.SetupScreen.Open(Scenario, Plugin.Logger)) GiveUp("the skirmish setup of " + Scenario + " does not open");
                         return;
                     }
                     Plugin.Logger.LogInfo("Test driver: starting scenario " + Scenario);
@@ -259,12 +310,12 @@ namespace AstraMilitarum
                     if (ui?.CurrentStateId != "ScenarioSetup" || ui.InTransition || gss == null) return;
                     if ((int)gss.CurrentState != 2 || gss.LocalSetupSlot == null) return;  // GameSetupState.Created
                     Testing.SetupScreen.LogSlots(Plugin.Logger);
+                    if (Observer27) { _pickedAt = now; _phase = Phase.Picked; return; }   // no pick
                     RunInUi("choosing the Imperial Guard in slot 1's dropdown", () =>
                     {
                         if (Testing.DropdownProbe.PickFaction("Icon_Campaign_ImperialGuard")) return;
                         // the dropdown is what is being tested: no fallback that would hide its failure
-                        Plugin.Logger.LogError("Test driver: FAILED: the dropdown offers no Imperial Guard entry");
-                        _phase = Phase.Done;
+                        GiveUp("the dropdown offers no Imperial Guard entry on " + Scenario);
                     });
                     _pickedAt = now;
                     _phase = Phase.Picked;
@@ -273,13 +324,13 @@ namespace AstraMilitarum
                 case Phase.Picked:
                 {
                     if (now - _pickedAt < 4f) return;
+                    if (Observer27) { PressStart(); return; }
                     if (_pickedAt > 0)
                     {
                         var picked = Service<Assets.Code.GameSetupService>()?.LocalSetupSlot?.BattleSetup?.ChosenFaction;
                         if (picked != KingArt.BattleLib.Config.Faction.ImperialGuard)
                         {
-                            Plugin.Logger.LogError($"Test driver: FAILED: after the dropdown pick the local slot plays {picked}, not the Imperial Guard");
-                            _phase = Phase.Done;
+                            GiveUp($"after the dropdown pick the local slot plays {picked}, not the Imperial Guard");
                             return;
                         }
                         // the hero (M2.4): a lobby check, never a stop; a failed pick plays the lobby default
@@ -309,13 +360,12 @@ namespace AstraMilitarum
                     }
                     if (now + _pickedAt < 2f) return;
                     Shot(91);
-                    _phase = Phase.WaitBattle;
-                    RunInUi("pressing Start (ScenarioSetupViewModel.StartGame)", () =>
+                    if (Plan == "m27")   // neither throws
                     {
-                        if (Testing.SetupScreen.StartFromSetup()) return;
-                        Plugin.Logger.LogError("Test driver: no setup view model to start");
-                        _phase = Phase.Done;
-                    });
+                        Testing.M27Test.LobbyImages();
+                        Testing.M27Test.LobbyGate();   // PressStart goes past the gate the player's button asks
+                    }
+                    PressStart();
                     return;
                 }
                 case Phase.WaitBattle:
@@ -328,7 +378,7 @@ namespace AstraMilitarum
                     _battle = KingArt.BattleLib.Battle.Instance.Pointer;
                     Testing.StartTrace.Armed = false;
                     Plugin.Logger.LogInfo($"Test driver: battle loaded ({lm.CurrentScenarioIdentifier}), UI state {ui.CurrentStateId}");
-                    if (M1 && lm.CurrentScenarioIdentifier != Scenario)
+                    if ((M1 || Observer27) && lm.CurrentScenarioIdentifier != Scenario)
                     {
                         // started by hand while the plan waited for its own battle: no cheats, orders or screenshots in it
                         Plugin.Logger.LogError($"Test driver: FAILED: not the battle the plan started ({Scenario}); plan stopped");
@@ -350,7 +400,7 @@ namespace AstraMilitarum
                         Plugin.Logger.LogInfo($"Test driver: the test battle ended at {t:F0}s; plan stopped");
                         _phase = Phase.Done;
                         AbortPlan($"the test battle runs until the plan ends (it was gone at t={t:F0}s)");
-                        if (M1 && QuitAfterShots && battle == null)   // never in another battle
+                        if ((M1 || Observer27) && QuitAfterShots && battle == null)   // never in another battle
                         {
                             Plugin.Logger.LogInfo("Test driver: quitting after the stop");
                             Application.Quit();
@@ -358,12 +408,15 @@ namespace AstraMilitarum
                         return;
                     }
                     var cam = Service<KingArt.RTSCamera.Public.ICameraManager>();
+                    if (Observer27) Testing.M27Test.Observe(t);
                     if (M1 && KingArt.BattleLib.Battle.Instance != null)
                     {
                         if (now >= _nextProbe)
                         {
                             _nextProbe = now + ProbeEvery;
-                            Testing.BattleProbe.Log(Plugin.Logger);
+                            // it reads lists the simulation changes at the same time: a read that throws costs this line, not the plan
+                            try { Testing.BattleProbe.Log(Plugin.Logger); }
+                            catch (Exception e) { Plugin.Logger.LogWarning("Test driver: the battle state could not be read this time: " + e.Message); }
                         }
                         if (Plan == "m21") Testing.M21Test.Step(t);
                         if (Plan == "m22") Testing.M22Test.Step(t);
@@ -371,6 +424,7 @@ namespace AstraMilitarum
                         if (Plan == "m24") Testing.M24Test.Step(t);
                         if (Plan == "m25") Testing.M25Test.Step(t);
                         if (Plan == "m26") Testing.M26Test.Step(t);
+                        if (Plan == "m27") Testing.M27Test.Step(t);
                         if (Plan == "m1" && !_funded && t >= ProduceAt)
                         {
                             _funded = true;
@@ -408,13 +462,17 @@ namespace AstraMilitarum
                     }
                     // the configured schedule aims shot 0 with the one-time focus below, every shot with its own zoom and target
                     bool held = _shot < ShotDelays.Length && (_zoomed == _shot || (_focused && _shot == 0));
-                    if (PlanShots.Count > 0 && cam != null && !held)
+                    if (PlanShots.Count > 0 && !held)
                     {
                         var s = PlanShots.Peek();
-                        cam.FocusOnPosition(new Vector3(s.X, 0f, -s.Y), true);
-                        if (!float.IsNaN(s.Zoom)) cam.LerpToZoom(s.Zoom, 0f, null, true);
-                        _planShotAt = now + 1.5f;
-                        return;
+                        bool aims = !float.IsNaN(s.X), zooms = !float.IsNaN(s.Zoom);
+                        if (cam != null || (!aims && !zooms))   // a shot of the screen as it is needs no camera (the result screen, m27)
+                        {
+                            if (aims) cam.FocusOnPosition(new Vector3(s.X, 0f, -s.Y), true);
+                            if (zooms) cam.LerpToZoom(s.Zoom, 0f, null, true);
+                            _planShotAt = now + 1.5f;
+                            return;
+                        }
                     }
                     // focus shortly before the first screenshot: scenario intro timelines own the camera until then
                     float focusAt = Math.Max(1f, (ShotDelays.Length > 0 ? ShotDelays[0] : 4f) - 3f);
@@ -461,20 +519,43 @@ namespace AstraMilitarum
                         }
                     }
                     // 3 s after the last screenshot was requested (it is written at the end of that frame), or after loading;
-                    // plans m23 to m26 also wait until they are done and their own screenshots are taken
-                    else if (QuitAfterShots && now - (_lastShotAt >= 0 ? _lastShotAt : _loadedAt) > 3f
-                             && ((Plan != "m23" && Plan != "m24" && Plan != "m25" && Plan != "m26")
-                                 || ((Plan == "m23" ? Testing.M23Test.Done : Plan == "m24" ? Testing.M24Test.Done : Plan == "m25" ? Testing.M25Test.Done : Testing.M26Test.Done)
-                                     && PlanShots.Count == 0 && _planShotAt < 0)))
+                    // plans from m22 on also wait until they are done and their own screenshots are taken
+                    else if (now - (_lastShotAt >= 0 ? _lastShotAt : _loadedAt) > 3f && PlanShots.Count == 0 && _planShotAt < 0)
                     {
-                        if (Plan == "m22" && !Testing.M22Test.Done) return;   // its checks and its summary first
-                        Plugin.Logger.LogInfo("Test driver: quitting after the screenshots");
-                        _phase = Phase.Done;
-                        Application.Quit();
+                        if (Plan == "m27" && Testing.M27Test.MatchOver) NextMatch();
+                        else if (QuitAfterShots && PlanDone())
+                        {
+                            Plugin.Logger.LogInfo("Test driver: quitting after the screenshots");
+                            _phase = Phase.Done;
+                            Application.Quit();
+                        }
                     }
                     return;
                 }
             }
+        }
+
+        /// <summary>Plan m27, when its Guard match is won: back to the main menu the way the result screen's button goes
+        /// (MatchResultViewModel.DisbandCampaignAndReturn 00A6CD40 -> ILoadingManager.BackToMainMenu("MainMenu")), and from there a campaign
+        /// mission in the same session, watched as plan m27v. The only start in all plans that has something of a Guard match to take away.</summary>
+        private static void NextMatch()
+        {
+            Scenario = Testing.M27Test.AfterGuard;
+            Plan = "m27v";
+            Testing.M27Test.NextMatch();
+            _phase = Phase.WaitMenu;
+            _menuSince = -1;
+            _afterMatch = true;
+            RunInUi("going back to the main menu; next in this session: " + Scenario, Testing.Cheats.BackToMainMenu);
+        }
+
+        private static void PressStart()
+        {
+            _phase = Phase.WaitBattle;
+            RunInUi("pressing Start (ScenarioSetupViewModel.StartGame)", () =>
+            {
+                if (!Testing.SetupScreen.StartFromSetup()) GiveUp("no setup view model to start");
+            });
         }
 
         /// <summary>A screenshot that cannot be taken is logged and left out: an exception here would end the plan (Tick).</summary>

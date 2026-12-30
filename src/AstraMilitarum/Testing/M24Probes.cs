@@ -738,7 +738,7 @@ namespace AstraMilitarum.Testing
             if (_commissar)
             {
                 var hero = cards.Find(c => c.Id == IgContent.Commissar);
-                Expect(hero.Icon == IgContent.CommissarCard, $"Lord Commissar card {hero.Icon} (expected {IgContent.CommissarCard})");
+                Expect(hero.Icon == IgContent.CommissarTallCard, $"Lord Commissar card {hero.Icon} (expected {IgContent.CommissarTallCard})");
             }
             ShotAt(Pos(_hq), float.NaN, "HQ panel");
             return true;

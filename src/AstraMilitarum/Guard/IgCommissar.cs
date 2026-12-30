@@ -24,8 +24,12 @@ namespace AstraMilitarum.Guard
             WpnCommissarSword = "wpn_imp_commissar_powersword_skm",
             AbiExecution = "abi_imp_commissar_execution_skm", UpgExecution = "upg_imp_commissar_execution_skm",
             AbiCommissarAttach = "abi_imp_commissar_attach_skm", UpgCommissarAttach = "upg_imp_commissar_attach_skm";
-        /// <summary>The lobby picker shows only the square card; the Guard emblem (the vanilla HQ's own card).</summary>
+        /// <summary>His square card, the only one the lobby picker shows: the Guard emblem (the vanilla HQ's own card), so he differs from
+        /// the Commander and the Veteran there. The Auspex skull uses it for both of its cards.</summary>
         internal const string CommissarCard = "UnitCardSpriteAtlas$$Icon_Campaign_ImperialGuard";
+        /// <summary>M2.7: his tall card (squad bar, HQ production card, selection): the Veteran's. The emblem fills only the lower half of a
+        /// tall card, behind the role icon, so his looked empty. One hero per match: the two never stand side by side.</summary>
+        internal const string CommissarTallCard = "UnitCardSpriteAtlas$$Icon_UnitCard_IMP_Veteran";
 
         /// <summary>Fallback switch: false keeps imp_commander_base (700 HP, Cassius's weapons).</summary>
         internal static bool CommissarModelClone = true;
@@ -123,7 +127,7 @@ namespace AstraMilitarum.Guard
             ui.LocaKeyRoleOverride = Commissar;                   // unit_imp_commissar_skm_role
             ui._cachedLocaKeyRole = null;
             ui.MainIcon = "IngameHUDAtlas$$Generic_Icon_LightMelee";
-            ui.CardIdentifier = CommissarCard;                    // the lobby picker shows only the square card
+            ui.CardIdentifier = CommissarTallCard;
             ui.CardSquareIdentifier = CommissarCard;
             var slots = HeroSlots(u);                             // after Hero(): [ability: areabuff]
             Check(slots.Count == 1 && slots[0].PreInstalledUpgradeData?._identifier == "upg_imp_commander_areabuff_ability", "Commissar slots after Hero()");
@@ -191,7 +195,7 @@ namespace AstraMilitarum.Guard
                 Commissar + ": slots");
             var ui = Find<UIEntityData>(u.UnitySystemData);
             Check(ui.AttachAbility?._identifier == "abi_imp_commander_attach_character", Commissar + ": attach ability " + ui.AttachAbility?._identifier);
-            Check(ui.CardIdentifier == CommissarCard && ui.CardSquareIdentifier == CommissarCard && ui.LocaKeyNameOverride == Commissar
+            Check(ui.CardIdentifier == CommissarTallCard && ui.CardSquareIdentifier == CommissarCard && ui.LocaKeyNameOverride == Commissar
                   && ui.LocaKeyRoleOverride == Commissar, Commissar + ": cards or text keys");
             Check(u.SimulationData._armor == 5, Commissar + ": armour");
         }
