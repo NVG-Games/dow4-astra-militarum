@@ -14,7 +14,9 @@ It is built as a BepInEx plugin and installed with [DoW4 Mod Manager](https://gi
 > Drop, Field Fortification (a Field Ordnance Battery), an Imperial Knight after the tier 3 research, and one per commander (For the
 > Emperor! or Vox Intercept); Cadians and Shock Troops take flamers, grenade launchers, melta and plasma guns, the
 > Commander an Artillery Strike or Plasma Supercharge, and the Scout Sentinel swaps to a missile launcher or plasma cannon
-> (M2.3). More units, defences and the Guard's own look come with the rest of M2.
+> (M2.3). The Infantry Command also trains a Special Weapons Squad with three melta guns and, from tier 2, Kasrkin
+> and a Command Squad with a medic; a Lord Commissar is the third commander to choose; and the Enginseer builds up to
+> three Field Ordnance Batteries (M2.4). Defences and the Guard's own look come with the rest of M2.
 
 ## Why this is possible
 
@@ -30,7 +32,7 @@ already has, plus our own where nothing exists.
 |---|---|---|
 | M0 | Loader for DoW4, plugin skeleton, game-build check, data enumeration | done, verified in game builds 6968.118629 and 6984.118777 |
 | M1 | Imperial Guard selectable in skirmish; starts with an HQ and units; playable against the stock AI | done, verified in game build 7037.119288 |
-| M2 | Full build tree with an Enginseer builder, economy, research, stratagems, interface | in progress: builder, Infantry Command, Tarantula, power and requisition points, tiers with research, Scout Sentinel and Rogal Dorn, stratagems and wargear done |
+| M2 | Full build tree with an Enginseer builder, economy, research, stratagems, interface | in progress: builder, Infantry Command, Tarantula, power and requisition points, tiers with research, Scout Sentinel and Rogal Dorn, stratagems and wargear, Kasrkin, Special Weapons and Command Squads, Lord Commissar, Field Ordnance Battery done |
 | M3 | An AI that plays the Imperial Guard | planned |
 | M4 | Balance | planned |
 | M5 | Multiplayer in private lobbies where every player has the same mod version | experimental, separate decision |
@@ -104,7 +106,9 @@ Dawn of War IV is developed by KING Art. This project is not affiliated with or 
 > стратагемы Гвардии: артиллерийский залп, авиаудар, десант на гравишютах, полевая фортификация (батарея «Бомбаст»), Имперский рыцарь после
 > исследования третьего уровня и по одной у каждого командира («За Императора!» или «Перехват вокса»); кадианцы и
 > штурмовики берут огнемёты, гранатомёты, мелты и плазменные ружья, командир — артудар или перегрузку плазмы, а «Часовой»
-> меняет мультилазер на ракетную установку или плазменную пушку (M2.3). Новые юниты, оборонительные сооружения
+> меняет мультилазер на ракетную установку или плазменную пушку (M2.3). Пехотное командование обучает ещё отделение
+> спецоружия с тремя мелтами, а со второго уровня касркинов и командное отделение с медиком; лорд-комиссар стал третьим
+> командиром на выбор; техножрец строит до трёх батарей полевой артиллерии (M2.4). Оборонительные сооружения
 > и собственный облик Гвардии появятся в остальной части M2.
 
 ## Почему это возможно
@@ -120,7 +124,7 @@ Dawn of War IV is developed by KING Art. This project is not affiliated with or 
 |---|---|---|
 | M0 | Загрузчик для DoW4, каркас плагина, проверка версии игры, список данных | готово, проверено на сборках 6968.118629 и 6984.118777 |
 | M1 | Гвардию можно выбрать в скирмише; старт со штабом и войсками; игра против обычного ИИ | готово, проверено на сборке 7037.119288 |
-| M2 | Полное дерево построек со строителем-техножрецом, экономика, исследования, стратагемы, интерфейс | в работе: строитель, пехотное командование, «Тарантул», энергоузлы и точки реквизиции, уровни с исследованиями, «Часовой» и «Рогал Дорн», стратагемы и снаряжение готовы |
+| M2 | Полное дерево построек со строителем-техножрецом, экономика, исследования, стратагемы, интерфейс | в работе: строитель, пехотное командование, «Тарантул», энергоузлы и точки реквизиции, уровни с исследованиями, «Часовой» и «Рогал Дорн», стратагемы и снаряжение, касркины, отделения спецоружия и командное, лорд-комиссар, батарея полевой артиллерии готовы |
 | M3 | ИИ, который играет за Гвардию | в планах |
 | M4 | Баланс | в планах |
 | M5 | Мультиплеер в приватных лобби, где у всех одна версия мода | эксперимент, отдельное решение |

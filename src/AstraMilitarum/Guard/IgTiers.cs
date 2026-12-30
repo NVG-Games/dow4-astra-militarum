@@ -664,8 +664,9 @@ namespace AstraMilitarum.Guard
                     problems.Add($"{id}: skirmish rating {u.RatingForSkirmish}, upkeep {u._requisitionUpkeep}");
             }
 
-            // the build panel lists the options in this order
-            var expected = new[] { ConBarracks, ConTacticaControl, ConMechCommand, ConArmCommand, ConTarantula };
+            // the build panel lists the options in this order (M2.4: the battery last)
+            var expected = new List<string> { ConBarracks, ConTacticaControl, ConMechCommand, ConArmCommand, ConTarantula };
+            if (BatteryReady) expected.Add(ConBattery);
             var listed = new List<string>();
             foreach (var item in Items(Get<UnitData>(Enginseer).UnitySystemData))
             {

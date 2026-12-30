@@ -83,7 +83,9 @@ namespace AstraMilitarum.Guard
 
         // ---- lobby -------------------------------------------------------------------------------------------
 
-        /// <summary>Heroes for the Guard on skirmish maps (no map lists an ImperialGuard key).</summary>
+        /// <summary>Heroes for the Guard on skirmish maps (no map lists an ImperialGuard key): IgContent.LobbyHeroes (M2.4:
+        /// with the Lord Commissar last when he loaded). Added once per cached ScenarioConfig. The Guard texts go in first
+        /// (EnsureApplied): the picker localizes the hero names when it builds its entries.</summary>
         [HarmonyPatch(typeof(GameSetupConfig), nameof(GameSetupConfig.RefreshSetupSlots))]
         [HarmonyPostfix]
         private static void RefreshSetupSlotsPostfix(GameSetupConfig __instance)
@@ -92,10 +94,11 @@ namespace AstraMilitarum.Guard
             {
                 _gss ??= __instance.GameSetupService;
                 if (!IgContent.Injected || (int)__instance.SetupType != 0 || !Eligible(__instance.Scenario)) return;
+                IgText.EnsureApplied();  // never throws; quiet when every key is there
                 var heroes = __instance.Scenario.FactionsAvailableHeroes;
                 if (heroes == null || heroes.ContainsKey(F.ImperialGuard)) return;
                 var list = new Il2CppSystem.Collections.Generic.List<string>();
-                foreach (var id in IgContent.Heroes) list.Add(id);
+                foreach (var id in IgContent.LobbyHeroes) list.Add(id);
                 heroes.Add(F.ImperialGuard, list);
             }
             catch (Exception e) { Plugin.Logger.LogError("RefreshSetupSlots: " + e); }
@@ -133,6 +136,8 @@ namespace AstraMilitarum.Guard
                     Plugin.Logger.LogInfo("The Imperial Guard is not offered for this slot");
                     return false;
                 }
+                // the Guard's hero list is built after this prefix: its names must be in the text table (M2.4)
+                IgText.EnsureApplied();  // never throws
             }
             catch (Exception e) { Plugin.Logger.LogError("SwitchFaction: " + e); }
             return true;

@@ -339,6 +339,15 @@ namespace AstraMilitarum.Guard
             if (TiersReady) SelfTestTiers(problems);
             if (WargearReady) SelfTestWargear(problems);
             if (StratagemsReady) SelfTestStratagems(problems);
+            // M2.4, each in its own try: a throwing part costs one entry, not the other parts' checks
+            void Part(string name, Action<List<string>> test)
+            {
+                try { test(problems); }
+                catch (Exception e) { problems.Add(name + ": " + e.Message); }
+            }
+            if (SwsReady || KasrkinReady || CommandSquadReady) Part("M2.4 infantry", SelfTestInfantry);
+            if (CommissarReady) Part("Lord Commissar", SelfTestCommissar);
+            if (BatteryReady) Part("Field Ordnance Battery", SelfTestBattery);
             if (problems.Count == 0) Plugin.Logger.LogInfo("Imperial Guard content self-test OK");
             else Plugin.Logger.LogError("Imperial Guard content self-test: " + string.Join("; ", problems));
         }

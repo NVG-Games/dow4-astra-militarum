@@ -372,10 +372,10 @@ namespace AstraMilitarum.Testing
         /// <summary>Setup (c)-(e), (h), (n): the slot's stratagems, the HUD bar, the armed collection.</summary>
         private static void SetupStratagems()
         {
-            // (c) the members for this hero
+            // (c) the members for this hero: every hero member of another hero is missing (M2.4: Iron Discipline too)
             string other = OtherHeroStratagem();
             var expected = new List<string>(IgContent.Stratagems);
-            expected.Remove(other);
+            expected.RemoveAll(id => IgContent.StratHero(id) != "" && IgContent.StratHero(id) != _hero);
             var listed = SlotStratagems(Slot);
             Expect(SameSet(listed, expected), $"slot 1 stratagems [{string.Join(", ", listed)}] (expected {string.Join(", ", expected)}, any order)");
             // (d) each one ready, Visible, with the table's CP and cooldown; the runtime cost is what the rows expect

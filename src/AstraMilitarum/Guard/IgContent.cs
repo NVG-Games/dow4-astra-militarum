@@ -83,17 +83,33 @@ namespace AstraMilitarum.Guard
             {
                 Plugin.Logger.LogError("Imperial Guard tiers (M2.2) could not be added; the Guard keeps the M2.1 build tree: " + e);
             }
+            // M2.4, each part in its own try (null = left out, logged). The Kasrkin, the Command Squad and the battery need
+            // the tiers (their T2 gate names Tactica Control); the Kasrkin take equipment slots only when the wargear is in.
+            // Prepared after the wargear and the tiers: they point at those still unregistered objects.
+            var sws = TryPart("Special Weapons Squad", PrepareSws);
+            var kasrkin = tiers != null ? TryPart("Kasrkin", () => PrepareKasrkin(tiers, wargear)) : null;
+            var cmd = tiers != null ? TryPart("Command Squad", () => PrepareCommandSquad(tiers)) : null;
+            var commissar = TryPart("Lord Commissar", PrepareCommissar);
+            var battery = tiers != null ? TryPart("Field Ordnance Battery", () => PrepareBattery(tiers)) : null;
+
             var tarantula = BuildTarantula();
             var barracks = BuildBarracks(tiers?.Flak, tiers?.Drill, wargear);
+            // T1 cards first, so a failed T2 part never shifts the T1 hotkeys (F G H J K by displayed index)
+            foreach (var p in new[] { sws, kasrkin, cmd }) if (p != null) barracks.UnitySystemData.Add(p.Option);
             var conBarracks = ConstructionOption("con_spm_production1_s1", ConBarracks, barracks,
                 Costs((ResourceType.Requisition, 175f)), "UnitCardSpriteAtlas$$Icon_con_spm_production1_s1");
             var conTarantula = ConstructionOption("con_spm_turretsmall_base_s1", ConTarantula, tarantula,
                 Costs((ResourceType.Requisition, 250f), (ResourceType.Power, 25f)), "UnitCardSpriteAtlas$$Icon_con_spm_turretsmall_base_s1");
             // the build panel shows the options in this order
             var enginseer = tiers != null
-                ? BuildEnginseer(conBarracks, tiers.ConTactica, tiers.ConMech, tiers.ConArm, conTarantula)
+                ? BuildEnginseer(NonNull(conBarracks, tiers.ConTactica, tiers.ConMech, tiers.ConArm, conTarantula, battery?.Con))
                 : BuildEnginseer(conBarracks, conTarantula);
-            var hq = HeadQuarters(commander, veteran, enginseer, wargear);
+            var hq = HeadQuarters(commander, veteran, enginseer, wargear, commissar);  // sets commissar.HqOption, never throws for it
+            if (commissar != null && commissar.HqOption == null)
+            {
+                Plugin.Logger.LogError("Lord Commissar (M2.4): no third hero option in bdg_spm_hq_s1; left out");
+                commissar = null;
+            }
             // capture points (M2.1b): if they cannot be prepared, the rest of the faction still works. They are
             // registered even with the CapturePoints switch off, so saves that contain Guard nodes still load;
             // the switch only keeps the shared edits (Shared.Apply) off.
@@ -101,15 +117,16 @@ namespace AstraMilitarum.Guard
             try { nodes = PrepareNodes(); }
             catch (Exception e) { Plugin.Logger.LogError("Imperial Guard capture points could not be prepared; captured nodes stay neutral: " + e); }
             // stratagems (M2.3): registered last (AddStratagems), as they depend on the wargear (which squad the drop
-            // spawns) and on the tiers (the Knight's research gate)
+            // spawns), on the tiers (the Knight's research gate) and on the Commissar (his stratagem)
             StratContent strats = null;
-            try { strats = PrepareStratagems(commander, veteran, tiers); }
+            try { strats = PrepareStratagems(commander, veteran, commissar?.Unit, tiers); }
             catch (Exception e) { Plugin.Logger.LogError("Imperial Guard stratagems (M2.3) could not be prepared; the Guard has none: " + e); }
             // Everything is built: the first Register. The M2.3 wargear goes first: the barracks, the HQ and the Commander
             // point at its clones while they are still unregistered, so a failure can retarget them (DropWargear).
             if (wargear != null && !RegisterWargear(wargear))
             {
                 DropWargear(wargear, barracks, hq, commander);
+                if (kasrkin != null && !kasrkin.NoSlots) StripKasrkinSlots(kasrkin);   // still unregistered: they stay, without slots
                 wargear = null;
             }
             // M2.2 next, isolated. Of the M2.1 objects only the barracks (research options) and the Enginseer (construction
@@ -118,9 +135,20 @@ namespace AstraMilitarum.Guard
             // units and buildings in no whitelist or spawn pool, construction options in no build panel).
             if (tiers != null && !RegisterTiers(tiers))
             {
+                // the M2.4 parts gated on Tactica Control go with them, the battery before DropTiers (it expects 2 cons left)
+                foreach (var p in new[] { kasrkin, cmd }) if (p != null) DropSquad(p, barracks);
+                kasrkin = cmd = null;
+                if (battery != null) { DropBattery(battery, enginseer); battery = null; }
                 DropTiers(tiers, barracks, enginseer, conBarracks, conTarantula);
                 tiers = null;
             }
+            // M2.4 after the parts it depends on and before the M2.1 objects that refer to it (barracks, Enginseer, HQ), so
+            // a failed part can still be taken out of them; links between registered objects are identifier strings only
+            sws = RegisterOrDrop(sws, barracks);
+            kasrkin = RegisterOrDrop(kasrkin, barracks);
+            cmd = RegisterOrDrop(cmd, barracks);
+            if (commissar != null && !RegisterCommissar(commissar)) { DropCommissar(commissar, hq); commissar = null; }
+            if (battery != null && !RegisterBattery(battery)) { DropBattery(battery, enginseer); battery = null; }
             Register(tarantula);
             Register(barracks);
             Register(conBarracks);
@@ -131,7 +159,11 @@ namespace AstraMilitarum.Guard
             Register(hq);
             if (wargear != null) PublishWargear(wargear);
             if (tiers != null) PublishTiers(tiers);
-            if (strats != null) AddStratagems(strats, tiersIn: tiers != null);  // registers, checks and disarms in its own try
+            foreach (var p in new[] { sws, kasrkin, cmd }) if (p != null) PublishSquad(p);
+            if (commissar != null) PublishCommissar(commissar);
+            if (battery != null) PublishBattery(battery);
+            // registers, checks and disarms in its own try
+            if (strats != null) AddStratagems(strats, tiersIn: tiers != null, commissarIn: commissar != null);
             Plugin.Logger.LogInfo($"Imperial Guard content added: {Hq} (builds {Enginseer}, {Cadians}, {Commander}, {Veteran}); " +
                                   $"{Enginseer} builds {Barracks} ({Cadians}, {ShockTroops}) and {Tarantula}" +
                                   (tiers == null ? "" : $"; tiers: {TacticaControl} ({ResArmoured}), {MechCommand} ({Sentinel}, " +
@@ -139,11 +171,46 @@ namespace AstraMilitarum.Guard
                                    $"barracks research {(BarracksHostsResearch ? $"{ResFlak}, {ResDrill}" : "none")}") +
                                   $"; squads {Cadians}, {ShockTroops} (wargear {(WargearReady ? "in" : "none")}, Commander equipment {(CommanderWargearReady ? "in" : "none")})" +
                                   (tiers == null ? "" : SentinelSwapReady ? ", Sentinel weapon swap (missile, plasma cannon)" : ", no Sentinel weapon swap") +
-                                  $"; stratagems: {Stratagems.Count} [{string.Join(", ", Stratagems)}]");
+                                  $"; stratagems: {Stratagems.Count} [{string.Join(", ", Stratagems)}]" + SafeM24Summary());
             // everything is registered by now: a throwing check must not take the faction away
             try { SelfTest(); }
             catch (Exception e) { Plugin.Logger.LogError("Imperial Guard content self-test failed: " + e); }
             if (nodes != null) AddNodes(nodes);
+        }
+
+        /// <summary>Prepares one M2.4 part; null (logged) if it throws, so the rest of the faction goes on without it.</summary>
+        private static T TryPart<T>(string part, Func<T> prepare) where T : class
+        {
+            try { return prepare(); }
+            catch (Exception e)
+            {
+                Plugin.Logger.LogError($"Imperial Guard {part} (M2.4) could not be prepared; left out: " + e);
+                return null;
+            }
+        }
+
+        private static SquadContent RegisterOrDrop(SquadContent p, StructureData barracks)
+        {
+            if (p == null || RegisterSquad(p)) return p;
+            DropSquad(p, barracks);
+            return null;
+        }
+
+        private static ConstructionOptionData[] NonNull(params ConstructionOptionData[] a) => Array.FindAll(a, x => x != null);
+
+        /// <summary>The M2.4 part of the content line: flags and consts only, never throws (it runs after Register(hq), where a
+        /// throw would cost the whole faction).</summary>
+        private static string SafeM24Summary()
+        {
+            try
+            {
+                string P(bool ready, bool cloned) => ready ? (cloned ? "in (cloned)" : "in (vanilla models)") : "none";
+                return $"; M2.4: SWS {P(SwsReady, SwsCloned)}, Kasrkin {P(KasrkinReady, KasrkinCloned)}" +
+                       (KasrkinReady ? (KasrkinSlots ? $" [{string.Join("/", KasrkinWeapons)}]" : " [no slots]") : "") +
+                       $", Command Squad {P(CommandSquadReady, CommandSquadCloned)}" + (CommandSquadReady ? $" (medic {(CommandSquadMedic ? "in" : "off")})" : "") +
+                       $", Lord Commissar {P(CommissarReady, CommissarCloned)}, battery {(BatteryReady ? $"in (range {BatteryRange})" : "none")}";
+            }
+            catch { return "; M2.4: ?"; }
         }
 
         // ---- generic clone/register -----------------------------------------------------------------------
@@ -312,8 +379,9 @@ namespace AstraMilitarum.Guard
 
         // ---- headquarters -----------------------------------------------------------------------------------
 
-        /// <summary>The HQ; with the M2.3 wargear in (w != null) its Cadian option builds the squad clone.</summary>
-        private static StructureData HeadQuarters(UnitData commander, UnitData veteran, UnitData enginseer, WargearContent w)
+        /// <summary>The HQ; with the M2.3 wargear in (w != null) its Cadian option builds the squad clone; with the M2.4
+        /// Commissar prepared (c != null) a third hero option builds him (c.HqOption; null if that failed).</summary>
+        private static StructureData HeadQuarters(UnitData commander, UnitData veteran, UnitData enginseer, WargearContent w, CommissarContent c)
         {
             var hq = Copy<StructureData>("bdg_imp_production1_s1", Hq);
             var source = Get<StructureData>("bdg_imp_production1_s1");
@@ -378,6 +446,22 @@ namespace AstraMilitarum.Guard
             MakeHeroOption(heroOptions[1], veteran, 30f, 350f, 25f);
             hq.UnitySystemData.Add(heroOptions[0]);
             hq.UnitySystemData.Add(heroOptions[1]);
+            if (c != null && heroOptions.Count >= 3)
+            {
+                // never throws: the M1 HQ must come out either way (HeadQuarters runs in Inject's single try)
+                try
+                {
+                    MakeHeroOption(heroOptions[2], c.Unit, 30f, 360f, 30f);   // [P] ROSTER 1.5; the Chief Librarian's option, no overrides
+                    hq.UnitySystemData.Add(heroOptions[2]);
+                    c.HqOption = heroOptions[2];
+                }
+                catch (Exception e)
+                {
+                    Plugin.Logger.LogError("Lord Commissar (M2.4): no HQ option: " + e);
+                    RemoveAll(hq.UnitySystemData, i => i != null && i.Pointer == heroOptions[2].Pointer);
+                    c.HqOption = null;   // Inject then leaves the Commissar out
+                }
+            }
             hq.UnitySystemData.Add(rally);
             if (reinforce != null) hq.UnitySystemData.Add(reinforce);
 
