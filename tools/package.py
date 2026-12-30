@@ -61,6 +61,7 @@ def main(build_dir, out_dir):
         "version": ver,
         "supportedGameBuilds": supported_builds(),
         "contentHash": h.hexdigest(),
+        "generated": ["imported"],  # folders the plugin fills by itself; the manager deletes them with the mod
         "homepage": "https://github.com/NVG-Games/dow4-astra-militarum",
     }
 
